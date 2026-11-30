@@ -108,6 +108,41 @@ def memory_pressure() -> tuple[float, int]:
         return 99.0, 0
 
 
+def this_mac() -> dict:
+    """What this computer is (so answers fit it): model, macOS, memory, graphics, battery health, storage, devices."""
+    if sys.platform != "darwin":
+        return {}
+    import json as _json
+    import platform as _pf
+
+    def run(cmd, timeout=40):
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+        except Exception:  # noqa: BLE001
+            return ""
+
+    out = {"macos": _pf.mac_ver()[0], "model": run(["sysctl", "-n", "hw.model"]).strip(),
+           "memory_gb": round(int(run(["sysctl", "-n", "hw.memsize"]).strip() or 0) / 1e9),
+           "cpu": run(["sysctl", "-n", "machdep.cpu.brand_string"]).strip(), "free_disk_gb": round(free_disk_gb())}
+    try:
+        d = _json.loads(run(["system_profiler", "-json", "SPDisplaysDataType", "SPPowerDataType",
+                             "SPBluetoothDataType"], 90) or "{}")
+        out["graphics"] = [g.get("sppci_model", "") for g in d.get("SPDisplaysDataType", [])]
+        out["screens"] = sum(len(g.get("spdisplays_ndrvs", [])) for g in d.get("SPDisplaysDataType", []))
+        for p in d.get("SPPowerDataType", []):
+            h = p.get("sppower_battery_health_info") or {}
+            if h:
+                out["battery"] = {"cycles": h.get("sppower_battery_cycle_count"),
+                                  "condition": h.get("sppower_battery_health"),
+                                  "max_capacity": h.get("sppower_battery_health_maximum_capacity")}
+        bt = d.get("SPBluetoothDataType", [{}])[0] if d.get("SPBluetoothDataType") else {}
+        connected = bt.get("device_connected") or []
+        out["bluetooth"] = [list(x.keys())[0] for x in connected if isinstance(x, dict)][:8]
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
 def trash_gb() -> float:
     from pathlib import Path
 
@@ -264,7 +299,7 @@ class Brain:
             from .skills import installed_apps
 
             apps = sorted({p.rsplit("/", 1)[-1].removesuffix(".app") for p in installed_apps().values()})
-            self.app.server.send_event_threadsafe("system", "inventory", {"apps": apps[:400]})
+            self.app.server.send_event_threadsafe("system", "inventory", {"apps": apps[:400], "mac": this_mac()})
         except Exception:  # noqa: BLE001
             pass
 

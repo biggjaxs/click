@@ -298,6 +298,8 @@ async def lifespan(app: FastAPI):
 
     def on_inventory(payload):
         s.db.set_setting("installed_apps", [str(a)[:60] for a in (payload.get("apps") or [])][:400])
+        if isinstance(payload.get("mac"), dict) and payload["mac"]:
+            s.db.set_setting("this_mac", payload["mac"])
 
     s.link.event_handlers["system.activity"] = on_activity
     s.link.event_handlers["system.inventory"] = on_inventory

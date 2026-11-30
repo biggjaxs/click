@@ -19,7 +19,7 @@ import time
 import uuid
 
 from .extract import is_image
-from . import buddy, guides, language, quickmath, think
+from . import buddy, crossapp, guides, language, quickmath, think
 from .intents import SCREENISH, is_summon, mentions_clicky, point_target, strip_clicky
 from .llm import BackendUnavailable
 from .memory import estimate_tokens
@@ -350,6 +350,9 @@ class Orchestrator:
         learned = self._learned_line()
         if learned:
             parts.append(learned)
+        mac = self._mac_line()
+        if mac:
+            parts.append(mac)
         if recalled.get("core"):
             parts.append("About the user: " + "; ".join(recalled["core"]))
         if recalled.get("relevant"):
@@ -364,6 +367,29 @@ class Orchestrator:
                 parts.append(f"Last image in this chat: image:{last['id']}, prompt {last['prompt']!r}, "
                              f"seed {last['params'].get('seed')}. Reuse prompt and seed for follow-ups.")
         return "<context>\n" + "\n\n".join(parts) + "\n</context>"
+
+    _COMPUTERISH = re.compile(r"\b(?:mac|macbook|computer|laptop|battery|charg\w*|storage|disk|space|memory|ram|slow|"
+                              r"fan|hot|overheat|update|macos|bluetooth|airpods|headphones|monitor|screen|display|"
+                              r"graphics|gpu|wi-?fi|printer|keyboard|mouse|trackpad|speed\s+up|freez\w*|crash\w*|"
+                              r"can\s+(?:my|this)\s+(?:mac|computer|laptop)\s+run|will\s+it\s+run)\b", re.I)
+
+    def _mac_line(self) -> str:
+        """'This Mac: MacBookPro15,1, macOS 14.6, 32 GB...' for questions about the computer (not every message)."""
+        text = getattr(self, "_turn_text", "") or ""
+        mac = self.deps.db.get_setting("this_mac", None)
+        if not mac or not self._COMPUTERISH.search(text):
+            return ""
+        bits = [mac.get("model"), f"macOS {mac['macos']}" if mac.get("macos") else "", mac.get("cpu"),
+                f"{mac['memory_gb']} GB memory" if mac.get("memory_gb") else "",
+                ("graphics: " + ", ".join(mac["graphics"])) if mac.get("graphics") else "",
+                f"{mac['free_disk_gb']} GB free disk" if mac.get("free_disk_gb") is not None else ""]
+        b = mac.get("battery") or {}
+        if b:
+            bits.append(f"battery {b.get('condition', '')}, {b.get('cycles', '?')} cycles, max capacity "
+                        f"{b.get('max_capacity', '?')}")
+        if mac.get("bluetooth"):
+            bits.append("connected: " + ", ".join(mac["bluetooth"]))
+        return "This Mac (answer for THIS computer): " + "; ".join(x for x in bits if x) + "."
 
     async def _prefetch_screen(self, text: str, send) -> dict | None:
         """When the question is clearly about the screen, grab it BEFORE asking the model.
@@ -445,6 +471,7 @@ class Orchestrator:
         deps = self.deps
         perms = deps.permissions
         text = text.strip()
+        self._turn_text = text
         incognito = bool(incognito_key)
         t_start = time.perf_counter()
         typed_in = conversation_id  # the chat the words were typed in (None = a new chat), for the typing guess
@@ -576,6 +603,8 @@ class Orchestrator:
             point_note = await self._reason(text, send, conversation_id)  # a few hidden lines of thinking
         if point_note is None and backend.source == "pc":
             point_note = await self._use_speculation(typed_in, text, getattr(state, "brief", False))
+        if point_note is None and backend.source == "pc" and (crossapp.parse_cross(text) or crossapp.parse_research(text)):
+            point_note = await self._cross_app(text, send)  # moving information between apps / research to a sheet
         if point_note is None and backend.source == "pc":
             point_note = await self._guide(text, send)  # "show me how to send an email": a guided lesson
         if point_note is None and backend.source == "pc" and mentions_clicky(text):
@@ -1198,6 +1227,79 @@ class Orchestrator:
             if key and key == x["key"]:
                 return x["text"]
         return None
+
+    async def _table_from(self, prompt: str) -> tuple | None:
+        out = []
+        async for ev in self.deps.pc_backend.chat_stream([{"role": "user", "content": prompt}], None, role="medium",
+                                                         fmt=crossapp.TABLE_SCHEMA,
+                                                         options={"num_predict": 700, "temperature": 0}):
+            if ev["type"] == "token":
+                out.append(ev["text"])
+        return crossapp.table("".join(out))
+
+    async def _cross_app(self, text: str, send) -> "Reply | None":
+        """'take the email addresses from Mail and put them in a spreadsheet' / 'compare X and put it in a sheet'."""
+        deps = self.deps
+        research = crossapp.parse_research(text)
+        job = None if research else crossapp.parse_cross(text)
+        if not (research or job):
+            return None
+        try:
+            if research:
+                if not deps.permissions.enabled("web_search"):
+                    return Reply("Web search is turned off, so I can't research that. You can turn it on in Settings.")
+                from .websearch import scrub_query, web_search
+
+                await send({"type": "tool", "name": "click", "status": "running", "caption": f"Researching {research}"})
+                results = await asyncio.wait_for(web_search(scrub_query(research), max_results=8), 20)
+                if not results:
+                    return Reply("I couldn't find anything about that on the web just now. Try different words?")
+                got = await self._table_from(crossapp.research_prompt(research, results))
+                job = {"what": research, "kind": "table", "app": "Numbers"}
+            else:
+                await send({"type": "tool", "name": "click", "status": "running",
+                            "caption": f"Reading {job['what']} from {job['src']}"})
+                if not job["this"]:
+                    await deps.link.request("skills", "run", {"plan": [{"skill": "open_app", "app": job["src"]}],
+                                                              "summary": f"Open {job['src']}", "preapproved": True},
+                                            timeout=40)
+                    await asyncio.sleep(1.5)
+                res = await deps.link.request("screen", "context", {"target": "active_window"}, timeout=60)
+                src_text = str(res.get("text") or "")
+                if len(src_text.strip()) < 10:
+                    return Reply(f"I couldn't read anything in {job['src']}. Is the right window open in front?")
+                got = await self._table_from(crossapp.extract_prompt(job["what"], src_text))
+            if not got:
+                return Reply(f"I couldn't find {job['what']} there.")
+            cols, rows = got
+            if job["kind"] == "table":
+                step = {"skill": "make_file", "kind": "table", "name": crossapp.file_name(job["what"]),
+                        "text": crossapp.to_csv(cols, rows), "app": job.get("app")}
+                plan = [step]
+            elif job["kind"] == "note":
+                plan = [{"skill": "new_note", "title": job["what"][:60].capitalize(), "text": crossapp.to_text(cols, rows)}]
+            else:
+                plan = [{"skill": "open_app", "app": language.nice_app(job["app"])},
+                        {"skill": "type_text", "text": crossapp.to_text(cols, rows)}]
+            await deps.link.request("skills", "run", {"plan": plan, "summary": f"Put {len(rows)} "
+                                                      f"{'row' if len(rows) == 1 else 'rows'} of {job['what']} into "
+                                                      f"{job.get('dst') or job.get('app') or 'a spreadsheet'}"},
+                                    timeout=240, requires_confirmation=True)
+            await send({"type": "tool", "name": "click", "status": "done"})
+            where = {"table": f"a new spreadsheet in Documents/Roxxe (opened in {job.get('app')})",
+                     "note": "a new note", "text": f"{job.get('app')}", "type": f"{job.get('app')}"}[job["kind"]]
+            preview = "; ".join(" ".join(r[:3]) for r in rows[:3])
+            extra = " These come from web search results, so check prices on the sites before you buy." if research else ""
+            return Reply(f"Done: {len(rows)} {'item' if len(rows) == 1 else 'items'} into {where} ({preview}"
+                         f"{'...' if len(rows) > 3 else ''}).{extra}")
+        except PcError as exc:
+            await send({"type": "tool", "name": "click", "status": "failed", "error": str(exc)})
+            return Reply(f"I couldn't finish that: {exc}")
+        except asyncio.TimeoutError:
+            return Reply("The web search took too long. Try again in a moment?")
+        except Exception as exc:  # noqa: BLE001 - the AI engine isn't answering, etc.: say so, don't break the chat
+            log.warning("cross-app task failed: %s", exc)
+            return Reply(f"I couldn't finish that ({exc}).")
 
     def _last_answer(self, conv_id) -> str:
         rows = self.deps.db.query("SELECT content FROM messages WHERE conversation_id = ? AND role = 'assistant' "
