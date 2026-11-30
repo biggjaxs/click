@@ -503,7 +503,7 @@ class Tile(QWidget):
     def place_under(self, bubble):
         """Open just below the bubble, kept on screen."""
         geo = (bubble.screen() or QApplication.primaryScreen()).availableGeometry()
-        b = bubble.frameGeometry()
+        b = bubble.home_geometry() if hasattr(bubble, 'home_geometry') else bubble.frameGeometry()
         x = min(max(geo.left() + 8, b.right() - self.width() + 4), geo.right() - self.width() - 8)
         y = b.bottom() + 4
         if y + self.height() > geo.bottom() - 8:

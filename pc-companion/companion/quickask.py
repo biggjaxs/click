@@ -290,7 +290,7 @@ class QuickAsk(QWidget):
     def place_under(self, bubble):
         self._bubble_ref = bubble
         geo = (bubble.screen() or QApplication.primaryScreen()).availableGeometry()
-        b = bubble.frameGeometry()
+        b = bubble.home_geometry() if hasattr(bubble, 'home_geometry') else bubble.frameGeometry()
         w_ = self.width() - 2 * GOO_M
         x = min(max(geo.left() + 8, b.right() - w_ + 2), geo.right() - w_ - 8)
         self.move(x - GOO_M, b.bottom() + 2 - GOO_M + 10)

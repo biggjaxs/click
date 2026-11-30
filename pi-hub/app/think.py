@@ -97,17 +97,20 @@ def classify(text: str, follow_up: bool = False) -> str:
 STYLE = {
     "fact": ("Answer in one short sentence (under 20 words).", "medium", 50),
     "personal": ("This is about the user. Answer ONLY from the context and memories above. If they don't say, "
-                 "say you don't know (never guess about the user). One short sentence.", "chat", 50),
+                 "say you don't know (never guess about the user). One short sentence, talking to them as 'you' "
+                 "('your dentist is...').", "chat", 50),
     "explain": ("Answer in two short sentences (under 30 words), plain and simple. They can ask for more.", "chat", 50),
     "chat": ("Answer in one or two short sentences (under 20 words).", "chat", 40),
     "followup": ("Answer in one short sentence, using the conversation above.", "chat", 50),
+    # answered from the computer buddy's notes: a reading task, which the mid-size model does far better
+    "notes": ("", "medium", 70),
     "long": ("", "smart", 0),
     "format": ("Follow the user's instructions about the answer's form exactly.", "chat", 200),
 }
 
 
 # no randomness where there's one right answer (facts, the user's own things, exact formats)
-EXACT = {"fact", "personal", "format", "word_problem", "reasoning", "followup"}
+EXACT = {"fact", "personal", "format", "word_problem", "reasoning", "followup", "notes"}
 
 
 def style_for(kind: str) -> tuple[str, str, int]:

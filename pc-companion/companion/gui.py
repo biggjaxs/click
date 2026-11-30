@@ -944,6 +944,16 @@ class Tray(QObject):
         self.memory_action.setChecked(bool(app_ctl.settings.get("screen_memory", False)))
         self.memory_action.toggled.connect(lambda on: app_ctl.settings.set("screen_memory", bool(on)))
         menu.addAction(self.memory_action)
+        self.tuck_action = QAction("Tuck the orb into the side when quiet")
+        self.tuck_action.setCheckable(True)
+        self.tuck_action.setChecked(bool(app_ctl.settings.get("tuck_orb", True)))
+
+        def _tuck(on):
+            app_ctl.settings.set("tuck_orb", bool(on))
+            if app_ctl.bubble:
+                app_ctl.bubble.tuck_enabled = bool(on)
+        self.tuck_action.toggled.connect(_tuck)
+        menu.addAction(self.tuck_action)
         self.lessonvoice_action = QAction("Speak lesson steps")
         self.lessonvoice_action.setCheckable(True)
         self.lessonvoice_action.setChecked(bool(app_ctl.settings.get("lesson_voice", True)))

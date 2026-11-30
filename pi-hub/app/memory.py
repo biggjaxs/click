@@ -203,6 +203,22 @@ class Memory:
                             "sim": _keyword_score(query, t)})
         return [r for r in out if r["sim"] > 0]
 
+    async def add_screen_note(self, payload) -> int | None:
+        """The computer buddy's note of what was on screen (see buddy.py). A plain string is taken as app - title."""
+        from . import buddy
+
+        if isinstance(payload, str):
+            app, _, rest = payload.partition(" - ")
+            payload = {"app": app, "title": rest, "text": rest}
+        rid = buddy.store(self.db, payload)
+        if rid:
+            row = self.db.one("SELECT app, title, text FROM screen_history WHERE id = ?", (rid,))
+            try:
+                await self.index("screen", rid, f"{row['app']} - {row['title']}\n{row['text'][:600]}")
+            except Exception:  # noqa: BLE001
+                pass
+        return rid
+
     # ---- facts ------------------------------------------------------------------------------
     def active_facts(self) -> list[dict]:
         return self.db.query("SELECT * FROM facts WHERE superseded_by IS NULL ORDER BY updated_at DESC")

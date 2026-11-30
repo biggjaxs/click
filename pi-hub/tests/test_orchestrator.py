@@ -598,12 +598,12 @@ def test_screen_memory_answers_what_did_i_see(services):
                ("Safari", "Cheap flights to Miami - Kayak", "Round trip from $129", _time.time() - 3600))
     db.execute("INSERT INTO screen_history(app, title, text, created_at) VALUES (?, ?, ?, ?)",
                ("Pages", "Essay draft", "Global warming", _time.time() - 7200))
-    services.pc_backend = FakeBackend([[{"type": "token", "text": "That was Kayak, in Safari."}]])
+    services.pc_backend = FakeBackend([[{"type": "token", "text": "(the AI isn't needed)"}]])
     out = run(services.orchestrator.handle(send=Recorder(), text="what was that website about flights i looked at?",
                                            conversation_id=None, upload_ids=[], incognito_key=None, state=_state()))
-    assert out["answer"] == "That was Kayak, in Safari."
-    prompt = [c for c in services.pc_backend.calls if c.get("fmt") != "json"][0]["messages"][-1]["content"]
-    assert "Cheap flights to Miami" in prompt
+    # one note clearly matches: answered straight from it (instant, exact), with when it was seen
+    assert "Cheap flights to Miami - Kayak" in out["answer"] and "you saw it" in out["answer"]
+    assert not [c for c in services.pc_backend.calls if c.get("fmt") != "json"]
 
 
 def test_screen_memory_off_explains(services):
@@ -960,3 +960,29 @@ def test_routine_ideas_come_from_what_you_actually_do(services):
     out = run(services.orchestrator.handle(send=Recorder(), text="suggest a routine", conversation_id=None,
                                            upload_ids=[], incognito_key=None, state=_state()))
     assert "every morning at 8 am open Mail" in out["answer"]
+
+
+def test_buddy_memory_prices_time_machine_and_privacy(services):
+    import datetime as _dt
+
+    from app import buddy
+
+    db = services.db
+    run(services.memory.add_screen_note({"app": "Safari", "title": "Amazon.com: Sony WH-1000XM5 Headphones",
+                                         "url": "https://www.amazon.com/dp/B09", "text": "Price: $348.00\nIn stock"}))
+    run(services.memory.add_screen_note({"app": "Safari", "title": "Checkout",
+                                         "text": "Card 4111 1111 1111 1111\nTotal $20.00"}))
+    rows = db.query("SELECT text FROM screen_history ORDER BY id")
+    assert "price $348.00" in rows[0]["text"] and "site amazon.com" in rows[0]["text"]
+    assert "4111" not in rows[1]["text"] and "$20.00" in rows[1]["text"]  # card numbers are cut out before saving
+    hits = buddy.good_hits(run(services.memory.search("how much were those headphones", ("screen",), limit=10)),
+                           "how much were those headphones")
+    assert buddy.direct_answer("how much were those headphones on amazon?", hits).startswith("$348.00")
+    now = _dt.datetime(2026, 11, 30, 12, 0)  # a Monday
+    start, end, label = buddy.parse_when("what was i doing around 3 pm last thursday", now)
+    assert _dt.datetime.fromtimestamp(start) == _dt.datetime(2026, 11, 26, 14, 15) and "thursday" in label.lower()
+    assert buddy.parse_when("what did i do yesterday afternoon", now)[2] == "yesterday afternoon"
+    # old notes become one summary per day, kept for good
+    db.execute("UPDATE screen_history SET created_at = ?", (now.timestamp() - 100 * 86400,))
+    buddy.forget_old(db, now.timestamp())
+    assert not db.query("SELECT id FROM screen_history") and "Safari" in db.one("SELECT summary FROM buddy_days")["summary"]

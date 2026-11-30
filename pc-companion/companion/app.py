@@ -124,6 +124,8 @@ class App:
 
         self.bubble = LiquidBubble(self.settings["cursor"]["color"])
         self.bubble.clicked.connect(self.toggle_ask)
+        self.bubble.tuck_enabled = bool(self.settings.get("tuck_orb", True))
+        self.bubble.keep_out_fn = lambda: any(w is not None and w.isVisible() for w in (self.ask, self.tile))
         self.bubble.moved.connect(self._tile_moved)
         self.bubble.set_state("starting")
         url = f"http://{self.settings['pi_host']}"
@@ -191,6 +193,7 @@ class App:
         self.screen_memory = ScreenMemory(self)
         if not self.selftest:
             self.screen_memory.start()
+            QTimer.singleShot(45000, self._ask_buddy_once)
         own = lambda: [w for w in (self.ask, self.tile, self.bubble) if w is not None and w.isVisible()]  # noqa: E731
         self.ghost.avoid_fn = lambda: [w.frameGeometry() for w in own() if w.windowOpacity() > 0.5]
         self.ghost.own_windows_fn = lambda: [w for w in (self.ask, self.tile) if w is not None]
@@ -298,6 +301,35 @@ class App:
         box.setText("\n".join(lines))
         box.setInformativeText("Take a screenshot of this and send it if something has a \u274c.")
         box.exec()
+
+    def _ask_buddy_once(self) -> None:
+        """Once (after setup): ask if Clicky may be a computer buddy that remembers what you look at."""
+        if self.settings.get("buddy_asked") or not self.settings.get("onboarded") or self.paused:
+            return
+        if self.settings.get("screen_memory"):
+            self.settings.set("buddy_asked", True)  # already on
+            return
+        from PySide6.QtWidgets import QMessageBox
+
+        self.settings.set("buddy_asked", True)
+        box = QMessageBox()
+        box.setWindowTitle("Let Clicky remember for you?")
+        box.setText("Clicky can be your computer buddy: it remembers the websites, prices, files and projects you "
+                    "look at, so later you can ask things like \u201chow much were those headphones on Amazon?\u201d or "
+                    "\u201cwhat was I working on yesterday?\u201d")
+        box.setInformativeText("Everything stays encrypted on this Mac and is never sent anywhere. Banking and password "
+                               "apps are never looked at, and card numbers or passwords are never saved. You can pause "
+                               "or turn it off any time in the menu bar (\u201cRemember what I see\u201d).")
+        yes = box.addButton("Yes, remember for me", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is yes:
+            self.settings.set("screen_memory", True)
+            try:
+                self.tray.memory_action.setChecked(True)
+            except Exception:  # noqa: BLE001
+                pass
+            self.notify("Clicky will remember what you look at. Ask me about it any time.")
 
     def check_everything(self) -> None:
         """Menu bar > Check everything: test each part of Click for real and save a report to send."""
@@ -708,7 +740,7 @@ class App:
         """The cursor appears from the tile, so its movement is easy to follow."""
         if not self.bubble:
             return
-        g0 = self.bubble.frameGeometry()
+        g0 = (self.bubble.home_geometry() if hasattr(self.bubble, 'home_geometry') else self.bubble.frameGeometry())
         from PySide6.QtCore import QPoint
 
         pos = QPoint(g0.left() - 26, g0.center().y() - 6)  # dock: just left of the orb

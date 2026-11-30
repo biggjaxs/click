@@ -131,6 +131,15 @@ SCHEMA = [
     );
     CREATE INDEX IF NOT EXISTS activity_day ON activity(day);
     """,
+    # v4: the computer buddy's long-term memory: one short summary per day (kept after the detailed notes expire)
+    """
+    CREATE TABLE IF NOT EXISTS buddy_days (
+        day TEXT PRIMARY KEY,
+        summary TEXT NOT NULL,
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS screen_history_at ON screen_history(created_at);
+    """,
 ]
 
 

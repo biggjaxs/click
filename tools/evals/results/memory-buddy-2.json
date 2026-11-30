@@ -1,0 +1,47 @@
+{
+ "label": "buddy-2",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 5,
+  "n": 6
+ },
+ "rows": [
+  {
+   "q": "who's my dentist?",
+   "ok": true,
+   "answer": "My dentist is Dr. Patel.",
+   "done": 1.0543121780001457
+  },
+  {
+   "q": "where's my wifi password?",
+   "ok": true,
+   "answer": "It's on the fridge, where I usually write down passwords.",
+   "done": 1.2310603649998484
+  },
+  {
+   "q": "what's my favorite color",
+   "ok": true,
+   "answer": "My favorite color is green.",
+   "done": 0.7870482220000667
+  },
+  {
+   "q": "how much were those headphones on amazon?",
+   "ok": true,
+   "answer": "On Amazon, the Sony WH-1000XM5 Wireless Noise Canceling Headphones cost $348.00.",
+   "done": 3.576956194000104
+  },
+  {
+   "q": "what hotel was i looking at?",
+   "ok": false,
+   "answer": "I don't remember seeing a specific hotel on the screen.",
+   "done": 2.325232779000089
+  },
+  {
+   "q": "what was the marketing budget in my business plan?",
+   "ok": true,
+   "answer": "The marketing budget in your business plan was $5,000. It was on page 3 of the draft business plan.",
+   "done": 3.168458383000143
+  }
+ ]
+}
