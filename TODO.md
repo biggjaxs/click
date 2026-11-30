@@ -47,6 +47,10 @@ The test benches in `tools/evals/` (see the bottom) measure most of these with t
 
 ## Speed
 
+- **Next speed goal (from the user, to try later):** the first words already come out fast, but the FULL answer
+  often doesn't. Work on finishing answers faster too (writing speed, shorter answers when that's enough,
+  the graphics chip, guess-ahead writing), not only on the time to the first word.
+
 - **v1.28 speed pass (target: every request starts answering within 2 s).** Measured on a 4-core test machine
   with the real models: typical questions start in ~0.4 s, small talk instantly, commands/lessons show something
   in <0.1 s. Fixed: model reloads (num_ctx changed per request), a 4th model (memory embeddings) pushing the chat
