@@ -745,8 +745,11 @@ class Orchestrator:
                          for h in hist[:5]]
                 for n in notes[:3]:
                     url = next((r[5:] for r in n["text"].splitlines() if r.startswith("URL:")), "")
+                    title = n["text"].splitlines()[0].split(" - ", 1)[-1][:90]
                     if url and url not in "".join(lines):
-                        lines.append(f"- [{n['text'].splitlines()[0][:80]}]({url}) (seen {assist.when_text(n['created_at'])})")
+                        lines.append(f"- [{title}]({url}) (seen {assist.when_text(n['created_at'])})")
+                    elif not url and title not in "".join(lines):
+                        lines.append(f"- {title} (seen {assist.when_text(n['created_at'])})")
                 if not lines:
                     return Reply("I couldn't find a page like that in your browser history or what I remember. Can you "
                                  "describe it differently (a word from the title, the site's name)?")

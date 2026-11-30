@@ -602,7 +602,7 @@ def test_screen_memory_answers_what_did_i_see(services):
     out = run(services.orchestrator.handle(send=Recorder(), text="what was that website about flights i looked at?",
                                            conversation_id=None, upload_ids=[], incognito_key=None, state=_state()))
     # one note clearly matches: answered straight from it (instant, exact), with when it was seen
-    assert "Cheap flights to Miami - Kayak" in out["answer"] and "you saw it" in out["answer"]
+    assert "Cheap flights to Miami - Kayak" in out["answer"] and "seen" in out["answer"]
     assert not [c for c in services.pc_backend.calls if c.get("fmt") != "json"]
 
 

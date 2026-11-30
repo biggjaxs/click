@@ -348,3 +348,18 @@ body.tile .suggestion:hover { border-color: color-mix(in srgb, var(--accent) 60%
 .try-card .btn.small { align-self: flex-start; padding: 4px 12px; font-size: 12.5px; margin-top: auto; }
 .link-btn { background: none; border: none; color: var(--accent, #6d5dfc); cursor: pointer; font-size: 13.5px; margin-top: 14px; }
 .link-btn:hover { text-decoration: underline; }
+
+/* ---- Roxxe Home (command center) ---- */
+.home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.home-card { background: var(--surface, rgba(255,255,255,0.04)); border: 1px solid var(--border, rgba(127,127,127,0.18));
+  border-radius: 16px; padding: 14px 14px 10px; box-shadow: 0 6px 24px rgba(0,0,0,0.06); }
+.home-card h3 { margin: 0 0 8px; font-size: 0.95em; letter-spacing: 0.01em; }
+.home-items { display: flex; flex-direction: column; gap: 6px; }
+.home-item { display: flex; align-items: center; gap: 8px; text-align: left; width: 100%; padding: 7px 9px; border-radius: 10px;
+  border: none; background: transparent; color: inherit; font: inherit; cursor: pointer; transition: background .15s ease; }
+.home-item:hover { background: rgba(109, 93, 252, 0.10); }
+.home-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-item small { opacity: 0.6; white-space: nowrap; }
+.home-item.bar { cursor: default; }
+.home-item.bar i { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent, #6d5dfc), #22d3ee); }
+.home-item.task input { accent-color: var(--accent, #6d5dfc); }

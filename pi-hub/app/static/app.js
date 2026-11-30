@@ -490,11 +490,11 @@ function openPanel(name) {
   panelOpen = name;
   closeSidebar();
   $("#panel").classList.remove("hidden");
-  const titles = { try: "Things to try", gallery: "Gallery", memory: "Memory", permissions: "Permissions", activity: "Activity log", settings: "Settings" };
+  const titles = { home: "Home", try: "Things to try", gallery: "Gallery", memory: "Memory", permissions: "Permissions", activity: "Activity log", settings: "Settings" };
   $("#panel-title").textContent = titles[name] || name;
   const content = $("#panel-content");
   content.replaceChildren(el("div", { class: "notice", text: "Loading" }));
-  ({ try: renderTry, gallery: renderGallery, memory: renderMemory, permissions: renderPermissions, activity: renderActivity, settings: renderSettings }[name])(content)
+  ({ home: renderHome, try: renderTry, gallery: renderGallery, memory: renderMemory, permissions: renderPermissions, activity: renderActivity, settings: renderSettings }[name])(content)
     .catch(e => content.replaceChildren(el("div", { class: "notice" }, icon("alert"), e.message)));
 }
 function closePanel() { $("#panel").classList.add("hidden"); panelOpen = null; }
@@ -540,6 +540,35 @@ const TRY = [
     ["Find what you saw", "Turn on Remember what I see in the menu bar, then ask.", "What was that website I looked at yesterday?"],
   ]],
 ];
+// Roxxe Home (the command center): tasks, today, projects, saved things, clipboard. Each item is one tap away.
+async function renderHome(content) {
+  const d = await api("/api/command-center");
+  const ask = (q) => { closePanel(); $("#input").value = q; $("#input").focus(); };
+  const card = (title, items, empty) => el("div", { class: "home-card" }, el("h3", { text: title }),
+    items.length ? el("div", { class: "home-items" }, ...items) : el("p", { class: "help", text: empty }));
+  const chip = (text, q, extra) => el("button", { class: "home-item", type: "button", onclick: () => ask(q) },
+    el("span", { text }), extra ? el("small", { text: extra }) : null);
+  const tasks = d.tasks.map(t => el("div", { class: "home-item task" },
+    el("input", { type: "checkbox", onchange: async () => { await api(`/api/tasks/${t.id}/done`, { method: "POST" }); openPanel("home"); } }),
+    el("span", { text: t.text }), t.due ? el("small", { text: t.due }) : null));
+  const mins = d.today.reduce((a, b) => a + b.minutes, 0);
+  content.replaceChildren(el("div", { class: "home-grid" },
+    card("To do", tasks, "Nothing yet. Mention a task (\u201cI need to call the bank tomorrow\u201d) and I'll offer to keep track."),
+    card(`Today${mins ? ` \u00b7 ${Math.floor(mins / 60)} h ${mins % 60} min` : ""}`, d.today.map(a =>
+      el("div", { class: "home-item bar" }, el("span", { text: a.app }), el("i", { style: `width:${Math.max(6, Math.round(100 * a.minutes / Math.max(1, d.today[0].minutes)))}%` }), el("small", { text: `${a.minutes} min` }))),
+      "I'll show where your time goes once I've watched a little."),
+    card("Projects & files", d.projects.map(f => chip(f, `what do you know about ${f.replace(/\.[a-z0-9]+$/i, "")}`)),
+      "Files you work on show up here (with \u201cRemember what I see\u201d on)."),
+    card("Websites", d.sites.map(x => chip(x, `find that website on ${x} i visited`)), "Sites you visit show up here."),
+    card("Saved & summaries", d.saved.map(x => chip(x.title, `what was in ${x.title.replace(/^Saved: /, "")}`, x.when)),
+      "Say \u201csave this page\u201d on anything you want to keep."),
+    card("Clipboard", d.clipboard.map(c => chip(c.text, `copy ${c.kind === "link" ? "the link" : "the text"} i copied ${c.when} again`, c.when)),
+      "Things you copy show up here (never passwords)."),
+    card("Shortcuts", (d.routines || []).map(r => chip(`\u201c${r.name}\u201d`, r.name, r.text)),
+      "Try \u201cwhen I say work setup, open Slack, Mail and Calendar\u201d."),
+  ));
+}
+
 async function renderTry(content) {
   const cards = TRY.map(([title, ic, items]) => section(title, null, el("div", { class: "try-grid" }, ...items.map(([name, desc, ask]) =>
     el("div", { class: "try-card" },

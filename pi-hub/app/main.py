@@ -705,6 +705,52 @@ async def pause(body: dict):
     return {"paused": paused}
 
 
+@app.get("/api/command-center")
+async def command_center():
+    """Roxxe Home: tasks, today, projects, saved things, clipboard: one place, nothing overwhelming."""
+    import datetime as _dt
+    from collections import Counter
+
+    from . import assist
+
+    db = S().db
+    today = _dt.date.today().strftime("%Y-%m-%d")
+    acts = db.query("SELECT app, seconds FROM activity WHERE day = ?", (today,))
+    apps = Counter()
+    for a in acts:
+        apps[a["app"]] += a["seconds"] or 0
+    week = time.time() - 7 * 86400
+    notes = db.query("SELECT app, title, text, created_at FROM screen_history WHERE created_at > ? ORDER BY created_at DESC "
+                     "LIMIT 400", (week,))
+    files, sites, saved = Counter(), Counter(), []
+    for n in notes:
+        m = re.search(r"file \u201c([^\u201d]+)\u201d", n["text"] or "")
+        if m:
+            files[m.group(1)] += 1
+        m = re.search(r"site ([\w.-]+)", n["text"] or "")
+        if m:
+            sites[m.group(1)] += 1
+        if (n["title"] or "").startswith(("Saved:", "Call summary", "Notes:")) and len(saved) < 6:
+            saved.append({"title": n["title"], "when": assist.when_text(n["created_at"])})
+    return {
+        "tasks": [{"id": t["id"], "text": t["text"], "due": t["due"]} for t in
+                  db.query("SELECT id, text, due FROM tasks WHERE done = 0 ORDER BY id DESC LIMIT 12")],
+        "today": [{"app": a, "minutes": round(sec / 60)} for a, sec in apps.most_common(6) if a],
+        "projects": [f for f, _ in files.most_common(6)],
+        "sites": [x for x, _ in sites.most_common(6)],
+        "saved": saved,
+        "clipboard": [{"text": c["text"][:120], "kind": c["kind"], "when": assist.when_text(c["created_at"])} for c in
+                      db.query("SELECT text, kind, created_at FROM clipboard ORDER BY id DESC LIMIT 5")],
+        "routines": db.get_setting("shortcuts", []) or [],
+    }
+
+
+@app.post("/api/tasks/{task_id}/done")
+async def task_done(task_id: int):
+    S().db.execute("UPDATE tasks SET done = 1 WHERE id = ?", (task_id,))
+    return {"ok": True}
+
+
 @app.get("/api/activity")
 async def activity(category: str | None = None, limit: int = 300):
     return S().audit.recent(min(limit, 2000), category)
