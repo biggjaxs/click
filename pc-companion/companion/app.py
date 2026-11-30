@@ -125,7 +125,8 @@ class App:
         self.bubble = LiquidBubble(self.settings["cursor"]["color"])
         self.bubble.clicked.connect(self.toggle_ask)
         self.bubble.tuck_enabled = bool(self.settings.get("tuck_orb", True))
-        self.bubble.keep_out_fn = lambda: any(w is not None and w.isVisible() for w in (self.ask, self.tile))
+        self.bubble.keep_out_fn = lambda: any(w is not None and w.isVisible() for w in
+                                              (self.ask, self.tile, getattr(self, "_card", None)))
         self.bubble.moved.connect(self._tile_moved)
         self.bubble.set_state("starting")
         url = f"http://{self.settings['pi_host']}"
@@ -220,7 +221,7 @@ class App:
             for w in (self.ask, self.tile):
                 w.winId()
                 self.platform.exclude_from_capture(w)
-        self.ask.open_full.connect(lambda: (self.ask.hide(), self.toggle_tile() if not self.tile.isVisible() else None))
+        self.ask.open_full.connect(self._open_full_chat)
         self._started = time.time()
         self._watchdog = QTimer()
         self._watchdog.timeout.connect(self._watch)
@@ -340,6 +341,14 @@ class App:
         box.setInformativeText("Take a screenshot of this and send it if something has a \u274c.")
         box.exec()
 
+    def _open_full_chat(self) -> None:
+        """Small chat -> Full chat: the same conversation opens there, even while the answer is still coming in."""
+        conv = getattr(self.ask, "conversation_id", None)
+        self.ask.hide()
+        if not self.tile.isVisible():
+            self.toggle_tile()
+        self.tile.open_conversation(conv)
+
     def _auto_action(self, act: dict) -> None:
         """A small, safe thing the brain decided to just do: do it, say so (\u201cundo that\u201d reverses it)."""
         if self.paused or not self.server.loop:
@@ -348,8 +357,8 @@ class App:
         async def go():
             try:
                 await self.skills.run({"plan": act["plan"], "summary": act.get("say", "")[:80], "preapproved": True})
-                self.bridge.voiceStatus.emit(act["say"])
-                self.notify(act["say"])
+                self.bridge.companionOffer.emit({"kind": "auto", "say": act["say"], "label": "Undo", "undo": True,
+                                                 "question": "undo that", "info": True})
             except Exception as exc:  # noqa: BLE001
                 log.info("auto action skipped: %s", exc)
         asyncio.run_coroutine_threadsafe(go(), self.server.loop)
@@ -1085,19 +1094,33 @@ class App:
         return False
 
     def _companion_offer(self, offer: dict) -> None:
-        """The companion brain thinks it can help: Roxxe appears beside the window with a one-tap offer."""
-        r = offer.get("rect")
-        if r:
-            x, y = self.ghost.clear_spot(r[0] + min(r[2] / 2, 260), r[1] + 30)
-        else:
-            x, y = self.ghost.primary_center()
-        self.bridge.ghostMove.emit(float(x), float(y), offer["say"])
-        if self.ask:
-            self.ask.offer(offer["label"], offer["question"], on_click=lambda o=offer: self.brain.accepted(o),
-                           send=not offer.get("info"))
-            self.ask.set_status(offer["say"])
-        if offer["kind"] in ("battery", "meeting", "break"):
-            self.notify(offer["say"])
+        """Roxxe noticed something it can help with: the orb comes out of the wall and a card slides out beside it."""
+        if self.bubble:
+            self.bubble.come_out()
+        self._suggestion_card().show_offer(offer, self.bubble.home_geometry() if self.bubble else None)
+        if offer["kind"] in ("battery", "meeting"):
+            self.notify(offer["say"])  # also in Notification Center, for the ones that can't wait
+
+    def _suggestion_card(self):
+        if getattr(self, "_card", None) is None:
+            from .cards import SuggestionCard
+
+            self._card = SuggestionCard(self.settings["cursor"]["color"])
+            self._card.accepted.connect(self._card_accepted)
+            self._card.dismissed.connect(lambda o: self.brain.feedback(o["kind"], False) if o.get("kind") else None)
+            if not self.selftest:
+                self._card.winId()
+                self.platform.exclude_from_capture(self._card)
+        return self._card
+
+    def _card_accepted(self, offer: dict) -> None:
+        if offer.get("undo"):
+            self.ask.send_text("undo that")  # a small thing Roxxe did by itself: put it back
+            return
+        self.brain.accepted(offer) if offer.get("kind") else None
+        q = offer.get("question")
+        if q and q not in ("ok", "OK") and self.ask:
+            self.ask.send_text(q)
 
     def _offer_rescue(self, d: dict) -> None:
         """A troubling pop-up is on screen: Roxxe appears beside it and offers to explain it."""

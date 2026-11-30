@@ -999,3 +999,67 @@ def test_personal_shortcuts(services):
     assert "didn't understand" in str(orch._shortcut("when i say banana, make me a sandwich"))
     assert "Deleted" in str(orch._shortcut("delete the work setup shortcut"))
     assert orch._shortcut("work setup") is None
+
+
+def test_full_chat_picks_up_an_answer_still_coming_in(services, monkeypatch):
+    """Small chat asks; the full chat opens the same conversation mid-answer and gets the rest, word by word.
+    (A real server on one event loop, like the app: the test client would put each window on its own loop.)"""
+    import asyncio as _a
+    import json as _j
+    import socket
+    import threading
+    import time as _t
+
+    import uvicorn
+    from websockets.sync.client import connect
+
+    from app import main as M
+
+    class SlowBackend:
+        source, model = "pc", "fake"
+
+        async def chat_stream(self, messages, tools=None, **kw):
+            for w in ["The ", "sky ", "is ", "blue ", "because ", "of ", "scattering."]:
+                await _a.sleep(0.25)
+                yield {"type": "token", "text": w}
+            yield {"type": "done", "model": "fake", "source": "pc"}
+
+    _wire(services, {})
+    services.pc_backend = SlowBackend()
+    monkeypatch.setattr(M, "services", services)
+    monkeypatch.setattr(M, "UI_HASH", None)
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    M.app.router.lifespan_context = None
+    server = uvicorn.Server(uvicorn.Config(M.app, host="127.0.0.1", port=port, log_level="error", lifespan="off"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(100):
+        if server.started:
+            break
+        _t.sleep(0.05)
+    try:
+        with connect(f"ws://127.0.0.1:{port}/ws") as small, connect(f"ws://127.0.0.1:{port}/ws") as full:
+            small.recv(timeout=10)
+            full.recv(timeout=10)
+            small.send(_j.dumps({"type": "send", "text": "why is the sky blue", "conversation_id": None}))
+            conv = None
+            while True:
+                ev = _j.loads(small.recv(timeout=10))
+                conv = ev["id"] if ev["type"] == "conversation" else conv
+                if ev["type"] == "token":
+                    break
+            full.send(_j.dumps({"type": "watch", "conversation_id": conv}))
+            seen = []
+            while True:
+                ev = _j.loads(full.recv(timeout=10))
+                seen.append(ev)
+                if ev["type"] == "done":
+                    break
+    finally:
+        server.should_exit = True
+    live = next(e for e in seen if e["type"] == "live_turn")
+    rest = "".join(e["text"] for e in seen if e["type"] == "token")
+    assert live["question"] == "why is the sky blue"
+    assert (live["answer"] + rest).replace(" ", "").startswith("Theskyisblue")

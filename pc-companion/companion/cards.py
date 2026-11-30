@@ -1,0 +1,170 @@
+"""Roxxe's suggestion card: when Roxxe notices something it can help with, the orb comes out of the wall and a
+small glass card slides out beside it, with what it noticed and one button to do it.
+
+    [orb]  ( (icon)  Your Downloads folder has 80 loose files...        )
+           (          [ Tidy my Downloads ]   Not now               x   )
+
+It stays while the mouse is over it, and slides away by itself after a while. Nothing happens unless the button is
+pressed (small safe things Roxxe did by itself show the same card with an "Undo" button instead).
+"""
+from __future__ import annotations
+
+from PySide6.QtCore import QEasingCurve, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath
+from PySide6.QtWidgets import (QApplication, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
+                               QWidget)
+
+ICONS = {"battery": "\U0001F50B", "battery_care": "\U0001F50B", "meeting": "\U0001F4C5", "break": "\U0001F9D8",
+         "focus": "\U0001F3AF", "summary": "\U0001F4DD", "briefing": "☀️", "disk": "\U0001F4BE",
+         "trash": "\U0001F5D1️", "tidy_downloads": "\U0001F4C1", "tidy_desktop": "\U0001F5C2️",
+         "apps": "\U0001F9F9", "habit": "✨", "auto": "✅", "idea": "\U0001F4A1", "backup": "\U0001F6DF",
+         "clipboard": "\U0001F4CB", "task": "☑️", "note": "\U0001F5D2️", "security": "\U0001F512"}
+
+
+class SuggestionCard(QWidget):
+    accepted = Signal(dict)
+    dismissed = Signal(dict)
+
+    WIDTH = 340
+
+    def __init__(self, accent: str = "#6d5dfc"):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.accent = QColor(accent)
+        self.offer: dict | None = None
+        self.setFixedWidth(self.WIDTH)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(18, 14, 14, 12)
+        root.setSpacing(10)
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        self.icon = QLabel()
+        self.icon.setFont(QFont("Apple Color Emoji", 18))
+        self.icon.setFixedWidth(28)
+        self.icon.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
+        self.text = QLabel()
+        self.text.setWordWrap(True)
+        self.text.setFixedWidth(self.WIDTH - 18 - 14 - 28 - 22 - 20)  # so long text wraps onto more lines
+        self.text.setStyleSheet("color: rgba(255,255,255,0.95); font-size: 13px; line-height: 1.35;")
+        close = QPushButton("✕")
+        close.setCursor(Qt.PointingHandCursor)
+        close.setFixedSize(22, 22)
+        close.setStyleSheet("QPushButton { color: rgba(255,255,255,0.55); background: transparent; border: none;"
+                            " font-size: 12px; } QPushButton:hover { color: white; }")
+        close.clicked.connect(lambda: self._close(False))
+        top.addWidget(self.icon)
+        top.addWidget(self.text, 1)
+        top.addWidget(close, 0, Qt.AlignTop)
+        root.addLayout(top)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addSpacing(38)
+        self.go = QPushButton()
+        self.go.setCursor(Qt.PointingHandCursor)
+        self.go.clicked.connect(lambda: self._close(True))
+        self.later = QPushButton("Not now")
+        self.later.setCursor(Qt.PointingHandCursor)
+        self.later.clicked.connect(lambda: self._close(False))
+        self.later.setStyleSheet("QPushButton { color: rgba(255,255,255,0.7); background: rgba(255,255,255,0.08);"
+                                 " border: none; border-radius: 9px; padding: 6px 12px; font-size: 12px; }"
+                                 "QPushButton:hover { background: rgba(255,255,255,0.16); color: white; }")
+        row.addWidget(self.go)
+        row.addWidget(self.later)
+        row.addStretch(1)
+        root.addLayout(row)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(36)
+        shadow.setOffset(0, 10)
+        shadow.setColor(QColor(0, 0, 0, 110))
+        self.setGraphicsEffect(shadow)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._maybe_away)
+        self._anim = None
+
+    def _style_go(self) -> None:
+        a = self.accent.name()
+        self.go.setStyleSheet(f"QPushButton {{ color: white; background: qlineargradient(x1:0, y1:0, x2:1, y2:1, "
+                              f"stop:0 {a}, stop:1 #22d3ee); border: none; border-radius: 9px; padding: 6px 14px; "
+                              f"font-size: 12px; font-weight: 600; }} QPushButton:hover {{ background: {a}; }}")
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = self.rect().adjusted(6, 6, -6, -6)
+        path = QPainterPath()
+        path.addRoundedRect(r, 18, 18)
+        p.fillPath(path, QColor(24, 24, 32, 236))
+        edge = QColor(self.accent)
+        edge.setAlpha(120)
+        p.setPen(edge)
+        p.drawPath(path)
+        glow = QColor(self.accent)
+        glow.setAlpha(70)
+        p.fillRect(QRect(r.left() + 14, r.top(), r.width() - 28, 2), glow)  # a soft accent line across the top
+        p.end()
+
+    # ---- showing ------------------------------------------------------------------------------------------------
+    def show_offer(self, offer: dict, orb_rect: QRect | None) -> None:
+        self.offer = offer
+        self.icon.setText(ICONS.get(offer.get("kind", ""), ICONS["idea"]))
+        self.text.setText(offer.get("say", ""))
+        label = offer.get("label") or "OK"
+        self.go.setText(label)
+        self.go.setVisible(bool(label) and label not in ("ok", "OK"))
+        self.later.setText("Got it" if offer.get("info") else "Not now")
+        self._style_go()
+        self.text.setMinimumHeight(self.text.heightForWidth(self.text.width()))
+        self.layout().activate()
+        self.setFixedHeight(self.layout().sizeHint().height())
+        geo = (QApplication.screenAt(orb_rect.center()) if orb_rect else QApplication.primaryScreen()).availableGeometry()
+        if orb_rect:
+            x = orb_rect.left() - self.width() - 4 if orb_rect.center().x() > geo.center().x() else orb_rect.right() + 4
+            y = orb_rect.top()
+        else:
+            x, y = geo.right() - self.width() - 16, geo.top() + 16
+        x = max(geo.left() + 8, min(x, geo.right() - self.width() - 8))
+        y = max(geo.top() + 8, min(y, geo.bottom() - self.height() - 8))
+        final = QPoint(x, y)
+        self.move(final + QPoint(24 if x > geo.center().x() else -24, 0))
+        self.setWindowOpacity(0.0)
+        self.show()
+        self.raise_()
+        self._animate(final, 1.0, 380, QEasingCurve.OutCubic)
+        self._timer.start(int(offer.get("stay_s", 25) * 1000))
+
+    def _animate(self, to: QPoint, opacity: float, ms: int, curve) -> None:
+        if self._anim is not None:
+            self._anim.stop()
+        g = QParallelAnimationGroup(self)
+        a = QPropertyAnimation(self, b"pos", self)
+        a.setDuration(ms)
+        a.setEndValue(to)
+        a.setEasingCurve(curve)
+        b = QPropertyAnimation(self, b"windowOpacity", self)
+        b.setDuration(ms)
+        b.setEndValue(opacity)
+        g.addAnimation(a)
+        g.addAnimation(b)
+        g.start()
+        self._anim = g
+
+    def _maybe_away(self) -> None:
+        if self.underMouse():
+            self._timer.start(4000)  # they're reading it: stay
+            return
+        self._close(False, quiet=True)
+
+    def _close(self, accepted: bool, quiet: bool = False) -> None:
+        offer, self.offer = self.offer, None
+        self._timer.stop()
+        to = self.pos() + QPoint(18, 0)
+        self._animate(to, 0.0, 260, QEasingCurve.InCubic)
+        QTimer.singleShot(280, self.hide)
+        if offer is None:
+            return
+        if accepted:
+            self.accepted.emit(offer)
+        elif not quiet:
+            self.dismissed.emit(offer)

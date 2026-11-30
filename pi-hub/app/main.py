@@ -72,6 +72,8 @@ class Services:
             self.db.set_setting("assistant_name", "Roxxe")  # the app was renamed: Click is now Roxxe
         self.orchestrator = Orchestrator(self)
         self.sockets: set[WebSocket] = set()
+        self.watchers: dict = {}    # conversation id -> windows showing it (to mirror an answer still coming in)
+        self.live_turns: dict = {}  # conversation id -> the answer being written right now
         self.socket_locks: dict[WebSocket, asyncio.Lock] = {}
         self.broadcast = self._broadcast
         self.images.broadcast = self._broadcast
@@ -783,18 +785,40 @@ async def chat_ws(ws: WebSocket):
                 incog = incognito_key if msg.get("incognito") else None
 
                 async def run_turn(m=msg, st=state, ik=incog):
+                    live = {"conv": m.get("conversation_id"), "question": str(m.get("text", ""))[:2000], "answer": "",
+                            "tools": []}
+
+                    async def turn_send(event: dict, _live=live):
+                        """Send to this window, and mirror the answer to any other window watching this chat
+                        (the full chat opened while the small chat's answer is still coming in)."""
+                        await send(event)
+                        kind_ = event.get("type")
+                        if kind_ == "conversation":
+                            _live["conv"] = event.get("id")
+                        elif kind_ == "token":
+                            _live["answer"] += event.get("text", "")
+                        elif kind_ == "tool":
+                            _live["tools"].append(event)
+                        if _live["conv"]:
+                            s.live_turns[_live["conv"]] = _live
+                            for other in list(s.watchers.get(_live["conv"], ())):
+                                if other is not ws:
+                                    await s.send_to(other, event)
+                        if kind_ == "done" and _live["conv"]:
+                            s.live_turns.pop(_live["conv"], None)
+
                     try:
                         await s.orchestrator.handle(
-                            send=send, text=str(m.get("text", ""))[:20000],
+                            send=turn_send, text=str(m.get("text", ""))[:20000],
                             conversation_id=m.get("conversation_id"),
                             upload_ids=[int(u) for u in m.get("uploads", [])][:10],
                             incognito_key=ik, state=st)
                     except asyncio.CancelledError:
-                        await send({"type": "done", "source": "", "model": "", "stopped": True})
+                        await turn_send({"type": "done", "source": "", "model": "", "stopped": True})
                     except Exception as exc:  # noqa: BLE001
                         log.exception("turn failed")
-                        await send({"type": "error", "message": f"Something went wrong: {exc}"})
-                        await send({"type": "done", "source": "", "model": ""})
+                        await turn_send({"type": "error", "message": f"Something went wrong: {exc}"})
+                        await turn_send({"type": "done", "source": "", "model": ""})
                     finally:
                         s.turns.discard(entry)
 
@@ -809,6 +833,17 @@ async def chat_ws(ws: WebSocket):
                     asyncio.create_task(s.orchestrator.speculate(conv_id, partial, send, bool(msg.get("brief"))))
                     if not s.orchestrator.fast and not s.orchestrator._speculable(partial):
                         asyncio.create_task(s.orchestrator.prewarm(conv_id, partial))
+            elif kind == "watch":
+                # this window shows a chat whose answer may still be coming in from another window
+                conv = msg.get("conversation_id")
+                for subs in s.watchers.values():
+                    subs.discard(ws)
+                if conv:
+                    s.watchers.setdefault(conv, set()).add(ws)
+                    live = s.live_turns.get(conv)
+                    if live:
+                        await send({"type": "live_turn", "conversation_id": conv, "question": live["question"],
+                                    "answer": live["answer"], "tools": live["tools"][-3:]})
             elif kind == "stop":
                 await stop_all_turns(s)
             elif kind == "confirm":
@@ -831,6 +866,8 @@ async def chat_ws(ws: WebSocket):
         pass
     finally:
         s.sockets.discard(ws)
+        for subs in s.watchers.values():
+            subs.discard(ws)
         s.socket_locks.pop(ws, None)
         # A closed tab (or a phone going to sleep) doesn't stop the answer: it finishes and is saved,
         # so it's there when the chat is reopened. Only the Stop button cancels.

@@ -14,7 +14,9 @@ const el = (tag, attrs = {}, ...children) => {
   return node;
 };
 
-if (new URLSearchParams(location.search).has("tile")) {
+const _qs = new URLSearchParams(location.search);
+if (_qs.get("conv")) setTimeout(() => window.roxxeOpen && window.roxxeOpen(_qs.get("conv")), 0);
+if (_qs.has("tile")) {
   document.body.classList.add("tile");
   document.documentElement.dataset.theme = "dark";   // the floating window is always dark glass, like the orb
 }
@@ -113,7 +115,12 @@ function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws`);
   state.ws = ws;
-  ws.onopen = () => { state.reconnectDelay = 1000; };
+  ws.onopen = () => {
+    state.reconnectDelay = 1000;
+    const id = state.pendingWatch || state.conversationId;  // keep following the chat on screen (after reconnects too)
+    if (id) ws.send(JSON.stringify({ type: "watch", conversation_id: id }));
+    state.pendingWatch = null;
+  };
   ws.onmessage = ev => handleEvent(JSON.parse(ev.data));
   ws.onclose = ev => {
     if (ev.code === 4401) { location.href = "/login"; return; }
@@ -212,6 +219,20 @@ function handleEvent(ev) {
     case "preview": showPreview(ev); break;
     case "conversation":
       state.conversationId = ev.id; loadConversations(); break;
+    case "live_turn": {
+      // an answer that started in the small chat and is still coming in: pick it up right where it is
+      if (ev.conversation_id !== state.conversationId) break;
+      const last = [...document.querySelectorAll("#messages .msg")].pop();
+      const hasQ = last && last.classList.contains("user");
+      if (!hasQ) addUserMessage(ev.question, []);
+      const a = newAssistantMessage();
+      a.text = ev.answer || "";
+      for (const t of ev.tools || []) if (t.status === "running") a.steps.append(el("div", { class: "step" }, icon("spark"), t.caption || t.name));
+      state.current = a; state.busy = true;
+      $("#send-btn").classList.add("hidden"); $("#stop-btn").classList.remove("hidden");
+      scheduleRender(a);
+      break;
+    }
     case "token":
       if (!msg) return;
       msg.text += ev.text; scheduleRender(msg); break;
@@ -402,6 +423,15 @@ async function loadConversations(q = $("#conv-search").value) {
   const cur = state.conversations.find(c => c.id === state.conversationId);
   $("#chat-title").textContent = state.incognito ? "Incognito chat (nothing is saved)" : (cur ? cur.title : "New chat");
 }
+
+// the app (small chat -> "Full chat") opens a chat here, including one whose answer is still coming in
+window.roxxeOpen = async (id) => {
+  if (!id) return;
+  state.busy = false;
+  await openConversation(Number(id));
+  if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify({ type: "watch", conversation_id: Number(id) }));
+  else state.pendingWatch = Number(id);
+};
 
 async function openConversation(id) {
   if (state.busy) { toast("Wait for the answer to finish, or press Stop."); return; }

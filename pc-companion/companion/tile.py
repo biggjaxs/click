@@ -543,7 +543,18 @@ class Tile(QWidget):
         self._load()
 
     def _load(self):
-        self.web.setUrl(QUrl(self.url + ("&" if "?" in self.url else "?") + "tile=1"))
+        conv = getattr(self, "_open_conv", None)
+        self.web.setUrl(QUrl(self.url + ("&" if "?" in self.url else "?") + "tile=1" + (f"&conv={int(conv)}" if conv else "")))
+
+    def open_conversation(self, conv_id) -> None:
+        """Show this chat (from the small chat's "Full chat"), including an answer that's still coming in."""
+        if not conv_id:
+            return
+        self._open_conv = int(conv_id)
+        if self.stack.currentWidget() is self.web:
+            self.web.page().runJavaScript(f"window.roxxeOpen && window.roxxeOpen({int(conv_id)})")
+        else:
+            self._load()
 
     def _loaded(self, ok: bool):
         if not self._want_chat:
