@@ -1,20 +1,18 @@
 # Click: what it can't do yet (to fix later)
 
-Written after v1.26 (build-53). Each item says what's wrong, what we know, and an idea for the fix.
+Written after v1.26 (build-53), updated for v1.29. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 ## Understanding what people say
 
-- **"Make my screen less bright" / brightness.** Click has no brightness control, so "my screen is way too
-  bright at night" was turned into "volume down" in testing. Fix: add a `brightness` skill (up/down/level, and
-  Night Shift on/off) on the Mac side, add it to `ALLOWED` and the planner prompt in `pi-hub/app/language.py`,
-  plus rules for "too bright / dim the screen / night mode".
-- **Some ways of asking to send a text aren't understood**, e.g. "shoot sarah a text saying im running late"
-  (the smart model declined it). Fix: rules in `language.py` for "shoot/drop/send/text <name> (a text|a message)
-  saying/that ...", plus a test in `pi-hub/tests/test_phrasings.py`.
-- **The small model on its own is weak at messy requests** (9/18 vs 16/18 for Smart mode). If Smart mode is off
-  or still downloading, understanding drops. Fix later: fine-tune the small model on Click's own requests
-  (needs a GPU for a few hours: rented cloud GPU or Google Colab), using the user's real mistakes as examples.
+- **v1.29:** brightness and Night Shift, "shoot sarah a text saying...", "let/tell/ask/ping X...", Spotify
+  ("play X on spotify"), timers, focus durations, sleep, bluetooth, Google Docs, "remember to...", undo and
+  routines are understood. The understanding bench (`tools/evals/eval_understand.py`, 90 messy requests through
+  the real pipeline) passes 40/40, 30/30 held out, and 20/20 on a fresh set (it was 16/20 before tuning).
+- **Training the small model** (`tools/training/train_click_planner.ipynb`, free Colab GPU, ~30 min) is ready
+  but hasn't been run on the real data yet. It produces `click-planner.gguf` (Click's own converter,
+  `engine/click_engine/to_gguf.py`, tested: Ollama and Click Engine both run it), added with menu bar >
+  "Use a trained model...". Not yet measured: whether the trained model beats the rules + base model.
 - **Collect the user's real misunderstood phrases** and turn each one into a test (and training data).
 
 ## Lessons (Clicky teaching)
@@ -31,20 +29,21 @@ The test benches in `tools/evals/` (see the bottom) measure most of these with t
   Playlist is two levels deep) and Photos albums (roundabout route).
 - **Plans sometimes add extra steps after the task is done** (e.g. GIMP blur then "Layer to Image Size").
   The prompt says not to; a check that ends the lesson when the goal's command was clicked would be safer.
-- **Dialogs**: once a dialog opens (Export, Save, Settings), its controls are read like a window, but the plan
-  only says "choose in the dialog". Fix: re-plan when a dialog/sheet appears.
-- **Typing steps** move on 1.8 s after the user stops typing; a slow typist may get moved on early.
+- **Dialogs** (v1.29): when a planned button isn't on screen because a dialog opened, the lesson re-plans
+  once for that window. Not checked on the real Mac yet.
+- **Typing steps** (v1.29) wait for 3+ letters and a 4 s pause, so slow typists aren't moved on early.
 - **Lesson planning takes ~5-10 s** on the i9 (7B model). Could be faster with our own engine (below) or a
   smaller fine-tuned planner.
 
 ## Music
 
-- **Never tested against the real Music app** (AppleScript can't run here). Check: library matching, the
-  "Clicky Mix" playlist for artists/albums/genres, favorites (`favorited` vs `loved` property).
+- **Never tested against the real Music app** (AppleScript can't run here). "Check everything" (menu bar)
+  now counts the library, so the report shows whether Click can read it.
 - **Songs not in the library**: opened in Apple Music; pressing Play for the user is best effort (Accessibility)
   and full songs need an Apple Music subscription.
-- **Spotify isn't supported** for "play <artist>" (only opening the app). Spotify's AppleScript can only play a
-  known track ID; searching needs their web API (an account/key).
+- **Spotify** (v1.29): "play X on spotify" opens Spotify's search for X and presses Play (best effort through
+  Accessibility; exact tracks need Spotify's web API and an account key). Pause/next/volume control whichever
+  player is playing. Not checked on the real Mac yet.
 
 ## Speed
 
@@ -55,20 +54,36 @@ The test benches in `tools/evals/` (see the bottom) measure most of these with t
   replayed differently from how they were sent, and the conversation pre-read after each answer.
   Still slower than 2 s to FINISH: screen questions (~3-5 s: reading the screen first), long explanations
   (stream in over a few seconds), Smart mode (5-20 s on Intel, now off by default).
-- The small model sometimes imitates an earlier "I couldn't finish that" message in the conversation (seen on the
-  Linux test box where Mac actions fail). Idea: replay failed-action messages to the AI in a neutral form.
+- (v1.29) Failed-action messages are replayed to the AI in a neutral form, so it no longer imitates
+  "I couldn't finish that".
 
 - **Smart mode answers are slower to finish** (7B writes ~7-9 words/s on the i9 vs ~25 for the small model).
-- **Click Engine (our own, written from scratch) is in beta (v1.27)**: off by default (menu bar > Use Click Engine).
-  It's correct and has every feature (streaming, tool calls, JSON-shaped answers, memory reuse), but it's slower
-  than Ollama: ~11 vs ~18 words/s writing and ~55 vs ~180 tokens/s reading a fresh long prompt (4-core test box).
-  Plan to make it the default:
-  1. Our own 4-bit format with 256-value super-blocks (integer sub-scales, one float step per 256 values instead
-     of per 32): ~2x faster writing (half the memory to read) and ~2-3x faster prompt reading.
-  2. Run the 7B smart model (needs the 4-bit format to be fast enough) and then pictures (a vision encoder).
-  3. Speculative decoding (the 0.5B model drafts, the bigger one checks several words at once).
-  4. Apple Silicon (NEON) version of the math core; today it needs an Intel processor (AVX2).
-  5. Stop a "reading ahead while you type" request as soon as a real question arrives (today they queue).
+- **Click Engine (our own, written from scratch) is in beta**: off by default (menu bar > Use Click Engine).
+  v1.29, measured on the 4-core test box with the 1.5B model:
+  - Click's own 4-bit format (CQ4: a low value and a step per 32 weights, fitted by least squares) for the
+    layers: writing 14 -> ~18-20 words/s (Ollama ~22 here), same top word as 8-bit 92% of the time (perplexity
+    +5%, similar to the usual 4-bit formats). Converted once at first load (~7 s) and saved next to the model.
+  - The thread pool now really sleeps when idle: with two models loaded, writing was 6 words/s, now 18.
+  - Speculative decoding (the 0.5B model guesses ahead, the real one checks several words at once), exact for
+    every temperature. Slower on the 4-core box (checking 4 words costs 1.8x one word here), so "auto" times
+    both ways and uses the faster one on each Mac.
+  - **The graphics chip (AMD Radeon) through Metal**: the whole answer step runs on the GPU. It can't be tested
+    here (no Mac GPU; GitHub's Macs have none either), so at every load it runs the same words on the processor
+    and the GPU and only uses the GPU if the answers match and it's faster. "Check everything" reports what
+    happened. Expect fixes after the first report from the real MacBook.
+  Still to do: faster prompt reading (~65 vs ~150 tokens/s here; Ollama uses this box's AVX-512, which the
+  2018 i9 doesn't have, so the real gap there is smaller), the 7B smart model and pictures in Click Engine,
+  Apple Silicon (NEON) math, stopping a read-ahead as soon as a real question arrives.
+- Ollama can't use AMD graphics chips on Intel Macs, so with Ollama everything stays on the processor.
+
+## Companion (v1.29)
+
+- **"Hey Clicky"** (menu bar, off by default): offline wake word with the tiny speech model; checked in CI with
+  macOS's own voice. Not tried with the real microphone yet (background noise, accents).
+- **Routines**: "every morning at 8 open mail", plus ideas learned from which app is opened first most mornings
+  or evenings ("suggest a routine"). They run once a day, up to an hour late if the Mac was asleep.
+- **Undo**: "undo that" reverses the last thing Click did (volume, brightness, dark mode, wifi, opened apps,
+  music...) and says what can't be undone (sent messages, emptied trash).
 
 ## Pictures and video games
 
@@ -92,5 +107,7 @@ Need Ollama running locally with `qwen2.5:1.5b` (and `qwen2.5:7b` for Smart mode
 | `python tools/evals/e2e_obscure.py qwen2.5:7b` | full lessons in Audacity, GIMP, VLC, Inkscape, OBS, HandBrake |
 | `python tools/evals/e2e_lesson.py` (and `SC=safari ...`) | full Blender / Safari lessons |
 | `python tools/evals/eval_lang.py qwen2.5:7b` | messy requests the rules don't cover (planner) |
+| `python tools/evals/eval_understand.py qwen2.5:1.5b` (`HELD_OUT=1` / `FRESH=1`) | 90 everyday requests, full pipeline |
+| `python engine/tests/bench.py MODEL.gguf` / `engine/tests/quality.py MODEL.gguf` | Click Engine speed / 4-bit quality |
 
 Results at v1.26: 11/11, 10/12, 17/17, both full lessons OK, language 16/18 (smart) vs 9/18 (fast).

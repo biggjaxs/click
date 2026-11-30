@@ -23,7 +23,7 @@ log = logging.getLogger("click.wakeword")
 
 TINY_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin"
 TINY_NAME = "ggml-tiny.en.bin"
-WAKE = re.compile(r"^\W*(?:(?:hey|hi|hay|okay|ok|yo|hello)\W+)?(?:clicky|clickey|clicki|clickie|klicky|quicky|click\s+e|"
+WAKE = re.compile(r"^\W*(?:(?:hey|hi|hay|okay|ok|yo|hello)\W+)?(?:clicky|clickey|clicki|clickie|klicky|klicki|quicky|quickie|cliquey|clicke|click\s+e|"
                   r"click\s+ee)\b\W*(?P<rest>.*)$", re.I)
 
 

@@ -18,6 +18,11 @@ Build the core and try it (Intel / AVX2):
     python -m click_engine.server --port 11435 --models ~/models    # with qwen2.5-1.5b-instruct-q8_0.gguf in ~/models
     python -m pytest -q tests
 
-Status (v1.27, measured on a 4-core AVX2 machine, 1.5B model): correct answers, tool calls and JSON; follow-up
-questions start in ~0.3 s thanks to the kept memory; ~11 words/s writing (Ollama ~18) and ~55 tokens/s reading a
-fresh long prompt (Ollama ~180). See TODO.md for the plan to beat Ollama.
+Click's own 4-bit format (CQ4) is used for the layers by default (`CLICK_ENGINE_Q4=0` keeps 8-bit); speculative
+decoding with the 0.5B model is timed and used when faster (`CLICK_ENGINE_SPECULATE=auto|on|off`); on a Mac the
+graphics chip is tried through Metal and kept only if it matches the processor and is faster
+(`CLICK_ENGINE_GPU=auto|on|off`; build with `clang++ -x objective-c++ -fobjc-arc -DCE_METAL ... -framework Metal
+-framework Foundation`). `python -m click_engine.to_gguf` turns a fine-tuned model into a GGUF file.
+
+Status (v1.29, 4-core AVX2 test box, 1.5B model): ~18-20 words/s writing (Ollama ~22), ~65 tokens/s reading a
+fresh prompt (Ollama ~150 using AVX-512), follow-ups start in ~0.3 s. See TODO.md.

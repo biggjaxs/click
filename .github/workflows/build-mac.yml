@@ -138,6 +138,12 @@ jobs:
           curl -sL -o "$RUNNER_TEMP/tiny.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
           "$W" -m "$RUNNER_TEMP/tiny.bin" -f "$RUNNER_TEMP/whisper.cpp/samples/jfk.wav" -nt -np -l en -t 4 | tee heard.txt
           grep -qi "ask not what your country" heard.txt
+          # "Hey Clicky": macOS's own voice says it, the tiny speech model hears it, Click's wake check must catch it
+          say -o "$RUNNER_TEMP/wake.aiff" "Hey Clicky, open Safari."
+          afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/wake.aiff" "$RUNNER_TEMP/wake.wav"
+          "$W" -m "$RUNNER_TEMP/tiny.bin" -f "$RUNNER_TEMP/wake.wav" -nt -np -l en -t 4 | tee wake.txt
+          (cd pc-companion && python -c "import sys; from companion.wakeword import heard_wake; from companion.voice import clean_transcript; t = clean_transcript(open('../wake.txt').read()); w, rest = heard_wake(t); print('heard:', t, '->', w, rest); sys.exit(0 if w and 'safari' in rest.lower() else 1)") \
+            || { echo "::error::'Hey Clicky' wasn't recognised from real speech"; exit 1; }
 
       - name: Check each Mac can stamp Click with its own signature
         run: |
