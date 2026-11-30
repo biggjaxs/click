@@ -1,7 +1,38 @@
 # Roxxe: what it can't do yet (to fix later)
 
-Written after v1.26 (build-53), updated for v1.30. Each item says what's wrong, what we know, and an idea for the fix.
+Written after v1.26 (build-53), updated for v1.32. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
+
+## v1.32: smarter, current, and much more helpful on its own
+
+Measured (4-core test box): first word within 1 s for 28/28, complete answer under 2 s for 24/28 (median 1.2 s);
+intelligence 30/33; follow-ups 8/10 questions + 7/7 actions; memory 6/6 (instant); commands 90/90.
+
+- **Fixed**: "show me..." could close the app (window positions were read from a background thread; now the main
+  thread keeps a copy). If it ever still closes, the reason is in ~/Library/Application Support/Roxxe/crash.log.
+- **Orb**: hides fully in the wall after 30 quiet seconds; mouse into the top corner pulls it back out (stretchy
+  pop); comes out by itself with a suggestion card beside it.
+- **Current information**: questions about things that change (president, scores, prices, latest...) are looked
+  up on the web first (several search services, with this year), cached; honest when offline.
+- **Full chat** picks up an answer still coming in from the small chat.
+- **Listen & take notes** -> Apple Notes. With the lid closed it needs AirPods/an external mic (2018+ MacBooks cut
+  the built-in mic in hardware when the lid closes) and power (macOS sleeps on battery with the lid closed).
+- **Multi-step requests** run step by step ("find X, then summarize it, and after that make a note").
+- **Features 21-40**: clipboard history, forgotten tabs (browser history), smart search (Spotlight with several
+  wordings), file recovery (Trash, Time Machine), backup checks, save to brain, connections ("everything about my
+  X project"), time report, guides, personality styles, research with sources, app recommendations, task offers,
+  noteworthy numbers, Roxxe Home (command center), focus with goals (hides distractions, holds suggestions),
+  duplicates, meeting to-dos to Reminders, a local workflow library.
+- **313-idea catalog** (companion/ideas.py): help that fits the app, page, time of day and state of the Mac; up to
+  about every 20 minutes (Less/Normal/More in the menu bar), learns from what you dismiss.
+
+Still to do / not checked on the real Mac:
+- Smart notifications for OTHER apps' notifications aren't possible (macOS doesn't let apps read or hold other
+  apps' notifications); Roxxe holds its own suggestions during focus and calls instead.
+- Safari history needs Full Disk Access for Roxxe (Chrome/Edge/Brave/Arc work without it).
+- Workflow marketplace is a local library: sharing with other people needs an online service.
+- The 3B model still says Venus is closest to the sun, and "Monday is two days after which day" is wrong.
+- Call/listen notes don't know who said what (no speaker labels).
 
 ## v1.31: Click is now Roxxe, and it looks out for you on its own
 

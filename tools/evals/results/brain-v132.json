@@ -1,0 +1,209 @@
+{
+ "label": "v132",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 29,
+  "n": 33
+ },
+ "rows": [
+  {
+   "q": "A shirt costs $40 and is 25% off. What do I pay?",
+   "ok": true,
+   "answer": "You pay $30.",
+   "done": 2.187917010000092
+  },
+  {
+   "q": "I have 3 boxes with 12 eggs each and I break 5. How many eggs are left?",
+   "ok": true,
+   "answer": "You have $31 eggs left.",
+   "done": 1.4157235009997748
+  },
+  {
+   "q": "If a train goes 60 miles per hour, how far does it go in 2.5 hours?",
+   "ok": true,
+   "answer": "The train travels $150 miles.",
+   "done": 1.4761762950001867
+  },
+  {
+   "q": "What's 17% of 260?",
+   "ok": true,
+   "answer": "17% of 260 = 44.2",
+   "done": 0.005724335999730101
+  },
+  {
+   "q": "Split a $96 dinner bill between 4 people with a 20% tip. How much each?",
+   "ok": true,
+   "answer": "Each person pays $28.80.",
+   "done": 1.6135123730000487
+  },
+  {
+   "q": "I was born in 1990. How old am I in 2026?",
+   "ok": true,
+   "answer": "The latest search results show that if you were born in 1990, you will be 35-36 years old in 2026.",
+   "done": 11.719255812000029
+  },
+  {
+   "q": "What is 144 divided by 12, plus 7?",
+   "ok": true,
+   "answer": "144 \u00f7 12 + 7 = 19",
+   "done": 0.0072277799999938
+  },
+  {
+   "q": "A recipe for 4 people needs 300 g of rice. How much for 10 people?",
+   "ok": true,
+   "answer": "You need $750 for 10 people.",
+   "done": 1.6626750139998876
+  },
+  {
+   "q": "If I save $25 a week, how much do I have after a year?",
+   "ok": true,
+   "answer": "You have $1300 after a year.",
+   "done": 1.335723315999985
+  },
+  {
+   "q": "What's the area of a room that is 12 feet by 15 feet?",
+   "ok": true,
+   "answer": "The area of the room is $180 square feet.",
+   "done": 1.5289847640001426
+  },
+  {
+   "q": "Tom is taller than Sam. Sam is taller than Ann. Who is the shortest?",
+   "ok": true,
+   "answer": "Ann.",
+   "done": 1.1759076729999833
+  },
+  {
+   "q": "If all bloops are razzies and all razzies are lazzies, are all bloops lazzies? Answer yes or no.",
+   "ok": true,
+   "answer": "Yes.",
+   "done": 1.1658909429997948
+  },
+  {
+   "q": "I have two coins that add up to 30 cents and one of them is not a nickel. What are they?",
+   "ok": true,
+   "answer": "One quarter and one nickel.",
+   "done": 1.0258847660002175
+  },
+  {
+   "q": "Which is heavier, a kilogram of feathers or a kilogram of steel?",
+   "ok": true,
+   "answer": "They're the same weight.",
+   "done": 1.623418639999727
+  },
+  {
+   "q": "Monday is two days after which day?",
+   "ok": false,
+   "answer": "Friday.",
+   "done": 0.698945372000253
+  },
+  {
+   "q": "If it takes 5 machines 5 minutes to make 5 widgets, how long for 100 machines to make 100 widgets?",
+   "ok": true,
+   "answer": "5 minutes.",
+   "done": 1.5954603159998442
+  },
+  {
+   "q": "Anna's mother has three daughters: April, May and who?",
+   "ok": true,
+   "answer": "Anna.",
+   "done": 0.9358233419998214
+  },
+  {
+   "q": "What comes next: 2, 4, 8, 16, ?",
+   "ok": true,
+   "answer": "32.",
+   "done": 0.9974911189997329
+  },
+  {
+   "q": "Read this: 'The meeting moved from Tuesday to Thursday at 3, and Lisa will bring the slides.' When is the meeting and who brings the slides?",
+   "ok": true,
+   "answer": "The meeting is on Thursday at 3 PM. Lisa will bring the slides.",
+   "done": 1.2839685369999643
+  },
+  {
+   "q": "Read this: 'The store opens at 9 on weekdays and 11 on weekends; it closes at 6 every day.' What time does it open on Saturday?",
+   "ok": true,
+   "answer": "It opens at 9 on weekdays, 11 on weekends, and closes at 6 every day.",
+   "done": 1.4301530399998228
+  },
+  {
+   "q": "Read: 'Max ate the last cookie, so Jen had an apple instead.' What did Jen eat?",
+   "ok": true,
+   "answer": "Jen ate an apple.",
+   "done": 0.698708882000119
+  },
+  {
+   "q": "List three fruits, separated by commas, and nothing else.",
+   "ok": true,
+   "answer": "Apple, banana, orange.",
+   "done": 0.49491777499997625
+  },
+  {
+   "q": "Answer with just one word: what color is grass?",
+   "ok": true,
+   "answer": "Green.",
+   "done": 0.3138712059999307
+  },
+  {
+   "q": "Give me a 3-step plan to clean my desk, numbered 1 to 3.",
+   "ok": true,
+   "answer": "1. Gather all loose papers and small items.\n2. Use a soft cloth to wipe down the surface.\n3. Place items back in their designated places.",
+   "done": 1.98087939800007
+  },
+  {
+   "q": "Say 'done' in all capital letters.",
+   "ok": true,
+   "answer": "Done",
+   "done": 0.2658956849995775
+  },
+  {
+   "q": "What planet is closest to the sun?",
+   "ok": false,
+   "answer": "Venus is the planet closest to the Sun.",
+   "done": 1.7124444450000738
+  },
+  {
+   "q": "How many continents are there?",
+   "ok": true,
+   "answer": "There are 7 continents: Africa, Antarctica, Asia, Australia, Europe, North America, and South America.",
+   "done": 2.510884674999943
+  },
+  {
+   "q": "What gas do plants take in from the air?",
+   "ok": true,
+   "answer": "Plants take in carbon dioxide from the air to make food.",
+   "done": 1.6014317419999315
+  },
+  {
+   "q": "Who wrote Romeo and Juliet?",
+   "ok": true,
+   "answer": "William Shakespeare wrote Romeo and Juliet.",
+   "done": 1.0897572209996724
+  },
+  {
+   "q": "What's the boiling point of water in Fahrenheit?",
+   "ok": true,
+   "answer": "The boiling point of water in Fahrenheit is 212 degrees.",
+   "done": 1.6374617780002154
+  },
+  {
+   "q": "My phone dies fast and gets hot even when I'm not using it. What's the most likely cause?",
+   "ok": true,
+   "answer": "It's hard to pinpoint the exact cause, but phone malfunctions can be due to overheating, low battery, or hardware failure.",
+   "done": 2.243209163999836
+  },
+  {
+   "q": "My Mac says the disk is almost full. What should I do first?",
+   "ok": false,
+   "answer": "First, check your disk usage with the Disk Utility. Then, consider deleting temporary files, cache, and apps not used frequently.",
+   "done": 2.2214246570001706
+  },
+  {
+   "q": "What did I eat for breakfast today?",
+   "ok": false,
+   "answer": "The latest search results don't give a clear answer. They provide information about meal ideas and breakfast choices for doctors, but not about what you specifically ate today.",
+   "done": 12.68814093400033
+  }
+ ]
+}

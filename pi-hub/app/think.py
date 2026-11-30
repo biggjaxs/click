@@ -81,10 +81,16 @@ _CURRENT = re.compile(
     r"election|olympics|game|match|race|season|episode|album|movie|update|version|model|iphone|ios|macos))\b", re.I)
 
 
+_WORLD = re.compile(r"\b(?:president|prime\s+minister|ceo|governor|mayor|price|cost|stock|weather|forecast|score|"
+                    r"won|winning|election|news|latest|release|iphone|version|exchange\s+rate|rate|population)\b", re.I)
+
+
 def is_current(text: str) -> bool:
     t = (text or "").strip()
     if not _CURRENT.search(t) or len(t.split()) > 25:
         return False
+    if re.search(r"\b(?:i|i'm|im|my|me|mine|we|our|us)\b", t, re.I) and not _WORLD.search(t):
+        return False  # "what did I eat today?": about you, not the world (never a web search)
     # "what's the current time" / "today's date" are answered by the clock, not the web
     return not re.search(r"\b(?:what\s+time|the\s+time|today'?s\s+date|what'?s\s+the\s+date|what\s+day\s+is)\b", t, re.I)
 

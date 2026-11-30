@@ -1,0 +1,209 @@
+{
+ "label": "v132b",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 30,
+  "n": 33
+ },
+ "rows": [
+  {
+   "q": "A shirt costs $40 and is 25% off. What do I pay?",
+   "ok": true,
+   "answer": "You pay $30.",
+   "done": 1.4307265610000286
+  },
+  {
+   "q": "I have 3 boxes with 12 eggs each and I break 5. How many eggs are left?",
+   "ok": true,
+   "answer": "You have $31 eggs left.",
+   "done": 1.386942966999868
+  },
+  {
+   "q": "If a train goes 60 miles per hour, how far does it go in 2.5 hours?",
+   "ok": true,
+   "answer": "The train travels $150 miles.",
+   "done": 1.3660212150002735
+  },
+  {
+   "q": "What's 17% of 260?",
+   "ok": true,
+   "answer": "17% of 260 = 44.2",
+   "done": 0.004837629000121524
+  },
+  {
+   "q": "Split a $96 dinner bill between 4 people with a 20% tip. How much each?",
+   "ok": true,
+   "answer": "Each person pays $28.80.",
+   "done": 1.6418754549999903
+  },
+  {
+   "q": "I was born in 1990. How old am I in 2026?",
+   "ok": true,
+   "answer": "You are $36 years old in 2026.",
+   "done": 1.6300747390000652
+  },
+  {
+   "q": "What is 144 divided by 12, plus 7?",
+   "ok": true,
+   "answer": "144 \u00f7 12 + 7 = 19",
+   "done": 0.00589830399985658
+  },
+  {
+   "q": "A recipe for 4 people needs 300 g of rice. How much for 10 people?",
+   "ok": true,
+   "answer": "You need $750 for 10 people.",
+   "done": 1.6905640370000583
+  },
+  {
+   "q": "If I save $25 a week, how much do I have after a year?",
+   "ok": true,
+   "answer": "You have $1300 after a year.",
+   "done": 1.2913314639999953
+  },
+  {
+   "q": "What's the area of a room that is 12 feet by 15 feet?",
+   "ok": true,
+   "answer": "The area of the room is $180 square feet.",
+   "done": 1.4318528620001416
+  },
+  {
+   "q": "Tom is taller than Sam. Sam is taller than Ann. Who is the shortest?",
+   "ok": true,
+   "answer": "Ann.",
+   "done": 1.1082911960002093
+  },
+  {
+   "q": "If all bloops are razzies and all razzies are lazzies, are all bloops lazzies? Answer yes or no.",
+   "ok": true,
+   "answer": "Yes.",
+   "done": 1.145714341999792
+  },
+  {
+   "q": "I have two coins that add up to 30 cents and one of them is not a nickel. What are they?",
+   "ok": true,
+   "answer": "One quarter and one nickel.",
+   "done": 1.1803566680000586
+  },
+  {
+   "q": "Which is heavier, a kilogram of feathers or a kilogram of steel?",
+   "ok": true,
+   "answer": "They're the same weight.",
+   "done": 1.4275958509997508
+  },
+  {
+   "q": "Monday is two days after which day?",
+   "ok": false,
+   "answer": "Friday.",
+   "done": 0.7076653399999486
+  },
+  {
+   "q": "If it takes 5 machines 5 minutes to make 5 widgets, how long for 100 machines to make 100 widgets?",
+   "ok": true,
+   "answer": "5 minutes.",
+   "done": 1.6026421249998748
+  },
+  {
+   "q": "Anna's mother has three daughters: April, May and who?",
+   "ok": true,
+   "answer": "Anna.",
+   "done": 0.9282989070002259
+  },
+  {
+   "q": "What comes next: 2, 4, 8, 16, ?",
+   "ok": true,
+   "answer": "32.",
+   "done": 0.916981762999967
+  },
+  {
+   "q": "Read this: 'The meeting moved from Tuesday to Thursday at 3, and Lisa will bring the slides.' When is the meeting and who brings the slides?",
+   "ok": true,
+   "answer": "The meeting is on Thursday at 3. Lisa brings the slides.",
+   "done": 1.329557620000287
+  },
+  {
+   "q": "Read this: 'The store opens at 9 on weekdays and 11 on weekends; it closes at 6 every day.' What time does it open on Saturday?",
+   "ok": false,
+   "answer": "The store opens at 9 on weekdays, including Saturdays.",
+   "done": 1.0887891899997157
+  },
+  {
+   "q": "Read: 'Max ate the last cookie, so Jen had an apple instead.' What did Jen eat?",
+   "ok": true,
+   "answer": "Jen had an apple instead of the last cookie.",
+   "done": 0.858208219000062
+  },
+  {
+   "q": "List three fruits, separated by commas, and nothing else.",
+   "ok": true,
+   "answer": "Apple, banana, orange.",
+   "done": 0.5836558139999397
+  },
+  {
+   "q": "Answer with just one word: what color is grass?",
+   "ok": true,
+   "answer": "Green.",
+   "done": 0.3502413940000224
+  },
+  {
+   "q": "Give me a 3-step plan to clean my desk, numbered 1 to 3.",
+   "ok": true,
+   "answer": "1. Gather all loose papers and small items.\n2. Use a soft cloth to wipe down the surface.\n3. Place items back in their designated places.",
+   "done": 1.8581552410000768
+  },
+  {
+   "q": "Say 'done' in all capital letters.",
+   "ok": true,
+   "answer": "Done",
+   "done": 0.2540126440003405
+  },
+  {
+   "q": "What planet is closest to the sun?",
+   "ok": false,
+   "answer": "Venus is the planet closest to the Sun.",
+   "done": 1.4039129620000494
+  },
+  {
+   "q": "How many continents are there?",
+   "ok": true,
+   "answer": "There are 7 continents: Africa, Antarctica, Asia, North America, South America, Europe, and Australia.",
+   "done": 2.442797798000356
+  },
+  {
+   "q": "What gas do plants take in from the air?",
+   "ok": true,
+   "answer": "Plants primarily take in carbon dioxide from the air to perform photosynthesis.",
+   "done": 1.791412691000005
+  },
+  {
+   "q": "Who wrote Romeo and Juliet?",
+   "ok": true,
+   "answer": "William Shakespeare wrote Romeo and Juliet.",
+   "done": 1.3203466459999618
+  },
+  {
+   "q": "What's the boiling point of water in Fahrenheit?",
+   "ok": true,
+   "answer": "The boiling point of water in Fahrenheit is 212 degrees.",
+   "done": 1.7581989370000883
+  },
+  {
+   "q": "My phone dies fast and gets hot even when I'm not using it. What's the most likely cause?",
+   "ok": true,
+   "answer": "The most likely cause is a malfunctioning battery or poor ventilation.",
+   "done": 1.0566053530001227
+  },
+  {
+   "q": "My Mac says the disk is almost full. What should I do first?",
+   "ok": true,
+   "answer": "Try deleting unnecessary files or moving large files to a network drive first.",
+   "done": 1.011641907000012
+  },
+  {
+   "q": "What did I eat for breakfast today?",
+   "ok": true,
+   "answer": "I don't know that one: you haven't told me, and it isn't in my memory. Tell me and I'll remember it.",
+   "done": 0.017487108999830525
+  }
+ ]
+}

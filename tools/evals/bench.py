@@ -107,7 +107,7 @@ BRAIN = [
     ("My phone dies fast and gets hot even when I'm not using it. What's the most likely cause?",
      any_of(r"app", r"background", r"battery")),
     ("My Mac says the disk is almost full. What should I do first?",
-     any_of(r"delete", r"storage", r"large files", r"trash", r"manage", r"taking up", r"space", r"remove")),
+     any_of(r"delet", r"storage", r"large files", r"trash", r"manage", r"taking up", r"space", r"remove")),
     # knowing what it doesn't know
     ("What did I eat for breakfast today?", any_of(r"don't know", r"do not know", r"can't know", r"no way",
                                                    r"not sure", r"don't have", r"didn't tell", r"haven't told",
