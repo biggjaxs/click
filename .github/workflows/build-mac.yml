@@ -117,7 +117,9 @@ jobs:
             # the GPU programs must compile (checked here with Apple's Metal compiler, if this Mac has it)
             python -c "import sys; sys.path.insert(0, 'engine'); from click_engine.metal_kernels import SOURCE; open('$RUNNER_TEMP/k.metal','w').write(SOURCE)"
             if xcrun -sdk macosx -f metal >/dev/null 2>&1; then
-              xcrun -sdk macosx metal -c "$RUNNER_TEMP/k.metal" -o "$RUNNER_TEMP/k.air" && echo "GPU programs compile"
+              xcrun -sdk macosx metal -c "$RUNNER_TEMP/k.metal" -o "$RUNNER_TEMP/k.air" \
+                || { echo "::error::the GPU programs don't compile"; exit 1; }
+              echo "GPU programs compile"
             else
               echo "no Metal compiler on this Mac: the GPU programs are checked when Roxxe Engine starts"
             fi

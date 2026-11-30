@@ -96,6 +96,8 @@ def test_hey_clicky_is_recognised():
     assert heard_wake("Roxxe") == (True, "")
     assert heard_wake("I clicked the button")[0] is False
     assert heard_wake("hey quick question")[0] is False
+    assert heard_wake("K rocks, open safari.") == (True, "open safari")  # how speech-to-text hears "Hey Roxxe"
+    assert heard_wake("The rocks are heavy")[0] is False
 
 
 def test_check_everything_writes_a_safe_report(tmp_path, monkeypatch):

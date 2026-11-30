@@ -23,8 +23,13 @@ log = logging.getLogger("click.wakeword")
 
 TINY_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin"
 TINY_NAME = "ggml-tiny.en.bin"
-WAKE = re.compile(r"^\W*(?:(?:hey|hi|hay|okay|ok|yo|hello)\W+)?(?:roxxe|roxy|roxie|roxi|rocksy|roxey|rocks\s+e|rox\s+e|clicky|clickey|clicki|clickie|klicky|klicki|quicky|quickie|cliquey|clicke|click\s+e|"
-                  r"click\s+ee)\b\W*(?P<rest>.*)$", re.I)
+WAKE = re.compile(
+    r"^\W*(?:"
+    # "Hey Roxxe" is often heard as "hey rocks" / "k rocks": only counted right after a greeting
+    r"(?:hey|hi|hay|okay|ok|k|kay|yo|hello|a|eh)\W+(?:rocks|rox|rock\s+see|rocky)"
+    r"|(?:(?:hey|hi|hay|okay|ok|yo|hello)\W+)?(?:roxxe|roxy|roxie|roxi|rocksy|roxey|rocks\s+e|rox\s+e|"
+    r"clicky|clickey|clicki|clickie|klicky|klicki|quicky|quickie|cliquey|clicke|click\s+e|click\s+ee)"
+    r")\b\W*(?P<rest>.*)$", re.I)
 
 
 def heard_wake(text: str) -> tuple[bool, str]:

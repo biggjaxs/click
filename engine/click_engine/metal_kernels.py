@@ -34,7 +34,8 @@ kernel void rmsnorm(device const float* x [[buffer(0)]], device const float* w [
 kernel void mm_cq4(device const uchar* w [[buffer(0)]], device const float* x [[buffer(1)]],
                    device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],
                    constant int4& d [[buffer(4)]],   // cols, rows, n tokens, has bias
-                   uint2 g [[threadgroup_position_in_grid]], uint tid [[thread_position_in_threadgroup]]) {
+                   uint2 g [[threadgroup_position_in_grid]], uint2 tid2 [[thread_position_in_threadgroup]]) {
+    const uint tid = tid2.x;
     const int cols = d.x, rows = d.y, n = d.z, nb = cols / 32;
     const int r = (int)g.x, t0 = (int)g.y * 8;
     if (r >= rows) return;
@@ -74,7 +75,8 @@ kernel void mm_cq4(device const uchar* w [[buffer(0)]], device const float* x [[
 kernel void mm_q8(device const uchar* w [[buffer(0)]], device const float* x [[buffer(1)]],
                   device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],
                   constant int4& d [[buffer(4)]],
-                  uint2 g [[threadgroup_position_in_grid]], uint tid [[thread_position_in_threadgroup]]) {
+                  uint2 g [[threadgroup_position_in_grid]], uint2 tid2 [[thread_position_in_threadgroup]]) {
+    const uint tid = tid2.x;
     const int cols = d.x, rows = d.y, n = d.z, nb = cols / 32;
     const int r = (int)g.x, t0 = (int)g.y * 8;
     if (r >= rows) return;
@@ -145,7 +147,8 @@ kernel void attn(device const float* q [[buffer(0)]], device const float* kc [[b
                  device const float* vc [[buffer(2)]], device float* out [[buffer(3)]],
                  constant int4& a [[buffer(4)]],   // n_head, n_head_kv, head_dim, pos
                  constant int2& b [[buffer(5)]],   // n_embd, kv_dim
-                 uint2 g [[threadgroup_position_in_grid]], uint tid [[thread_position_in_threadgroup]]) {
+                 uint2 g [[threadgroup_position_in_grid]], uint2 tid2 [[thread_position_in_threadgroup]]) {
+    const uint tid = tid2.x;
     threadgroup float sc[MAX_CTX];
     threadgroup float red[64];
     const int h = (int)g.x, t = (int)g.y, hd = a.z, kvd = b.y;
