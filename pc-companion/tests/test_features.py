@@ -235,3 +235,21 @@ def test_brain_paces_offers_and_lets_urgent_ones_through(monkeypatch):
     monkeypatch.setattr(B, "battery", lambda: (60, True))  # plugged in by then
     later = b._maybe_offer(1000.0 + 3700, "Safari", "x", None)
     assert later and later["kind"] == "tidy_downloads"
+
+
+def test_idea_catalog_has_300_ideas_that_fit_what_is_on_screen():
+    import time as _t
+
+    from companion import ideas as I
+
+    assert len(I.IDEAS) >= 300 and len({i.id for i in I.IDEAS}) == len(I.IDEAS)
+    assert all(i.say and i.request for i in I.IDEAS)
+    now = _t.mktime((2026, 12, 1, 15, 0, 0, 0, 0, -1))  # a Tuesday afternoon
+    c = I.context("Safari", "Amazon.com: Shopping Cart", 180, 30 * 60, now, {"disk": 200})
+    assert I.candidates(c)[0].id == "page-checkout"
+    c = I.context("Microsoft Excel", "Q3 numbers.xlsx", 20 * 60, 60 * 60, now, {})
+    assert any(i.id.startswith("app-0-spreadsheet") for i in I.candidates(c))
+    c = I.context("Finder", "Desktop", 10, 10, now, {"uptime": 20})
+    assert any(i.id == "mac-restart" for i in I.candidates(c, limit=10))
+    late = _t.mktime((2026, 12, 1, 23, 30, 0, 0, 0, -1))
+    assert any(i.id == "day-late" for i in I.candidates(I.context("Safari", "x", 0, 30 * 60, late, {}), limit=10))

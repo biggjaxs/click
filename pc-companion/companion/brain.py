@@ -157,10 +157,10 @@ def trash_gb() -> float:
 
 
 class Brain:
-    # Roxxe speaks up a few times a day at most: about once an hour, never more than DAILY_MAX times a day
-    # (things that can't wait - battery almost empty, a meeting starting - always get through)
-    GAP = 60 * 60
-    DAILY_MAX = 6
+    # Roxxe speaks up when it's useful: at most about every 20 minutes and DAILY_MAX times a day by default
+    # ("more" / "less" in the menu bar change that; battery almost empty and meetings always get through)
+    GAP = 20 * 60
+    DAILY_MAX = 15
     URGENT = {"battery", "meeting"}
 
     def __init__(self, app, tick: float = 4.0):
@@ -188,6 +188,9 @@ class Brain:
         self.offers_today: tuple[str, int] = ("", 0)
         self.auto_done: dict[str, str] = {}     # small safe things done on its own (kind -> day)
         self.held: list = []                    # ideas kept back during focus time or a call
+        self._idea_cool: dict[str, float] = {}
+        self._info_kinds: set[str] = set()
+        self.known_apps: set[str] = set(app.settings.get("known_apps") or [])
 
     # ---- learning from you -----------------------------------------------------------------------------------
     def _stats(self) -> dict:
@@ -251,6 +254,7 @@ class Brain:
         app = self.app
         if not getattr(self, "_began", False):  # the clocks start when the brain first looks, not at launch
             self._began = True
+            self._began_at = now
             self.active_since = self.since = self.minute_start = now
         if app.paused or not app.settings.get("companion", True):
             return None
@@ -327,8 +331,9 @@ class Brain:
         if self.offers_today[0] != day:
             self.offers_today = (day, 0)
         self._auto(now)  # small, safe things it just does (and says so)
-        gap = self.GAP * (3 if level == "low" else 0.5 if level == "more" else 1)
-        relaxed = now - self.last_offer >= gap and self.offers_today[1] < (self.DAILY_MAX * (2 if level == "more" else 1))
+        gap = self.GAP * (3 if level == "low" else 0.4 if level == "more" else 1)
+        daily = {"low": 6, "more": 30}.get(level, self.DAILY_MAX)
+        relaxed = now - self.last_offer >= gap and self.offers_today[1] < daily
         cands = self._candidates(now, name, title)
         for kind_, label, question, say in cands:
             if kind_ not in self.URGENT and not relaxed:
@@ -343,7 +348,8 @@ class Brain:
             if self.pending and not self.pending.get("answered"):
                 self.feedback(self.pending["kind"], False)  # the last offer was ignored: a little less of those
             offer = {"kind": kind_, "label": label, "question": question, "say": say, "at": now,
-                     "rect": w.rect.as_list() if w else None, "info": kind_ in ("battery", "meeting")}
+                     "rect": w.rect.as_list() if w else None,
+                     "info": kind_ in ("battery", "meeting") or kind_ in self._info_kinds}
             self.pending = offer
             self.app.bridge.companionOffer.emit(offer)
             return offer
@@ -425,6 +431,29 @@ class Brain:
             cands.append(("apps", "Quit the unused ones", "quit the apps i haven't used in an hour",
                           f"Your Mac is low on memory with {sl['apps']} apps open. Want me to quit the ones you "
                           "haven't used in the last hour?"))
+        # the idea catalog (ideas.py): 300+ ways to help, matched to what's in front of you right now
+        # (only once it has watched for a minute, so ideas fit what you're really doing)
+        try:
+            if now - getattr(self, "_began_at", now) < 60:
+                raise StopIteration
+            from . import ideas
+
+            extra = {"battery": b[0] if b else None, "charging": b[1] if b else None, "disk": free_disk_gb(),
+                     "downloads": sl.get("downloads"), "desktop": sl.get("desktop"), "apps": sl.get("apps"),
+                     "uptime": sl.get("uptime"), "volume": sl.get("volume"),
+                     "newapp": bool(name) and name not in self.known_apps}
+            ctx = ideas.context(name, title, dwell, now - self.active_since, now, extra)
+            for idea in ideas.candidates(ctx, limit=4):
+                cands.append((f"idea:{idea.id}", idea.label, idea.request, idea.say))
+                self._idea_cool[f"idea:{idea.id}"] = idea.cool_h * 3600
+                if idea.info:
+                    self._info_kinds.add(f"idea:{idea.id}")
+        except StopIteration:
+            pass
+        except Exception:  # noqa: BLE001
+            log.debug("ideas failed", exc_info=True)
+        if name:
+            self.known_apps.add(name)
         return cands
 
     def release_held(self) -> None:
@@ -448,6 +477,17 @@ class Brain:
         except Exception:  # noqa: BLE001
             pass
         out["free_gb"], out["apps"] = memory_pressure()
+        if sys.platform == "darwin":
+            try:
+                boot = subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True, timeout=5).stdout
+                m = re.search(r"sec\s*=\s*(\d+)", boot)
+                out["uptime"] = (now - int(m.group(1))) / 86400 if m else None
+                vol = subprocess.run(["osascript", "-e", "output volume of (get volume settings)"], capture_output=True,
+                                     text=True, timeout=5).stdout.strip()
+                out["volume"] = int(vol) if vol.isdigit() else None
+                self.app.settings.set("known_apps", sorted(self.known_apps)[-400:])
+            except Exception:  # noqa: BLE001
+                pass
         if sys.platform == "darwin" and now - getattr(self, "_backup_checked", 0) > 20 * 3600:  # once a day: backups OK?
             self._backup_checked = now
             try:
@@ -474,8 +514,9 @@ class Brain:
                                              "say": "It's late, so I turned on Night Shift (warmer colours, easier "
                                                     "on your eyes). Say \u201cundo that\u201d to turn it off."})
 
-    @staticmethod
-    def _cool(kind: str) -> float:
+    def _cool(self, kind: str) -> float:
+        if kind.startswith("idea:"):
+            return self._idea_cool.get(kind, 24 * 3600)
         return {"summary": 600, "break": 3600, "battery": 1800, "focus": 3600, "briefing": 20 * 3600,
                 "disk": 24 * 3600, "meeting": 900, "battery_care": 3 * 86400, "trash": 2 * 86400,
                 "tidy_downloads": 7 * 86400, "tidy_desktop": 7 * 86400, "apps": 6 * 3600,
