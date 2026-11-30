@@ -211,6 +211,18 @@ class Memory:
             app, _, rest = payload.partition(" - ")
             payload = {"app": app, "title": rest, "text": rest}
         rid = buddy.store(self.db, payload)
+        if rid and getattr(self, "suggest", None):
+            from . import assist
+
+            found = assist.noteworthy(str(payload.get("text", "")))
+            if found:  # a confirmation/tracking number on screen: offer to save it (once per number)
+                kind, value = found
+                seen = set(self.db.get_setting("noteworthy_seen", []) or [])
+                if value not in seen:
+                    self.db.set_setting("noteworthy_seen", sorted(seen | {value})[-300:])
+                    await self.suggest({"kind": "note", "say": f"I spotted a {kind} on screen: {value}. Save it to "
+                                        "Notes so you have it later?", "label": "Save it",
+                                        "question": f"make a note: {kind} {value} ({payload.get('title', '')[:60]})"})
         if rid:
             row = self.db.one("SELECT app, title, text FROM screen_history WHERE id = ?", (rid,))
             try:

@@ -140,6 +140,25 @@ SCHEMA = [
     );
     CREATE INDEX IF NOT EXISTS screen_history_at ON screen_history(created_at);
     """,
+    # v5: the smart clipboard (what you copied; never secrets) and tasks Roxxe noticed
+    """
+    CREATE TABLE IF NOT EXISTS clipboard (
+        id INTEGER PRIMARY KEY,
+        kind TEXT NOT NULL DEFAULT 'text',
+        text TEXT NOT NULL,
+        app TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS clipboard_at ON clipboard(created_at);
+    CREATE TABLE IF NOT EXISTS tasks (
+        id INTEGER PRIMARY KEY,
+        text TEXT NOT NULL,
+        due TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT '',
+        done INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL
+    );
+    """,
 ]
 
 

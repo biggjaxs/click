@@ -19,7 +19,7 @@ import time
 import uuid
 
 from .extract import is_image
-from . import buddy, crossapp, guides, language, quickmath, think
+from . import assist, buddy, crossapp, guides, language, quickmath, think
 from .intents import SCREENISH, is_summon, mentions_clicky, point_target, strip_clicky
 from .llm import BackendUnavailable
 from .memory import estimate_tokens
@@ -306,6 +306,9 @@ class Orchestrator:
             parts.append(TOOL_RULES)
         if self.fast:
             parts.append("Keep every answer short: one to three sentences, unless the user asks for more detail.")
+        style = self.deps.db.get_setting("style", None)
+        if style in assist.STYLES:
+            parts.append("Your style (chosen by the user): " + assist.STYLES[style] + " Stay just as accurate.")
         parts.append("Each user message may start with a <context> block (time, memories, screen). "
                      "Use it when relevant; never repeat it back.")
         return "\n\n".join(parts)
@@ -577,6 +580,10 @@ class Orchestrator:
             point_note = Reply(profile.answer(prof))
         if point_note is None and backend.source == "pc" and SUMMARIZE_RE.match(text):
             point_note = await self._summarize(SUMMARIZE_RE.match(text).group("t"), send)
+        if point_note is None and not incognito:
+            helper = assist.which(text)  # the digital-brain helpers (clipboard, tabs, search, recover, ...)
+            if helper:
+                point_note = await self._assist(helper, text, send, conversation_id)
         if point_note is None and (RECALL_RE.search(text) or state.route == "personal"
                                    or re.search(r"\b(?:last\s+(?:week|night|time)|yesterday|earlier|leave\s+off|"
                                                 r"working\s+on)\b", text, re.I)
@@ -617,6 +624,21 @@ class Orchestrator:
             point_note = await self._reason(text, send, conversation_id)  # a few hidden lines of thinking
         if point_note is None and backend.source == "pc":
             point_note = await self._use_speculation(typed_in, text, getattr(state, "brief", False))
+        offer = self.__dict__.setdefault("_task_offer", {}).pop(conversation_id or 0, None)
+        if point_note is None and offer and re.match(r"^\s*(?:yes|yeah|yep|sure|ok|okay|please|do\s+it|go\s+ahead)\b",
+                                                      text, re.I):
+            text = f"remind me to {offer['what']} {offer['when']}"  # the reminder Roxxe offered a moment ago
+            deps.db.execute("INSERT INTO tasks(text, due, source, created_at) VALUES (?, ?, 'chat', ?)",
+                            (offer["what"], offer["when"], time.time()))
+        if point_note is None and getattr(self, "_pending_restore", None) and re.match(
+                r"^\s*(?:yes|yeah|ok|okay|sure|please)?[,\s]*(?:put\s+it\s+back|restore\s+it|bring\s+it\s+back|get\s+it\s+back)",
+                text, re.I):
+            path, self._pending_restore = self._pending_restore, None
+            try:
+                res = await deps.link.request("mac", "restore", {"path": path}, timeout=30)
+                point_note = Reply(f"Done: it's back, on your Desktop ({res.get('restored_to', '').split('/')[-1]}).")
+            except Exception as exc:  # noqa: BLE001
+                point_note = Reply(f"I couldn't take it out of the Trash: {exc}")
         if point_note is None and backend.source == "pc" and (crossapp.parse_cross(text) or crossapp.parse_research(text)):
             point_note = await self._cross_app(text, send)  # moving information between apps / research to a sheet
         if point_note is None and backend.source == "pc":
@@ -672,10 +694,190 @@ class Orchestrator:
                 await deps.link.send_event("cursor", "rest", {})
             except Exception:  # noqa: BLE001
                 pass
+        task = assist.detect_task(text) if not incognito and not language.plan(text, language.DialogState()) else None
+        if task and not getattr(state, "nested", False):  # "I need to email the customer tomorrow": offer a reminder
+            self.__dict__.setdefault("_task_offer", {})[conversation_id or 0] = task
+            await send({"type": "token", "text": f"\n\nWant me to remind you to {task['what']} {task['when']}? "
+                                                 "Just say yes."})
         await send({"type": "done", "source": source, "model": model, "conversation_id": conversation_id,
                     "ms": total_ms, "first_ms": tool_log.get("first_ms"),
                     **({"final_text": final_text} if final_text else {})})
         return {"answer": answer, "source": source, "model": model, "ms": total_ms}
+
+    async def _assist(self, kind: str, text: str, send, conv) -> "Reply | str | None":
+        """Features 21-40 that answer from what Roxxe knows or can look up on the Mac (see assist.py)."""
+        deps = self.deps
+        db = deps.db
+
+        async def mac(service_action: str, payload: dict, timeout: float = 30) -> dict:
+            svc, act = service_action.split(".")
+            return await deps.link.request(svc, act, payload, timeout=timeout)
+
+        async def model(prompt: str, n: int = 200, role: str = "medium", fmt=None) -> str:
+            out = []
+            async for ev in deps.pc_backend.chat_stream([{"role": "user", "content": prompt}], None, role=role, fmt=fmt,
+                                                        options={"num_predict": n, "temperature": 0.2}):
+                if ev["type"] == "token":
+                    out.append(ev["text"])
+            return "".join(out).strip()
+
+        try:
+            if kind == "clipboard":
+                hits = assist.clip_matches(db, text)
+                if not hits:
+                    return Reply("I don't have anything like that in your clipboard history yet. (I remember what you "
+                                 "copy from now on; never passwords.)")
+                if re.search(r"\b(?:again|back|copy\s+it|put\s+it\s+back)\b", text, re.I):
+                    await mac("mac.clipboard_set", {"text": hits[0]["text"]})
+                    return Reply(f"Copied again, ready to paste (Command+V): \u201c{hits[0]['text'][:120]}\u201d")
+                lines = [f"- {assist.when_text(h['created_at'])} ({h['app'] or 'unknown app'}): {h['text'][:140]}"
+                         for h in hits[:6]]
+                return Reply("Here's what you copied:\n" + "\n".join(lines) + "\n\nSay \u201ccopy the first one "
+                             "again\u201d to put it back on the clipboard.")
+            if kind == "tabs":
+                notes = buddy.good_hits(await deps.memory.search(text, ("screen",), limit=40), text)
+                when = buddy.parse_when(text)
+                days = 60 if not when else max(1, int((time.time() - when[0]) / 86400) + 1)
+                hist = (await mac("mac.history", {"query": text, "days": days})).get("pages", [])
+                if when:
+                    hist = [h for h in hist if when[0] <= h["at"] <= when[1]] or hist
+                lines = [f"- [{h['title'] or h['url'][:60]}]({h['url']}) ({h['browser']}, {assist.when_text(h['at'])})"
+                         for h in hist[:5]]
+                for n in notes[:3]:
+                    url = next((r[5:] for r in n["text"].splitlines() if r.startswith("URL:")), "")
+                    if url and url not in "".join(lines):
+                        lines.append(f"- [{n['text'].splitlines()[0][:80]}]({url}) (seen {assist.when_text(n['created_at'])})")
+                if not lines:
+                    return Reply("I couldn't find a page like that in your browser history or what I remember. Can you "
+                                 "describe it differently (a word from the title, the site's name)?")
+                return Reply("Is it one of these?\n" + "\n".join(lines[:6]))
+            if kind == "search":
+                plan = await model(assist.SEARCH_PROMPT.format(q=text), 80, role="chat", fmt=assist.SEARCH_SCHEMA)
+                import json as _json
+
+                try:
+                    d = _json.loads(plan)
+                except ValueError:
+                    d = {}
+                phrases = [p for p in (d.get("phrases") or []) if isinstance(p, str)][:5]
+                key = re.sub(r"^.*?\b(?:about|for|with|called|named|on)\s+", "", text, flags=re.I).strip(" ?.")
+                phrases = [key] + phrases
+                kinds = assist.TYPE_FILTER.get(str(d.get("type", "")).lower(), "")
+                files = (await mac("mac.search", {"queries": phrases, "kinds": kinds})).get("files", [])
+                if not files:
+                    return Reply(f"I couldn't find a file like that (I searched for: {', '.join(phrases[:4])}). Is it "
+                                 "in a folder Roxxe is allowed to look in (menu bar > Settings > Folders)?")
+                lines = [f"- **{f['name']}** in {f['folder']} (changed {assist.when_text(f['modified'])})" for f in files[:6]]
+                return Reply("Here's what I found:\n" + "\n".join(lines) + "\n\nSay \u201copen the first one\u201d to open it.")
+            if kind == "recover":
+                what = re.sub(r"^.*?\b(?:deleted|lost|trashed|misplaced|find|recover|restore|undelete|back)\s+(?:my|the|a|that)?\s*",
+                              "", text, flags=re.I).strip(" ?.") or text
+                res = await mac("mac.trash", {"query": what})
+                files = (await mac("mac.search", {"queries": [what]})).get("files", [])
+                parts = []
+                if files:
+                    parts.append("Good news, it may not be lost: " + "; ".join(f"{f['name']} in {f['folder']}" for f in files[:3]) + ".")
+                if res.get("trash"):
+                    t = res["trash"][0]
+                    self._pending_restore = t["path"]
+                    parts.append(f"In the Trash: **{t['name']}** (moved there {assist.when_text(t['deleted'])}). Say "
+                                 "\u201cput it back\u201d and I'll take it out of the Trash onto your Desktop.")
+                tm = res.get("time_machine") or {}
+                if tm.get("latest"):
+                    parts.append(f"Time Machine last backed up {assist.when_text(tm['latest'])}: older versions can be "
+                                 "restored from there (open the folder it was in, then Time Machine in the menu bar).")
+                elif tm.get("snapshots"):
+                    parts.append(f"There are {tm['snapshots']} local Time Machine snapshots on this Mac that may have it.")
+                if not parts:
+                    return Reply("I couldn't find it anywhere: not on the Mac, not in the Trash, and Time Machine isn't set "
+                                 "up, so files emptied from the Trash can't be brought back. If it was in iCloud Drive, "
+                                 "check iCloud.com > Data Recovery (files are kept 30 days).")
+                return Reply("\n\n".join(parts))
+            if kind == "backup":
+                tm = await mac("mac.backup", {})
+                if not tm.get("configured"):
+                    return Reply("Time Machine isn't set up, so your files aren't backed up. Plug in an external drive "
+                                 "and say \u201cshow me how to set up Time Machine\u201d and I'll walk you through it.")
+                if not tm.get("latest"):
+                    return Reply(f"Time Machine is set up (to {tm.get('destination') or 'a drive'}) but I couldn't see a "
+                                 "finished backup yet. Plug in the backup drive so it can run.")
+                age = (time.time() - tm["latest"]) / 86400
+                ok = "Your backups look good" if age < 3 else "Your last backup is getting old"
+                return Reply(f"{ok}: Time Machine last backed up {assist.when_text(tm['latest'])} to "
+                             f"{tm.get('destination') or 'your drive'}." + ("" if age < 3 else
+                                                                            " Plug in the backup drive soon."))
+            if kind == "save":
+                res = await mac("screen.context", {"target": "active_window"}, 60)
+                aw = res.get("active_window") or {}
+                rid = await deps.memory.add_screen_note({"app": aw.get("app", ""), "title": "Saved: " + aw.get("title", ""),
+                                                         "text": str(res.get("text", ""))[:1400], "url": res.get("url", "")})
+                if not rid:
+                    return Reply("I didn't save that: it looked private (passwords or card numbers).")
+                return Reply(f"Saved to your brain: \u201c{aw.get('title', 'this page')[:80]}\u201d. Ask me about it any time.")
+            if kind == "graph":
+                subject = assist.subject_of(text)
+                return Reply(assist.describe_connections(subject, assist.connections(db, subject)))
+            if kind == "time":
+                return Reply(assist.time_report(db, text))
+            if kind == "guide":
+                rows = db.query("SELECT app, title, created_at FROM screen_history WHERE created_at > ? ORDER BY "
+                                "created_at", (time.time() - 3600,))
+                if not rows:
+                    return Reply("I need to have seen what you did: turn on \u201cRemember what I see\u201d (or say "
+                                 "\u201cwatch me\u201d before you start), then ask me again.")
+                notes = "\n".join(f"{dt.datetime.fromtimestamp(r['created_at']).strftime('%-I:%M')} {r['app']} - {r['title']}"
+                                  for r in rows[-40:])
+                guide = await model(assist.GUIDE_PROMPT.format(notes=notes), 500)
+                try:
+                    await deps.link.request("skills", "run", {"plan": [{"skill": "new_note", "title": "Guide", "text": guide}],
+                                                              "summary": "Save the guide in Notes", "preapproved": True}, timeout=60)
+                    return Reply(guide + "\n\n(Saved in Notes too.)")
+                except Exception:  # noqa: BLE001
+                    return Reply(guide)
+            if kind == "style":
+                st = assist.style_from(text)
+                if not st:
+                    return None
+                db.set_setting("style", None if st == "normal" else st)
+                return Reply("Back to my normal self." if st == "normal" else
+                             f"Got it, I'll be more {st}{' from now on' if st != 'teacher' else ', like a teacher'}.")
+            if kind == "research":
+                topic = re.sub(r"^(?:please\s+|can\s+you\s+)?(?:research|do\s+(?:some\s+)?research\s+on|dig\s+into|look\s+into|"
+                               r"find\s+out\s+(?:everything|all)\s+about|give\s+me\s+a\s+(?:report|rundown|brief)\s+on)\s+",
+                               "", text, flags=re.I).strip(" ?.")
+                from .websearch import fetch_page, scrub_query, web_search
+
+                await send({"type": "tool", "name": "web", "status": "running", "caption": f"Researching {topic}"})
+                results = []
+                if deps.permissions.enabled("web_search"):
+                    try:
+                        results = await asyncio.wait_for(web_search(scrub_query(topic), max_results=6), 20)
+                    except Exception:  # noqa: BLE001
+                        results = []
+                src = []
+                for i, r in enumerate(results[:5], 1):
+                    body = r.get("snippet", "")
+                    if i <= 2:
+                        try:
+                            page = await asyncio.wait_for(fetch_page(r["url"], 2500), 8)
+                            body = page.get("text", body)[:1500] or body
+                        except Exception:  # noqa: BLE001
+                            pass
+                    src.append(f"[{i}] {r.get('title', '')} - {r.get('url', '')}\n{body}")
+                await send({"type": "tool", "name": "web", "status": "done"})
+                if not src:
+                    return None  # offline: the normal answer (and its 2024 note) instead
+                brief = await model(assist.RESEARCH_PROMPT.format(today=dt.date.today().strftime("%B %-d, %Y"),
+                                                                  topic=topic, sources="\n\n".join(src)), 600)
+                links = "\n".join(f"[{i}] [{r.get('title', '')[:70]}]({r.get('url', '')})" for i, r in enumerate(results[:5], 1))
+                return Reply(f"{brief}\n\n**Sources**\n{links}")
+            if kind == "software":
+                installed = ", ".join((db.get_setting("installed_apps", []) or [])[:80])
+                return Reply(await model(assist.SOFTWARE_PROMPT.format(q=text, installed=installed or "unknown"), 260))
+        except Exception as exc:  # noqa: BLE001 - a helper failing never breaks the chat
+            log.warning("assist %s failed: %s", kind, exc)
+            return None
+        return None
 
     async def _run_steps(self, steps: list[str], *, send, conversation_id, incognito_key, state) -> dict:
         """A bigger job in several steps: each one goes through everything Roxxe can do, in order, in the same

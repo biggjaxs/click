@@ -71,6 +71,14 @@ class Services:
         if self.db.get_setting("assistant_name", None) in ("Click", "Clicky"):
             self.db.set_setting("assistant_name", "Roxxe")  # the app was renamed: Click is now Roxxe
         self.orchestrator = Orchestrator(self)
+
+        async def suggest(offer: dict) -> None:  # a suggestion card on the Mac (cards.py)
+            if self.link.connected:
+                try:
+                    await self.link.send_event("system", "suggest", offer)
+                except Exception:  # noqa: BLE001
+                    pass
+        self.memory.suggest = suggest
         self.sockets: set[WebSocket] = set()
         self.watchers: dict = {}    # conversation id -> windows showing it (to mirror an answer still coming in)
         self.live_turns: dict = {}  # conversation id -> the answer being written right now
@@ -282,6 +290,24 @@ async def lifespan(app: FastAPI):
 
     s.link.event_handlers["system.seen"] = on_seen
     # a call the user said yes to summarizing (pc-companion calls.py): write the summary, save it, show it
+    def on_clipboard(payload):
+        """Smart clipboard: something was copied (never secrets: checked on the Mac and again here)."""
+        from .memory import looks_sensitive
+
+        text = str(payload.get("text", ""))[:4000]
+        if not text.strip() or looks_sensitive(text) or not s.permissions.enabled("memory_saving"):
+            return
+        last = s.db.one("SELECT text FROM clipboard ORDER BY id DESC LIMIT 1")
+        if last and last["text"] == text:
+            return
+        s.db.execute("INSERT INTO clipboard(kind, text, app, created_at) VALUES (?, ?, ?, ?)",
+                     (str(payload.get("kind", "text"))[:10], text, str(payload.get("app", ""))[:80],
+                      float(payload.get("at") or time.time())))
+        old = s.db.query("SELECT id FROM clipboard ORDER BY id DESC LIMIT 1 OFFSET 500")
+        if old:
+            s.db.execute("DELETE FROM clipboard WHERE id <= ?", (old[0]["id"],))
+
+    s.link.event_handlers["system.clipboard"] = on_clipboard
     s.link.event_handlers["system.call_summary"] = lambda payload: asyncio.ensure_future(
         s.orchestrator.summarize_call(payload))
     s.link.event_handlers["system.listen_notes"] = lambda payload: asyncio.ensure_future(

@@ -1063,3 +1063,41 @@ def test_full_chat_picks_up_an_answer_still_coming_in(services, monkeypatch):
     rest = "".join(e["text"] for e in seen if e["type"] == "token")
     assert live["question"] == "why is the sky blue"
     assert (live["answer"] + rest).replace(" ", "").startswith("Theskyisblue")
+
+
+def test_digital_brain_helpers(services):
+    import time as _t
+
+    from app import assist
+
+    calls = _wire(services, {("mac", "history"): {"pages": [{"url": "https://www.kayak.com/flights/NYC-MIA", "title":
+                                                            "Cheap flights to Miami | KAYAK", "at": _t.time() - 86400,
+                                                            "visits": 2, "browser": "Chrome"}]},
+                             ("mac", "trash"): {"trash": [{"path": "/Users/x/.Trash/Resume 2026.pdf", "name":
+                                                           "Resume 2026.pdf", "deleted": _t.time() - 3600}],
+                                                "time_machine": {"configured": False}},
+                             ("mac", "search"): {"files": []},
+                             ("mac", "restore"): {"restored_to": "/Users/x/Desktop/Resume 2026.pdf"},
+                             ("mac", "backup"): {"configured": True, "latest": _t.time() - 3600, "destination": "Backup"}})
+    services.pc_backend = FakeBackend([])
+    db = services.db
+    db.execute("INSERT INTO clipboard(kind, text, app, created_at) VALUES ('link', 'https://example.com/pricing-calculator',"
+               " 'Safari', ?)", (_t.time() - 600,))
+
+    def ask(text, conv=None):
+        return run(services.orchestrator.handle(send=Recorder(), text=text, conversation_id=conv, upload_ids=[],
+                                                incognito_key=None, state=_state()))["answer"]
+
+    assert "pricing-calculator" in ask("what was the link i copied")
+    assert "pricing-calculator" in ask("copy the link i copied again") and \
+        any(c[:2] == ("mac", "clipboard_set") for c in calls)
+    assert "kayak.com" in ask("find that website about flights i visited yesterday")
+    out = ask("i deleted my resume")
+    assert "Resume 2026.pdf" in out and "put it back" in out
+    assert "Desktop" in ask("put it back")
+    assert "last backed up" in ask("are my backups working")
+    assert "casual" in ask("be more casual") and db.get_setting("style") == "casual"
+    assert "Your style" in services.orchestrator._system_prompt("pc", False)
+    assert assist.detect_task("ugh i need to email the customer tomorrow about the refund") == {
+        "what": "email the customer", "when": "tomorrow"}
+    assert assist.noteworthy("Your confirmation number: QX7K29 for flight UA 1234")[1] == "QX7K29"

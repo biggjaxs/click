@@ -56,6 +56,14 @@ ROUTES = {
     ("screen", "get_active_window"): ("screen", "screen_active_window", True),
     ("screen", "get_ui_elements"): ("screen", "screen_ui_elements", True),
     ("screen", "find_ui_element"): ("screen", "screen_find_element", True),
+    ("mac", "history"): ("files", "mac_history", True),        # 22: websites you visited (browser history)
+    ("mac", "search"): ("files", "mac_search", True),          # 23: search by meaning (Spotlight, several wordings)
+    ("mac", "trash"): ("files", "mac_trash", True),            # 36: lost/deleted files
+    ("mac", "restore"): ("file_write", "mac_restore", True),   # 36: take one out of the Trash
+    ("mac", "backup"): ("files", "mac_backup", True),          # 40: is Time Machine working?
+    ("mac", "duplicates"): ("files", "mac_duplicates", True),  # 32: identical files
+    ("mac", "clipboard_set"): (None, "mac_clipboard_set", True),  # 24: copy something again
+    ("mac", "hide_apps"): (None, "mac_hide_apps", True),       # 31: focus: hide distracting apps
     ("files", "list_folder"): ("files", "files_list", True),
     ("files", "read_file"): ("files", "files_read", True),
     ("files", "search_files"): ("files", "files_search", True),

@@ -202,7 +202,12 @@ class App:
             if sys.platform == "darwin":
                 QTimer.singleShot(20000, _offer_trash_old_click)  # Click is now Roxxe: offer to bin the old app
         from .calls import CallWatcher
+        from .clipboard import ClipboardWatcher
         from .listen import Listener
+
+        self.clipboard = ClipboardWatcher(self)
+        if not self.selftest:
+            self.clipboard.start()
 
         self.listener = Listener(self)
         self.calls = CallWatcher(self)
@@ -940,6 +945,11 @@ class App:
             self.stop_everything(from_pi=True)
         elif (service, action) == ("system", "call_summary_ready"):
             self.bridge.callSummary.emit(str(payload.get("text", ""))[:4000])
+        elif (service, action) == ("system", "suggest"):  # the chat part noticed something (a number to save...)
+            offer = {k: payload.get(k) for k in ("kind", "say", "label", "question", "info")}
+            offer.update({"at": time.time(), "rect": None})
+            if offer.get("say"):
+                self.bridge.companionOffer.emit(offer)
         elif (service, action) == ("system", "lesson_cmd"):
             cmd = payload.get("cmd")
             if self.lesson.get("active") and cmd in ("next", "back", "repeat", "stop"):
@@ -1320,6 +1330,65 @@ class App:
         if not p.get("image"):
             res.pop("image_b64", None)
         return res
+
+    # ---- lookups on this Mac (macdata.py) -----------------------------------------------------------------------
+    def mac_history(self, p: dict) -> dict:
+        if not self.settings.get("browser_history", True):
+            return {"pages": [], "off": True}
+        from . import macdata
+
+        return {"pages": macdata.browser_history(str(p.get("query", "")), int(p.get("days", 60)))}
+
+    def mac_search(self, p: dict) -> dict:
+        from . import macdata
+
+        allowed = [str(f) for f in (self.settings.get("folders") or [])]
+        hits = macdata.spotlight([str(q) for q in p.get("queries", [])][:6], kinds=str(p.get("kinds", "")))
+        if allowed:  # only folders you allowed Roxxe to look in
+            from pathlib import Path
+
+            roots = [str(Path(f).expanduser()) for f in allowed]
+            hits = [h for h in hits if any(h["path"].startswith(r) for r in roots)]
+        return {"files": hits}
+
+    def mac_trash(self, p: dict) -> dict:
+        from . import macdata
+
+        return {"trash": macdata.in_trash(str(p.get("query", ""))), "time_machine": macdata.time_machine()}
+
+    def mac_restore(self, p: dict) -> dict:
+        from . import macdata
+
+        return {"restored_to": macdata.restore_from_trash(str(p.get("path", "")))}
+
+    def mac_backup(self, p: dict) -> dict:
+        from . import macdata
+
+        return macdata.time_machine()
+
+    def mac_duplicates(self, p: dict) -> dict:
+        from . import macdata, tidy
+
+        return {"groups": macdata.duplicates(tidy.place(str(p.get("folder", "downloads"))))}
+
+    def mac_clipboard_set(self, p: dict) -> dict:
+        from .clipboard import put_on_clipboard
+
+        put_on_clipboard(str(p.get("text", ""))[:20000])
+        return {"ok": True}
+
+    def mac_hide_apps(self, p: dict) -> dict:
+        """Focus: hide (not quit) distracting apps, so they're out of sight but nothing is lost."""
+        if sys.platform != "darwin":
+            return {"hidden": []}
+        hidden = []
+        for name in [str(a) for a in p.get("apps", [])][:20]:
+            r = subprocess.run(["osascript", "-e", f'tell application "System Events" to if exists process "{name}" '
+                                                   f'then set visible of process "{name}" to false'],
+                               capture_output=True, text=True, timeout=10)
+            if r.returncode == 0:
+                hidden.append(name)
+        return {"hidden": hidden}
 
     def screen_ocr(self, p: dict) -> dict:
         self.bridge.indicator.emit("capture", True)
