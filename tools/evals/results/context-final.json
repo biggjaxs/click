@@ -1,0 +1,113 @@
+{
+ "label": "final",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 15,
+  "n": 17
+ },
+ "rows": [
+  {
+   "q": "what's the capital of france / and germany?",
+   "ok": true,
+   "answer": "The capital of Germany is Berlin.",
+   "done": 0.9840423599998758
+  },
+  {
+   "q": "my sister's name is maya / what's my sister called?",
+   "ok": true,
+   "answer": "Your sister is called Maya.",
+   "done": 1.1068744740000511
+  },
+  {
+   "q": "what's 12 times 8 / now divide that by 4",
+   "ok": true,
+   "answer": "96 \u00f7 4 = 24",
+   "done": 0.00858055799972135
+  },
+  {
+   "q": "tell me about the eiffel tower in one sentence / how tall is it",
+   "ok": true,
+   "answer": "The Eiffel Tower is 324 meters tall.",
+   "done": 1.42693401500037
+  },
+  {
+   "q": "what's the capital of spain / wait no i meant portugal",
+   "ok": true,
+   "answer": "The capital of Portugal is Lisbon.",
+   "done": 1.0574670199998764
+  },
+  {
+   "q": "i want to learn guitar / how long does that usually take?",
+   "ok": false,
+   "answer": "It depends on your skill level and how much practice you do. Start with short sessions and gradually increase.",
+   "done": 1.8825568429997475
+  },
+  {
+   "q": "who wrote harry potter / what else did she write",
+   "ok": false,
+   "answer": "J.K. Rowling also wrote the Harry Potter books.",
+   "done": 1.370982672000082
+  },
+  {
+   "q": "how do i make pancakes / can you make it simpler",
+   "ok": true,
+   "answer": "To make pancakes, mix flour, eggs, milk, and butter. Whisk, combine, heat a pan, pour, and cook.",
+   "done": 3.4975239109999166
+  },
+  {
+   "q": "what's 20% of 50 / and 30%?",
+   "ok": true,
+   "answer": "30% of 50 = 15",
+   "done": 1.128209061999769
+  },
+  {
+   "q": "name a big cat / another one",
+   "ok": true,
+   "answer": "A second example of a big cat is a tiger.",
+   "done": 1.1159444840000106
+  },
+  {
+   "q": "open chrome / no i meant safari",
+   "ok": true,
+   "answer": "[{\"skill\": \"undo\"}, {\"skill\": \"open_app\", \"app\": \"Safari\"}]",
+   "done": 0.008846770000218385
+  },
+  {
+   "q": "play drake / wait no, play kendrick",
+   "ok": true,
+   "answer": "[{\"skill\": \"undo\"}, {\"skill\": \"open_app\", \"app\": \"Music\"}, {\"skill\": \"play_music\", \"query\": \"kendrick\", \"kind\": \"any\", \"name\": \"kendrick\"}]",
+   "done": 0.006653405000179191
+  },
+  {
+   "q": "focus for 25 minutes / actually make it 45",
+   "ok": true,
+   "answer": "[{\"skill\": \"undo\"}, {\"skill\": \"focus\", \"minutes\": 45}]",
+   "done": 0.006424516000151925
+  },
+  {
+   "q": "turn the volume up / do that again",
+   "ok": true,
+   "answer": "[{\"skill\": \"volume\", \"action\": \"up\"}]",
+   "done": 0.005116483000165317
+  },
+  {
+   "q": "open notes / close it",
+   "ok": true,
+   "answer": "[{\"skill\": \"quit_app\", \"app\": \"Notes\"}]",
+   "done": 0.005167854000319494
+  },
+  {
+   "q": "open sa fari",
+   "ok": true,
+   "answer": "[{\"skill\": \"open_app\", \"app\": \"Sa Fari\"}]",
+   "done": 0.007394374999876163
+  },
+  {
+   "q": "turn on dark mode / how do i get that back",
+   "ok": true,
+   "answer": "[{\"skill\": \"undo\"}]",
+   "done": 0.0060467550001703785
+  }
+ ]
+}

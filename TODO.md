@@ -1,7 +1,37 @@
 # Click: what it can't do yet (to fix later)
 
-Written after v1.26 (build-53), updated for v1.29. Each item says what's wrong, what we know, and an idea for the fix.
+Written after v1.26 (build-53), updated for v1.30. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
+
+## v1.30: smarter brain, computer buddy (measured with tools/evals/bench.py, 4-core test box)
+
+Before -> after: complete answer under 2 s 19/28 -> 22/28 (median 1.4 s, first word 0.3 s); intelligence 23/33 ->
+31/33; follow-ups 7/10 -> 8/10 questions + 7/7 actions; memory 2/6 -> 6/6 (instant); commands still 90/90.
+
+What changed: every message is sorted by how much thinking it needs (pi-hub/app/think.py): word problems go through
+Click's calculator (the AI only writes the arithmetic), puzzles get a few hidden lines of thinking on the 3B model,
+facts use the 3B model (24/24 vs 22/24), everyday answers are short and complete. Invented actions are blocked
+(every AI-planned step must match words in the request). Corrections ("no, I meant Safari") undo and redo.
+Computer buddy memory (pi-hub/app/buddy.py): prices, sites, files, time machine, "where did I leave off", daily
+summaries kept for good. Call summaries (pc-companion/companion/calls.py) and personal shortcuts.
+
+Still to do / not checked on the real Mac:
+- **Speed**: the remaining slow answers are 25-30 word explanations (~12 words/s here). Next: faster writing
+  (Click Engine on the Radeon, if the "Check everything" report shows it works) - not shorter answers.
+- **3B model** downloads in the background on first start (1.9 GB); until then facts/puzzles use the small model.
+- **Still wrong sometimes**: "closest planet to the sun" (the 3B model also says Venus with Click's context),
+  "Monday is two days after which day", "what else did J.K. Rowling write". Idea: a small fact check for one-line
+  facts, or a fine-tuned model (tools/training).
+- **Answers from call summaries take 6-8 s** (the 3B model reads the whole summary).
+- **Call summaries hear the microphone only**: both sides on speakers, only your side with headphones. Next: the
+  other side through ScreenCaptureKit system audio (macOS 13+), which needs testing on the real Mac. Speakers are
+  not named in the transcript, so "who will do what" can be wrong.
+- **Web addresses**: macOS asks once per browser "Click wants to control Safari" (Automation); if declined, notes
+  have the page title but no address.
+- **Orb tucking, the buddy question and the call question** were tested off-screen only.
+- **Not built (from the 20 ideas)**: automatic workflow discovery from repeated actions (#8, #17), a shared
+  automation marketplace (#18, needs an online service), cross-app copy of data between apps (#13, #20),
+  "move this window to the other monitor" (#14), predictions offered before you ask (#3, beyond routine ideas).
 
 ## Understanding what people say
 
@@ -112,6 +142,7 @@ Need Ollama running locally with `qwen2.5:1.5b` (and `qwen2.5:7b` for Smart mode
 | `python tools/evals/e2e_lesson.py` (and `SC=safari ...`) | full Blender / Safari lessons |
 | `python tools/evals/eval_lang.py qwen2.5:7b` | messy requests the rules don't cover (planner) |
 | `python tools/evals/eval_understand.py qwen2.5:1.5b` (`HELD_OUT=1` / `FRESH=1`) | 90 everyday requests, full pipeline |
+| `python tools/evals/bench.py all --label NAME` | speed (first word + complete), intelligence, context, memory; saved to results/ |
 | `python engine/tests/bench.py MODEL.gguf` / `engine/tests/quality.py MODEL.gguf` | Click Engine speed / 4-bit quality |
 
 Results at v1.26: 11/11, 10/12, 17/17, both full lessons OK, language 16/18 (smart) vs 9/18 (fast).
