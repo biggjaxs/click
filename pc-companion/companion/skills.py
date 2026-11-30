@@ -100,7 +100,7 @@ def best_app(name: str, apps: dict[str, str]) -> str | None:
 SKILL_NAMES = ("open_app", "play_music", "new_note", "type_text", "open_settings", "quit_app", "music_control",
                "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume",
                "dark_mode", "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
-               "night_shift", "undo", "routine", "sleep")
+               "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window")
 LOW_RISK = {"focus", "undo"}  # nothing to approve: it only watches which app is in front and nudges
 HIGH_RISK = {"send_message", "empty_trash"}  # these always ask first, even with "Always allow"
 
@@ -158,6 +158,19 @@ return sp & "|" & mu''', timeout=5)
 
 def describe(step: dict) -> str:
     k = step.get("skill")
+    if k == "organize_files":
+        from . import tidy
+
+        where = tidy.place(step.get("folder", "downloads")).name
+        moves = tidy.plan(tidy.place(step.get("folder", "downloads")), step.get("match", ""), step.get("into", ""))
+        what = f"the {step['match']} files" if step.get("match") else "loose files"
+        return f"Tidy {where}: move {what} into folders ({tidy.describe_plan(moves) or 'nothing to move'})"
+    if k == "unmove":
+        return "Put the tidied files back"
+    if k == "quit_apps":
+        return "Quit " + (", ".join(step["apps"]) if step.get("apps") else "the apps you haven't used for an hour")
+    if k == "move_window":
+        return "Move this window to the other screen"
     if k == "open_app":
         return f"Open {app_name(step['app'])}"
     if k == "play_music":
@@ -278,6 +291,12 @@ class Skills:
     async def _undo_for(self, step: dict) -> dict | None:
         """The step that reverses `step` (or {"cant": why}), worked out BEFORE the change is made."""
         k = step.get("skill")
+        if k == "organize_files":
+            return {"skill": "unmove", "ref": step}  # filled in with the moves once they're made
+        if k == "quit_apps":
+            return {"cant": "quit apps aren't reopened automatically (say \u201copen ...\u201d to reopen one)"}
+        if k == "move_window":
+            return None
         if k == "open_app":
             if sys.platform == "darwin":
                 from AppKit import NSWorkspace
@@ -341,6 +360,68 @@ class Skills:
             msg += ". Couldn't undo everything: " + "; ".join(cant)
         self.app.bridge.narrate.emit("Undone")
         return msg
+
+    # ---- tidying, quitting idle apps, moving windows ----------------------------------------------------------------
+    async def organize_files(self, step: dict) -> str:
+        """Downloads/Desktop into folders by kind, or 'move the invoices into a folder'. Nothing is ever deleted."""
+        from . import tidy
+
+        folder = tidy.place(step.get("folder", "downloads"))
+        moves = tidy.plan(folder, step.get("match", ""), step.get("into", ""))
+        if not moves:
+            return f"nothing to tidy in {folder.name}"
+        done = await asyncio.to_thread(tidy.apply, moves)
+        step["_done"] = done
+        return f"moved {len(done)} files in {folder.name} ({tidy.describe_plan(moves)})"
+
+    async def unmove(self, step: dict) -> str:
+        from . import tidy
+
+        done = (step.get("ref") or {}).get("_done") or step.get("_done") or []
+        n = await asyncio.to_thread(tidy.put_back, done)
+        return f"put {n} files back"
+
+    async def quit_apps(self, step: dict) -> str:
+        """Quit the named apps, or the ones not used for an hour (apps ask to save unsaved work themselves)."""
+        names = list(step.get("apps") or [])
+        if not names:
+            names = idle_apps(self.app, minutes=int(step.get("minutes") or 60))
+        if not names:
+            return "every open app was used in the last hour"
+        quit_ = []
+        for n in names[:15]:
+            try:
+                await self.quit_app({"app": n})
+                quit_.append(n)
+            except Exception:  # noqa: BLE001
+                continue
+        return "quit " + ", ".join(quit_) if quit_ else "couldn't quit those apps"
+
+    async def move_window(self, step: dict) -> str:
+        """The front window to the other screen (or left/right of this one)."""
+        if sys.platform != "darwin":
+            raise SkillError("Moving windows works on a Mac.")
+        from AppKit import NSScreen
+
+        screens = [s.frame() for s in NSScreen.screens()]
+        if len(screens) < 2:
+            raise SkillError("Only one screen is connected.")
+        w = self.app.platform.active_window()
+        if not w:
+            raise SkillError("No window is in front.")
+        main_h = screens[0].size.height
+        tops = [(int(f.origin.x), int(main_h - f.origin.y - f.size.height), int(f.size.width), int(f.size.height))
+                for f in screens]
+        here = next((i for i, (x, y, ww, hh) in enumerate(tops) if x <= w.rect.x + w.rect.w / 2 < x + ww), 0)
+        x, y, ww, hh = tops[(here + 1) % len(tops)]
+        nx, ny = x + max(0, (ww - w.rect.w) // 2), y + max(25, (hh - w.rect.h) // 2)
+        script = (f'tell application "System Events" to tell (first process whose frontmost is true) to '
+                  f'set position of front window to {{{nx}, {ny}}}')
+        r = await asyncio.to_thread(subprocess.run, ["osascript", "-e", script], capture_output=True, text=True,
+                                    timeout=10)
+        if r.returncode != 0:
+            raise SkillError("macOS didn't let me move that window.")
+        return "moved the window to the other screen"
 
     # ---- routines: "every morning at 8 open mail and calendar" ---------------------------------------------------
     async def routine(self, step: dict) -> str:
@@ -1236,3 +1317,30 @@ end run"""
         res = await self.app.actions.type_text({"text": step["text"], "risk": "change", "task_id": "skill-task"},
                                                confirmed=True)
         return res.get("status", "typed")
+
+
+NEVER_QUIT = {"finder", "roxxe", "click", "python", "zoom.us", "facetime", "microsoft teams", "webex", "loginwindow",
+              "system settings", "activity monitor", "terminal"}
+
+
+def idle_apps(app, minutes: int = 60) -> list[str]:
+    """Open apps not in front for `minutes` (from the brain's notes), never system/call apps or what's playing music."""
+    if sys.platform != "darwin":
+        return []
+    from AppKit import NSApplicationActivationPolicyRegular, NSWorkspace
+
+    last = getattr(getattr(app, "brain", None), "last_used", {}) or {}
+    started = getattr(getattr(app, "brain", None), "started_at", time.time())
+    now = time.time()
+    out = []
+    for a in NSWorkspace.sharedWorkspace().runningApplications():
+        if a.activationPolicy() != NSApplicationActivationPolicyRegular:
+            continue
+        name = str(a.localizedName() or "")
+        if not name or name.lower() in NEVER_QUIT:
+            continue
+        seen = last.get(name, started)
+        if now - seen >= minutes * 60:
+            out.append(name)
+    playing = getattr(app, "music_app_playing", None)
+    return [n for n in out if n != playing]

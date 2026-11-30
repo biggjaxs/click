@@ -184,7 +184,11 @@ class App:
             self.screen.start_index()  # keep an up-to-date list of the Dock and menu bar items
         from .brain import Brain
 
+        from .habits import Habits
+
+        self.habits = Habits(self.settings)
         self.brain = Brain(self)
+        self.bridge.autoAction.connect(self._auto_action)
         self.bridge.companionOffer.connect(self._companion_offer)
         if not self.selftest:
             self.brain.start()
@@ -308,6 +312,20 @@ class App:
         box.setText("\n".join(lines))
         box.setInformativeText("Take a screenshot of this and send it if something has a \u274c.")
         box.exec()
+
+    def _auto_action(self, act: dict) -> None:
+        """A small, safe thing the brain decided to just do: do it, say so (\u201cundo that\u201d reverses it)."""
+        if self.paused or not self.server.loop:
+            return
+
+        async def go():
+            try:
+                await self.skills.run({"plan": act["plan"], "summary": act.get("say", "")[:80], "preapproved": True})
+                self.bridge.voiceStatus.emit(act["say"])
+                self.notify(act["say"])
+            except Exception as exc:  # noqa: BLE001
+                log.info("auto action skipped: %s", exc)
+        asyncio.run_coroutine_threadsafe(go(), self.server.loop)
 
     def _call_offer(self, call_app: str) -> None:
         """A call started: ask (every call) whether to summarize it. Nothing is heard unless they say yes."""

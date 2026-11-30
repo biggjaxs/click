@@ -21,7 +21,7 @@ from .intents import _clean_song, _expand, settings_pane, strip_clicky
 ALLOWED = {"open_app", "quit_app", "open_settings", "play_music", "music_control", "new_note", "type_text",
            "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume", "dark_mode",
            "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
-           "night_shift", "undo", "routine", "sleep"}
+           "night_shift", "undo", "routine", "sleep", "organize_files", "quit_apps", "move_window"}
 
 
 @dataclass
@@ -417,6 +417,29 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
     if re.match(r"^(?:put|send)\s+(?:my\s+|the\s+)?(?:mac|computer|laptop|macbook|it)\s+to\s+sleep$|^sleep(?:\s+(?:my|the)\s+"
                 r"(?:mac|computer|laptop))?(?:\s+now)?$|^go\s+to\s+sleep$", low):
         return [{"skill": "sleep"}]
+    # tidy a folder: "clean up my downloads", "organize my desktop"
+    m = re.match(r"^(?:tidy|clean|sort|organi[sz]e|declutter)(?:\s+up)?\s+(?:my\s+|the\s+)?(downloads|desktop|documents)"
+                 r"(?:\s+folder)?(?:\s+(?:up|into folders|by type))?$", low)
+    if m:
+        return [{"skill": "organize_files", "folder": m.group(1)}]
+    # "move the invoices into a folder (called Taxes)", "put all the receipts in my downloads into one folder"
+    m = re.match(r"^(?:move|put|gather|collect|group)\s+(?:all\s+)?(?:the\s+|my\s+)?(?P<w>[a-z0-9][a-z0-9 ]{2,30}?)\s*"
+                 r"(?:files?\s+)?(?:(?:in|from)\s+(?:my\s+|the\s+)?(?P<f>downloads|desktop|documents)(?:\s+folder)?\s+)?"
+                 r"(?:in)?to\s+(?:a|one|their own|its own|the|a new)\s+folder(?:\s+(?:called|named)\s+(?P<n>[\w ]{2,30}))?$", low)
+    if m and not re.search(r"\b(?:window|app|tab|it|this|that)\b", m.group("w")):
+        step = {"skill": "organize_files", "folder": m.group("f") or "downloads", "match": m.group("w").strip()}
+        if m.group("n"):
+            step["into"] = m.group("n").strip().title()
+        return [step]
+    # quit what isn't being used
+    if re.match(r"^(?:quit|close|shut)\s+(?:all\s+)?(?:the\s+)?(?:apps?|programs?|stuff|everything)\s+(?:that\s+)?"
+                r"(?:i'?m|i\s+am|i\s+haven'?t\s+been|i\s+have\s+not\s+been)?\s*(?:not\s+)?(?:using|used)"
+                r"(?:\s+in\s+(?:an|the last)\s+hour|\s+lately|\s+right now)?$", low):
+        return [{"skill": "quit_apps"}]
+    # "move this window to the other screen"
+    if re.match(r"^(?:move|put|send|throw)\s+(?:this|the|that|my)?\s*(?:window|app)?\s*(?:over\s+)?to\s+(?:the\s+)?"
+                r"(?:other|second|next|left|right|external|big)\s+(?:screen|monitor|display)$", low):
+        return [{"skill": "move_window"}]
     # undo the last thing Click did
     if re.match(r"^(?:undo|undo (?:that|it|this|the last (?:thing|one|step))|take (?:that|it) back|put (?:it|that|things?) back|"
                 r"change (?:it|that) back|revert (?:that|it)?|reverse (?:that|it)|go back to how it was|"
@@ -766,6 +789,14 @@ def _q(s: str) -> str:
 
 def describe(step: dict) -> str:
     k = step["skill"]
+    if k == "organize_files":
+        where = step.get("folder", "downloads")
+        return (f"put the {step['match']} files from {where} into a folder" if step.get("match")
+                else f"tidy your {where} into folders")
+    if k == "quit_apps":
+        return "quit the apps you haven't used in the last hour"
+    if k == "move_window":
+        return "move this window to the other screen"
     if k == "open_app":
         return f"open {step['app']}"
     if k == "quit_app":
@@ -977,6 +1008,9 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
     fix = _correction(plain, st, now)
     if fix:
         return fix
+    whole = _whole_request(plain.lower())
+    if whole:
+        return {"plan": whole, "summary": summary_of(whole)}
     t = resolve(t, st)
     t = _app_list(t)
     clauses = split(t)
@@ -1004,6 +1038,23 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
     if len(out) == 1 and out[0]["skill"] == "open_app":
         result["open_only"] = True
     return result
+
+
+def _whole_request(low: str) -> list[dict] | None:
+    """Requests that must be read as a whole sentence (before 'close X' takes the rest as an app's name)."""
+    low = re.sub(r"^(?:please\s+|can you\s+|could you\s+)", "", low.strip())
+    if re.match(r"^(?:quit|close|shut(?:\s+down)?)\s+(?:all\s+)?(?:the\s+|my\s+)?(?:apps?|programs?|stuff|windows?)\s+"
+                r"(?:that\s+)?(?:i'?m\s+not|i\s+am\s+not|i\s+haven'?t|i\s+have\s+not|i\s+don'?t|nobody'?s|not\s+being)"
+                r"(?:\s+been)?\s+(?:using|used|use)\b", low):
+        return [{"skill": "quit_apps"}]
+    m = re.match(r"^(?:move|put|send|throw|drag)\s+(?P<what>.*?)\s*(?:over\s+)?(?:on|onto|to|over\s+to)\s+(?:the\s+|my\s+)?"
+                 r"(?:other|second|next|left|right|external|big)\s+(?:screen|monitor|display)$", low)
+    if m:
+        what = re.sub(r"^(?:this|the|that|it|my)\s*|\s*(?:window|app)$", "", m.group("what").strip()).strip()
+        if not what or what in ("window", "app", "it", "this", "that"):
+            return [{"skill": "move_window"}]
+        return [{"skill": "open_app", "app": nice_app(what)}, {"skill": "move_window"}]
+    return None
 
 
 def _app_list(t: str) -> str:
@@ -1185,6 +1236,9 @@ _EVIDENCE = {
     "keys": r"shortcut|press|keys?|copy|paste|select\s+all|undo|redo|save|zoom|tab",
     "fill_form": r"form|fill",
     "undo": r"undo|put\s+it\s+back|revert|change\s+it\s+back",
+    "organize_files": r"tidy|clean|sort|organi[sz]|declutter|folder|move|put",
+    "quit_apps": r"quit|close|shut|not\s+using|unused",
+    "move_window": r"screen|monitor|display",
     "routine": r"every|each|daily|routine|weekday|weekend|morning|night",
     "open_file": r"file|folder|document|\bdoc|pdf|download|desktop|open|find|photo|picture|spreadsheet",
     "open_url": r"\.|site|website|page|youtube|gmail|google|netflix|amazon|reddit|facebook|instagram|twitter|tiktok|"

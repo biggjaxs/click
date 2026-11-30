@@ -108,6 +108,7 @@ class Bridge(QObject):
     checkDone = Signal(object)  # Check everything finished: (report lines, report file)
     callOffer = Signal(str)     # a call started (the app's name): ask whether to summarize it
     callSummary = Signal(str)   # the finished call summary, to show
+    autoAction = Signal(object) # the brain did a small safe thing on its own: {"kind", "plan", "say"}
     heard = Signal(str, str)            # voice: (what you said, error)
     voiceLevel = Signal(float)          # how loud you're talking (0..1), for the mic button
     voiceStatus = Signal(str)           # e.g. "Downloading Clicky's voice... 40%"

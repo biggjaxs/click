@@ -168,3 +168,68 @@ def test_call_summary_is_only_sent_after_a_yes(monkeypatch):
     w.finish()
     assert sent and sent[0][:2] == ("system", "call_summary") and "Friday" in sent[0][2]["transcript"]
     assert w.transcript == [] and not w.recording
+
+
+def test_tidy_moves_and_puts_back(tmp_path):
+    import os
+    import time as _t
+
+    from companion import tidy
+
+    old = _t.time() - 10 * 86400
+    for n in ("photo.jpg", "report.pdf", "Invoice_March.pdf", "invoice-april.pdf", "setup.dmg", "notes.txt", ".hidden"):
+        (tmp_path / n).write_text("x")
+        os.utime(tmp_path / n, (old, old))
+    (tmp_path / "new.png").write_text("x")  # changed today: left alone
+    moves = tidy.plan(tmp_path)
+    assert {d.parent.name for _s, d in moves} == {"Images", "Documents", "Installers"}
+    assert not any(s.name in ("new.png", ".hidden") for s, _d in moves)
+    done = tidy.apply(moves)
+    assert (tmp_path / "Images" / "photo.jpg").exists() and not (tmp_path / "photo.jpg").exists()
+    assert tidy.put_back(done) == len(done) and (tmp_path / "photo.jpg").exists() and not (tmp_path / "Images").exists()
+    inv = tidy.plan(tmp_path, match="invoices", into="Invoices")
+    assert sorted(s.name for s, _d in inv) == ["Invoice_March.pdf", "invoice-april.pdf"]
+
+
+def test_habits_learn_the_start_of_the_day_and_flipping():
+    from companion.habits import Habits
+
+    h = Habits(S())
+    day = 86400
+    for d in range(5):  # five mornings: Mail, Slack, Calendar
+        t0 = 1_000_000 + d * day
+        for i, a in enumerate(("Mail", "Slack", "Calendar", "Safari")):
+            h.saw(a, t0 + i * 60)
+        h.saw("Pages", t0 + 3 * 3600)
+    assert h.start_routine()[:3] == ["Mail", "Slack", "Calendar"]
+    idea = h.idea(1_000_000 + 6 * day)
+    assert "start my day" in idea["question"] and "mail" in idea["question"]
+    assert h.idea(1_000_000 + 6 * day) is None  # offered once
+    now = 2_000_000
+    for i in range(20):
+        h.saw("Excel" if i % 2 else "Mail", now + i * 20)
+    assert h.flipping(now + 400) == ("Excel", "Mail")
+
+
+def test_brain_paces_offers_and_lets_urgent_ones_through(monkeypatch):
+    from companion import brain as B
+
+    app = FakeApp()
+    app.paused = False
+    app.settings.update({"suggestions": "normal", "auto_small": False, "companion": True})
+    shown = []
+    app.bridge = type("Br", (), {"companionOffer": type("E", (), {"emit": staticmethod(shown.append)})(),
+                                 "autoAction": Sig()})()
+    b = B.Brain(app)
+    monkeypatch.setattr(B, "battery", lambda: (10, False))
+    monkeypatch.setattr(B, "free_disk_gb", lambda: 500.0)
+    monkeypatch.setattr(b, "_slow_look", lambda now: {"downloads": 80})
+    monkeypatch.setattr(b, "_meeting_soon", lambda: None)
+    b.since = b.active_since = 0
+    first = b._maybe_offer(1000.0, "Safari", "x", None)
+    assert first["kind"] == "battery"  # urgent: always comes through
+    second = b._maybe_offer(1010.0, "Safari", "x", None)
+    assert second is None or second["kind"] in B.Brain.URGENT  # tidy waits about an hour after the last offer
+    monkeypatch.setattr(B, "battery", lambda: (60, True))  # plugged in by then
+    later = b._maybe_offer(1000.0 + 3700, "Safari", "x", None)
+    assert later and later["kind"] == "tidy_downloads"

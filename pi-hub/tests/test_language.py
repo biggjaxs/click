@@ -196,3 +196,16 @@ def test_corrections_and_getting_things_back():
     assert after("open chrome", "no the other one") is None  # unclear: the chat asks which one
     for t in ("how do i get that back", "oops undo that", "i didn't mean that", "bring it back"):
         assert L.plan(t, L.DialogState())["plan"] == [{"skill": "undo"}], t
+
+
+def test_new_skills_tidy_quit_unused_move_window():
+    from app import language as L
+
+    P = lambda t: (L.plan(t, L.DialogState()) or {}).get("plan")  # noqa: E731
+    assert P("tidy my downloads") == [{"skill": "organize_files", "folder": "downloads"}]
+    assert P("move all the receipts in my desktop into a folder called taxes") == [
+        {"skill": "organize_files", "folder": "desktop", "match": "receipts", "into": "Taxes"}]
+    assert P("close the apps i haven't used in an hour") == [{"skill": "quit_apps"}]
+    assert P("put it on the other monitor") == [{"skill": "move_window"}]
+    assert P("move safari to the other screen") == [{"skill": "open_app", "app": "Safari"}, {"skill": "move_window"}]
+    assert P("close safari") == [{"skill": "quit_app", "app": "Safari"}]
