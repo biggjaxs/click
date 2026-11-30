@@ -6,6 +6,8 @@ own pointer. It never takes over or blocks your real mouse.
 """
 from __future__ import annotations
 
+import threading
+
 import math
 import sys
 import time
@@ -104,6 +106,8 @@ class Bridge(QObject):
     notify = Signal(str)
     wake = Signal()  # "Hey Clicky" was heard
     checkDone = Signal(object)  # Check everything finished: (report lines, report file)
+    callOffer = Signal(str)     # a call started (the app's name): ask whether to summarize it
+    callSummary = Signal(str)   # the finished call summary, to show
     heard = Signal(str, str)            # voice: (what you said, error)
     voiceLevel = Signal(float)          # how loud you're talking (0..1), for the mic button
     voiceStatus = Signal(str)           # e.g. "Downloading Clicky's voice... 40%"
@@ -954,6 +958,14 @@ class Tray(QObject):
                 app_ctl.bubble.tuck_enabled = bool(on)
         self.tuck_action.toggled.connect(_tuck)
         menu.addAction(self.tuck_action)
+        call_stop = QAction("Stop and summarize this call")
+        call_stop.triggered.connect(lambda: threading.Thread(target=app_ctl.calls.finish, daemon=True).start())
+        menu.addAction(call_stop)
+        self.calls_action = QAction("Offer to summarize calls (FaceTime, Zoom...)")
+        self.calls_action.setCheckable(True)
+        self.calls_action.setChecked(bool(app_ctl.settings.get("call_summaries", True)))
+        self.calls_action.toggled.connect(lambda on: app_ctl.settings.set("call_summaries", bool(on)))
+        menu.addAction(self.calls_action)
         self.lessonvoice_action = QAction("Speak lesson steps")
         self.lessonvoice_action.setCheckable(True)
         self.lessonvoice_action.setChecked(bool(app_ctl.settings.get("lesson_voice", True)))

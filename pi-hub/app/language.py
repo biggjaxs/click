@@ -978,6 +978,7 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
     if fix:
         return fix
     t = resolve(t, st)
+    t = _app_list(t)
     clauses = split(t)
     ctx: dict = {}
     steps: list[dict] = []
@@ -1003,6 +1004,23 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
     if len(out) == 1 and out[0]["skill"] == "open_app":
         result["open_only"] = True
     return result
+
+
+def _app_list(t: str) -> str:
+    """'open slack, mail and calendar' -> 'open slack and open mail and open calendar' (one step per app)."""
+    m = re.match(r"^(open|launch|start up|fire up|pull up|bring up|close|quit|kill)\s+(.+)$", t, re.I)
+    if not m:
+        return t
+    names = [re.sub(r"^(?:then|also|plus|after\s+that)\s+", "", n.strip(), flags=re.I)
+             for n in re.split(r"\s*(?:,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)", m.group(2)) if n.strip()]
+    if len(names) < 2 or len(names) > 6:
+        return t
+    action = rf"^(?:{VERBS}|play|turn|set|text|send|remind|make|write|search|go)\b"
+    cut = next((i for i, n in enumerate(names) if re.match(action, n, re.I)), len(names))
+    apps, rest = names[:cut], names[cut:]  # "open slack and mail and play my focus playlist"
+    if len(apps) < 2 or any(len(n.split()) > 3 for n in apps):
+        return t  # "open notes and write ...": already separate actions
+    return " and ".join([f"{m.group(1)} {n}" for n in apps] + rest)
 
 
 # "no, I meant Safari" / "wait, not that one, Spotify" / "actually make it 20 minutes": fix the last thing done

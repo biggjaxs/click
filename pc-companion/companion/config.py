@@ -51,6 +51,7 @@ DEFAULT_BLOCKLIST = [
 
 DEFAULTS = {
     "tuck_orb": True,  # the orb slides into the side of the screen when Click is idle
+    "call_summaries": True,  # when a call starts, ASK whether to summarize it (never listens without a yes)
     "pc_id": None,
     "pc_name": socket.gethostname()[:60],
     "port": 47321,

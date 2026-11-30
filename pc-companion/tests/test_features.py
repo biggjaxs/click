@@ -136,3 +136,35 @@ def test_app_names_split_by_speech_to_text():
             "google chrome": "/Applications/Google Chrome.app"}
     assert sk.best_app("sa fari", apps).endswith("Safari.app")
     assert sk.best_app("spot if y", apps).endswith("Spotify.app")
+
+
+def test_calls_are_noticed_only_for_real_call_windows():
+    from companion.calls import detect_call
+
+    W = lambda app, title: type("W", (), {"app": app, "title": title})()  # noqa: E731
+    assert detect_call([W("zoom.us", "Zoom Meeting")]) == "Zoom"
+    assert detect_call([W("Google Chrome", "Meet - abc-defg-hij")]) == "Google Meet"
+    assert detect_call([W("Microsoft Teams", "Weekly sync | Meeting")]) == "Microsoft Teams"
+    assert detect_call([W("FaceTime", "Mom")]) == "FaceTime"
+    assert detect_call([W("FaceTime", "FaceTime")]) is None  # the app open, no call
+    assert detect_call([W("zoom.us", "Zoom Workplace")]) is None
+    assert detect_call([W("Safari", "How to use zoom - YouTube")]) is None
+
+
+def test_call_summary_is_only_sent_after_a_yes(monkeypatch):
+    from companion.calls import CallWatcher
+
+    sent = []
+    app = FakeApp()
+    app.paused = False
+    app.server = type("Sv", (), {"send_event_threadsafe": staticmethod(lambda *a: sent.append(a))})()
+    app.bridge = type("B", (), {"voiceStatus": Sig(), "indicator": Sig(), "callOffer": Sig()})()
+    w = CallWatcher(app)
+    w.call = "Zoom"
+    w.finish()  # never said yes: nothing was heard, nothing is sent
+    assert sent == []
+    w.call, w.recording, w.started = "Zoom", True, 1.0
+    w.transcript = ["We agreed to ship the new menu on Friday and Sam will email the client about pricing today."]
+    w.finish()
+    assert sent and sent[0][:2] == ("system", "call_summary") and "Friday" in sent[0][2]["transcript"]
+    assert w.transcript == [] and not w.recording

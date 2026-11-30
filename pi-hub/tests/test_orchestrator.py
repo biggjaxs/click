@@ -986,3 +986,16 @@ def test_buddy_memory_prices_time_machine_and_privacy(services):
     db.execute("UPDATE screen_history SET created_at = ?", (now.timestamp() - 100 * 86400,))
     buddy.forget_old(db, now.timestamp())
     assert not db.query("SELECT id FROM screen_history") and "Safari" in db.one("SELECT summary FROM buddy_days")["summary"]
+
+
+def test_personal_shortcuts(services):
+    _wire(services, {})
+    orch = services.orchestrator
+    made = orch._shortcut("when I say 'work setup', open slack, mail and calendar")
+    assert "work setup" in str(made) and "Slack" in str(made)
+    assert orch._shortcut("start my work setup") == "open slack, mail and calendar"
+    assert orch._shortcut("work setup") == "open slack, mail and calendar"
+    assert "work setup" in str(orch._shortcut("what are my shortcuts"))
+    assert "didn't understand" in str(orch._shortcut("when i say banana, make me a sandwich"))
+    assert "Deleted" in str(orch._shortcut("delete the work setup shortcut"))
+    assert orch._shortcut("work setup") is None

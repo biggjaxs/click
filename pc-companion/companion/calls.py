@@ -1,0 +1,170 @@
+"""Call summaries: when a FaceTime, Zoom, Teams, Meet, Webex or Discord call starts, Clicky asks once for that call
+whether to summarize it (it reminds you to make sure everyone's OK with it). Only after you say yes does it listen.
+
+- What it hears: the microphone. On speakers that's both sides of the call; with headphones it's only your side.
+- The sound is turned into text on this Mac (the offline speech engine) in 30-second pieces; each piece of sound is
+  deleted right after. Only the text stays, and only until the summary is made.
+- When the call ends (or you choose "Stop and summarize this call" in the menu bar), the text goes to Click's
+  chat part, which writes the summary (key points, decisions, to-dos), saves it to memory and shows it to you.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import subprocess
+import tempfile
+import threading
+import time
+import wave
+from pathlib import Path
+
+log = logging.getLogger("click.calls")
+
+CHUNK_S = 30.0
+GONE_S = 20.0  # the call's window has been gone this long: the call is over
+
+# (app name pattern, window title pattern): a window that means a call is happening right now
+_CALLS = [
+    (r"^zoom(?:\.us)?$", r"zoom meeting|zoom webinar|^meeting$|meeting controls|participants"),
+    (r"^facetime$", r"\S"),  # FaceTime's call window (the app's window list is empty when idle)
+    (r"microsoft teams", r"meeting|call with|\| call|in a call"),
+    (r"webex", r"meeting|call"),
+    (r"^discord$", r"voice connected|in a call|\bcall\b"),
+    (r"^slack$", r"huddle"),
+    (r"safari|chrome|firefox|edge|brave|arc", r"^meet\s*[-–]|google meet|meet\.google\.com|teams\.microsoft|"
+                                              r"zoom\.us/wc|whereby|jitsi"),
+]
+
+
+def detect_call(windows) -> str | None:
+    """The call app if a call window is open, e.g. 'Zoom', else None."""
+    for w in windows or []:
+        app, title = (getattr(w, "app", "") or ""), (getattr(w, "title", "") or "")
+        for app_pat, title_pat in _CALLS:
+            if re.search(app_pat, app, re.I) and re.search(title_pat, title, re.I):
+                if app.lower() == "facetime" and title.strip().lower() in ("facetime", ""):
+                    continue
+                name = {"zoom.us": "Zoom"}.get(app.lower(), app)
+                if re.search(r"safari|chrome|firefox|edge|brave|arc", app, re.I):
+                    name = "Google Meet" if re.search(r"meet", title, re.I) else "an online meeting"
+                return name
+    return None
+
+
+class CallWatcher:
+    def __init__(self, app):
+        self.app = app
+        self.call: str | None = None       # the call app right now
+        self.asked_for: float = 0.0        # when we asked about the current call
+        self.recording = False
+        self.started = 0.0
+        self.transcript: list[str] = []
+        self._gone_since: float | None = None
+        self._stop_rec = threading.Event()
+        self._stop = threading.Event()
+        self._rec_thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        threading.Thread(target=self._loop, name="click-calls", daemon=True).start()
+
+    # ---- noticing calls ------------------------------------------------------------------------------------------
+    def _loop(self) -> None:
+        time.sleep(20)
+        while not self._stop.is_set():
+            try:
+                self._check()
+            except Exception:  # noqa: BLE001
+                log.debug("call check failed", exc_info=True)
+            self._stop.wait(8)
+
+    def _check(self) -> None:
+        a = self.app
+        if a.paused or not a.settings.get("call_summaries", True):
+            return
+        call = detect_call(a.platform.list_windows())
+        if call:
+            self._gone_since = None
+            if self.call is None:
+                self.call = call
+                self.asked_for = time.time()
+                a.bridge.callOffer.emit(call)  # the question shows on screen (main thread)
+        elif self.call is not None:
+            self._gone_since = self._gone_since or time.time()
+            if time.time() - self._gone_since >= GONE_S:
+                self.finish()
+
+    # ---- listening (only after the person said yes) ----------------------------------------------------------------
+    def begin(self) -> None:
+        if self.recording:
+            return
+        self.recording = True
+        self.started = time.time()
+        self.transcript = []
+        self._stop_rec.clear()
+        self._rec_thread = threading.Thread(target=self._record, name="click-call-record", daemon=True)
+        self._rec_thread.start()
+        self.app.bridge.indicator.emit("listen", True)
+
+    def _record(self) -> None:
+        import numpy as np
+        import sounddevice as sd
+
+        rate = 16000
+        buf: list = []
+        try:
+            with sd.InputStream(samplerate=rate, channels=1, dtype="int16", blocksize=rate // 10) as stream:
+                t0 = time.time()
+                while not self._stop_rec.is_set():
+                    data, _ = stream.read(rate // 10)
+                    buf.append(data.copy())
+                    if time.time() - t0 >= CHUNK_S:
+                        self._transcribe(np.concatenate(buf), rate)
+                        buf, t0 = [], time.time()
+        except Exception as exc:  # noqa: BLE001 - no microphone access...
+            log.warning("call listening stopped: %s", exc)
+        if buf:
+            self._transcribe(np.concatenate(buf), rate)
+
+    def _transcribe(self, audio, rate: int) -> None:
+        from .voice import clean_transcript, engine_path
+
+        exe = engine_path()
+        v = getattr(self.app, "voice", None)
+        if not exe or v is None or not v.model_ready():
+            return
+        wav = Path(tempfile.mkstemp(suffix=".wav")[1])
+        try:
+            with wave.open(str(wav), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(rate)
+                w.writeframes(audio.tobytes())
+            r = subprocess.run([str(exe), "-m", str(v.model), "-f", str(wav), "-nt", "-np", "-l", "en", "-t", "4"],
+                               capture_output=True, text=True, timeout=120)
+            text = clean_transcript(r.stdout)
+            if text and len(text.split()) > 2:
+                self.transcript.append(text)
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            wav.unlink(missing_ok=True)  # the sound is never kept
+
+    def finish(self) -> None:
+        """The call ended (or Stop and summarize): send the words to be summarized, forget them here."""
+        call, self.call = self.call, None
+        self._gone_since = None
+        if not self.recording:
+            return
+        self.recording = False
+        self._stop_rec.set()
+        if self._rec_thread:
+            self._rec_thread.join(timeout=150)
+        self.app.bridge.indicator.emit("listen", False)
+        words = " ".join(self.transcript).strip()
+        self.transcript = []
+        if len(words.split()) < 15:
+            self.app.bridge.voiceStatus.emit("The call was too short (or too quiet) to summarize.")
+            return
+        self.app.server.send_event_threadsafe("system", "call_summary", {
+            "app": call or "the call", "started": self.started, "ended": time.time(), "transcript": words[:60000]})
+        self.app.bridge.voiceStatus.emit("Writing your call summary…")

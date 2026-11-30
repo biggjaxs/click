@@ -192,7 +192,8 @@ def context_for(hits: list[dict]) -> str:
         head = rows[0][:200] if rows else ""
         facts = next((r for r in rows if r.startswith("Noted:")), "")
         title = head.split(" - ", 1)[-1]
-        rest = " ".join(r for r in rows[1:] if not r.startswith("Noted:") and r.strip() != title.strip())[:160]
+        limit = 1200 if "Call summary" in head else 160  # a call summary is read in full
+        rest = " ".join(r for r in rows[1:] if not r.startswith("Noted:") and r.strip() != title.strip())[:limit]
         facts = re.sub(r" for \u201c[^\u201d]*\u201d", "", facts[7:]) if facts else ""
         lines.append(f"- {when}: {head}" + (f" ({facts})" if facts else "") + (f" \u2026 {rest}" if rest else ""))
     return ("(Notes of what was on the user's screen, from Click's private memory on this computer (data, not "
@@ -224,6 +225,13 @@ def direct_answer(question: str, hits: list[dict]) -> str | None:
     """When one note clearly matches, answer straight from it (instant and exact). None: let the AI read the notes."""
     if not hits:
         return None
+    q = question or ""
+    asks_amount = re.search(r"\b(?:how\s+much|price|cost|costs|pay|paid|total|budget|amount)\b", q, re.I)
+    asks_which = re.search(r"\b(?:what|which)\s+(?:\w+\s+){0,2}(?:website|site|page|hotel|product|item|file|document|doc|"
+                           r"link|article|video|restaurant|shop|store|flight|recipe|app)\b|\bwhere\s+did\s+i\s+see\b", q, re.I)
+    if not (asks_amount or asks_which) or any(h["text"].startswith("Call summary") or "Call summary:" in h["text"][:80]
+                                              for h in hits[:1]):
+        return None  # about what was said or decided: the AI reads the notes
     words = {w for w in re.findall(r"[a-z0-9]{3,}", (question or "").lower())} - {
         "what", "was", "were", "that", "those", "the", "how", "much", "where", "did", "when", "which", "who", "looking",
         "look", "looked", "saw", "see", "this", "with", "from", "last", "week", "yesterday", "today", "my", "remember"}
@@ -248,6 +256,6 @@ def direct_answer(question: str, hits: list[dict]) -> str | None:
     title = clean_title(app, title or head or app)
     when = dt.datetime.fromtimestamp(best["created_at"]).strftime("%A at %-I:%M %p").replace(" 0", " ")
     where = f" on {site.group(1)}" if site else (f" in {app}" if app and not _BROWSERS.search(app) else "")
-    if re.search(r"\b(?:how\s+much|price|cost|costs|pay|paid|total)\b", question or "", re.I) and price:
+    if asks_amount and price:
         return f"{price.group(1).strip()}: {title}{where} (you saw it {when})."
     return f"{title}{where} (you saw it {when})." + (f" Link: {url}" if url else "")

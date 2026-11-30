@@ -194,6 +194,13 @@ class App:
         if not self.selftest:
             self.screen_memory.start()
             QTimer.singleShot(45000, self._ask_buddy_once)
+        from .calls import CallWatcher
+
+        self.calls = CallWatcher(self)
+        self.bridge.callOffer.connect(self._call_offer)
+        self.bridge.callSummary.connect(self._show_call_summary)
+        if not self.selftest:
+            self.calls.start()
         own = lambda: [w for w in (self.ask, self.tile, self.bubble) if w is not None and w.isVisible()]  # noqa: E731
         self.ghost.avoid_fn = lambda: [w.frameGeometry() for w in own() if w.windowOpacity() > 0.5]
         self.ghost.own_windows_fn = lambda: [w for w in (self.ask, self.tile) if w is not None]
@@ -301,6 +308,49 @@ class App:
         box.setText("\n".join(lines))
         box.setInformativeText("Take a screenshot of this and send it if something has a \u274c.")
         box.exec()
+
+    def _call_offer(self, call_app: str) -> None:
+        """A call started: ask (every call) whether to summarize it. Nothing is heard unless they say yes."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QMessageBox
+
+        box = QMessageBox()
+        box.setWindowTitle("Summarize this call?")
+        box.setText(f"Want Clicky to summarize this {call_app} call when it ends (key points, decisions, to-dos)?")
+        box.setInformativeText("Make sure everyone on the call is OK with it. Clicky listens through the microphone, "
+                               "turns the talk into text on this Mac and keeps only the summary: the sound is never "
+                               "saved. (With headphones it only hears your side.)")
+        yes = box.addButton("Yes, summarize it", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Not this time", QMessageBox.ButtonRole.RejectRole)
+        never = box.addButton("Stop asking", QMessageBox.ButtonRole.DestructiveRole)
+        box.setWindowFlag(Qt.WindowStaysOnTopHint, True)
+
+        def done(_r=None):
+            if box.clickedButton() is yes:
+                if not (self.voice and self.voice.model_ready()):
+                    self.notify("Clicky's speech model isn't downloaded yet: talk to Clicky once (mic button) and try "
+                                "again next call.")
+                    return
+                self.calls.begin()
+                self.notify("Clicky is listening to summarize this call. Menu bar > Stop and summarize this call "
+                            "to finish early.")
+            elif box.clickedButton() is never:
+                self.settings.set("call_summaries", False)
+                try:
+                    self.tray.calls_action.setChecked(False)
+                except Exception:  # noqa: BLE001
+                    pass
+        box.finished.connect(done)
+        box.open()  # not blocking: the call goes on
+        self._call_box = box
+
+    def _show_call_summary(self, text: str) -> None:
+        self.notify("Your call summary is ready (it's in Click's chat and memory).")
+        if self.ask:
+            try:
+                self.ask.show_message(text) if hasattr(self.ask, "show_message") else None
+            except Exception:  # noqa: BLE001
+                pass
 
     def _ask_buddy_once(self) -> None:
         """Once (after setup): ask if Clicky may be a computer buddy that remembers what you look at."""
@@ -832,6 +882,8 @@ class App:
             self._set_paused(bool(payload.get("paused")), from_pi=True)
         elif (service, action) == ("system", "stop_all"):
             self.stop_everything(from_pi=True)
+        elif (service, action) == ("system", "call_summary_ready"):
+            self.bridge.callSummary.emit(str(payload.get("text", ""))[:4000])
         elif (service, action) == ("system", "lesson_cmd"):
             cmd = payload.get("cmd")
             if self.lesson.get("active") and cmd in ("next", "back", "repeat", "stop"):
@@ -841,6 +893,9 @@ class App:
     def stop_everything(self, from_pi: bool = False) -> None:
         """Stop: the lesson, any task Clicky is doing, speaking and listening. (Timers and music you started
         keep going; say "stop the music" or "stop the focus timer" for those.)"""
+        calls = getattr(self, "calls", None)
+        if calls is not None and calls.recording:  # Stop stops listening to a call too (what was heard is summarized)
+            threading.Thread(target=calls.finish, name="click-call-finish", daemon=True).start()
         if self.lesson.get("active"):
             self.lesson["cmd"] = "stop"
             self.lesson["interrupt"].set()
