@@ -103,6 +103,7 @@ class Bridge(QObject):
     statusChanged = Signal()
     notify = Signal(str)
     wake = Signal()  # "Hey Clicky" was heard
+    checkDone = Signal(object)  # Check everything finished: (report lines, report file)
     heard = Signal(str, str)            # voice: (what you said, error)
     voiceLevel = Signal(float)          # how loud you're talking (0..1), for the mic button
     voiceStatus = Signal(str)           # e.g. "Downloading Clicky's voice... 40%"
@@ -919,6 +920,9 @@ class Tray(QObject):
         check = QAction("Check Clicky…")
         check.triggered.connect(app_ctl.check_clicky)
         menu.addAction(check)
+        everything = QAction("Check everything (report to send)…")
+        everything.triggered.connect(app_ctl.check_everything)
+        menu.addAction(everything)
         self.auto_action = QAction("Let Clicky act without asking")
         self.auto_action.setCheckable(True)
         self.auto_action.setChecked(bool(app_ctl.settings.get("auto_approve", False)))

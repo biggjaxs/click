@@ -96,3 +96,36 @@ def test_hey_clicky_is_recognised():
     assert heard_wake("Clicky") == (True, "")
     assert heard_wake("I clicked the button")[0] is False
     assert heard_wake("hey quick question")[0] is False
+
+
+def test_check_everything_writes_a_safe_report(tmp_path, monkeypatch):
+    from companion import config, selfcheck
+
+    monkeypatch.setattr(config, "config_dir", lambda: tmp_path)
+
+    class Plat:
+        def check_permissions(self):
+            return []
+
+        def dock_items(self):
+            return [1, 2]
+
+        def menu_bar_items(self):
+            raise RuntimeError("no access in " + str(tmp_path.home()) + "/secret")
+
+        def active_window(self):
+            return None
+
+    fake = type("F", (), {})()
+    fake.platform, fake.settings, fake.hardware = Plat(), S(blocklist=[]), {"ram_gb": 32}
+    fake.screen = type("Sc", (), {"capture_image": staticmethod(lambda *a: (_ for _ in ()).throw(OSError("no screen")))})()
+    fake.models = {"chat": "nope"}
+    fake.inference = type("I", (), {"url": "http://127.0.0.1:9", "num_ctx": 4096, "smart_model": lambda s: None,
+                                     "planner_model": lambda s: None})()
+    fake.hub, fake.mode, fake.paused = None, "standalone", False
+    fake.server = type("Sv", (), {"pi_connected": True})()
+    lines, path = selfcheck.run(fake)
+    text = path.read_text()
+    assert "Permissions" in text and "AI: error" in text and "Screenshots: error" in text
+    assert selfcheck.redact_ok(text) and str(tmp_path.home()) not in text
+    assert selfcheck.summary(lines).endswith("need attention.")

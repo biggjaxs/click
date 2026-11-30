@@ -8,6 +8,7 @@ import asyncio
 import logging
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -160,6 +161,7 @@ class App:
         from .wakeword import WakeWord
 
         self.wakeword = WakeWord(self, config.config_dir())
+        self.bridge.checkDone.connect(self._show_check)
         self.bridge.wake.connect(self._woken)
         if self.settings.get("wake_word", False) and not self.selftest:
             self.wakeword.start()
@@ -296,6 +298,44 @@ class App:
         box.setText("\n".join(lines))
         box.setInformativeText("Take a screenshot of this and send it if something has a \u274c.")
         box.exec()
+
+    def check_everything(self) -> None:
+        """Menu bar > Check everything: test each part of Click for real and save a report to send."""
+        from . import selfcheck
+
+        if getattr(self, "_checking", False):
+            return
+        self._checking = True
+        self.bridge.voiceStatus.emit("Checking everything (about a minute)…")
+
+        def work():
+            try:
+                lines, path = selfcheck.run(self)
+            except Exception as exc:  # noqa: BLE001
+                lines, path = [f"{selfcheck.BAD} The check itself failed: {exc}"], None
+            finally:
+                self._checking = False
+            self.bridge.checkDone.emit((lines, path))
+
+        threading.Thread(target=work, name="click-check", daemon=True).start()
+
+    def _show_check(self, result) -> None:
+        from PySide6.QtWidgets import QMessageBox
+
+        from . import selfcheck
+
+        lines, path = result
+        box = QMessageBox()
+        box.setWindowTitle("Check everything")
+        box.setText(selfcheck.summary(lines) + "\n\n" + "\n".join(lines))
+        if path:
+            box.setInformativeText("The report is saved as “Click check.txt”. Press Show report to find it, "
+                                   "then send it if something has a ❌. It has nothing personal in it.")
+            show = box.addButton("Show report", QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Ok)
+        box.exec()
+        if path and box.clickedButton() is show and sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", str(path)])
 
     def _warm(self) -> None:
         """Load the AI model into memory now, so the first question doesn't wait for it. If Smart mode's
