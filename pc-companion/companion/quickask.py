@@ -493,6 +493,10 @@ class QuickAsk(QWidget):
             if self.busy and "Still answering" not in ev.get("message", ""):
                 self._finish()
         elif kind == "done" and self.busy:
+            if ev.get("final_text"):  # tidied at the end (a cut-off sentence removed)
+                self.answer = ev["final_text"]
+                if self._bubble is not None:
+                    self._bubble.setText(self.answer)
             ms = ev.get("ms")
             self.set_status("Stopped" if ev.get("stopped") else (f"Answered in {ms / 1000:.1f} s" if ms else "Ready"))
             answer = self.answer

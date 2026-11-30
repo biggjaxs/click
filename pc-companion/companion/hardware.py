@@ -5,6 +5,8 @@ settings.json ("models" / "image") without touching code.
 """
 from __future__ import annotations
 
+import re
+
 import platform
 import shutil
 import subprocess
@@ -103,8 +105,13 @@ def pick_models(info: dict, settings) -> dict:
     smart = models.get("smart") or (tier.get("smart") or chat)
     if info.get("tier") == "intel_mac" and not models.get("smart"):
         smart = "qwen2.5:7b" if (info.get("ram_gb") or 0) >= 15 else chat
+    # Medium: a mid-size model (3B) the hub picks for facts and puzzles, where the small one gets things wrong
+    # ("Venus is closest to the sun"). It answers short questions in about the same time.
+    medium = models.get("medium") or ("qwen2.5:3b" if re.search(r"[:\-](?:0\.5|1\.5)b", chat)
+                                      and (info.get("ram_gb") or 0) >= 7 else chat)
     return {
         "chat": chat,
+        "medium": medium,
         "smart": smart,
         "vision": models.get("vision") or tier["vision"],
         "image_enabled": bool(enabled),

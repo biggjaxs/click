@@ -97,6 +97,9 @@ class Inference:
                 await c.post(f"{self.url}/api/generate", json={"model": self.models["chat"], "keep_alive": KEEP_ALIVE,
                                                                 "options": same})
                 await self.refresh_installed()
+                med = self.medium_model()
+                if med:  # the mid-size model for facts and puzzles stays ready too
+                    await c.post(f"{self.url}/api/generate", json={"model": med, "keep_alive": KEEP_ALIVE, "options": same})
                 smart = self.smart_model()
                 if smart:  # keep the smart model ready too (both fit easily in memory)
                     await c.post(f"{self.url}/api/generate", json={"model": smart, "keep_alive": KEEP_ALIVE, "options": same})
@@ -111,6 +114,14 @@ class Inference:
         return smart if smart in getattr(self, "_installed", set()) or \
             smart.removesuffix(":latest") in getattr(self, "_installed", set()) else None
 
+    def medium_model(self) -> str | None:
+        """The mid-size model for facts and puzzles, once it's downloaded (else None: the fast model answers)."""
+        m = self.models.get("medium")
+        inst = getattr(self, "_installed", set())
+        if not m or m == self.models["chat"]:
+            return None
+        return m if m in inst or m.removesuffix(":latest") in inst or f"{m}:latest" in inst else None
+
     def planner_model(self) -> str | None:
         """A model trained for Click's requests (tools/training), if one was added and it's installed."""
         p = self.settings.get("planner_model") or ""
@@ -123,9 +134,9 @@ class Inference:
         except Exception:  # noqa: BLE001
             pass
 
-    def download_smart(self, progress=lambda pct: None) -> bool:
-        """Get the smart model once (about 4.7 GB), quietly in the background. Blocking: run in a thread."""
-        smart = self.models.get("smart")
+    def download_smart(self, progress=lambda pct: None, which: str = "smart") -> bool:
+        """Get the smart (or medium) model once, quietly in the background. Blocking: run in a thread."""
+        smart = self.models.get(which)
         if not smart or smart == self.models["chat"]:
             return False
         import httpx as _h
@@ -154,7 +165,8 @@ class Inference:
         role = payload.get("role")
         model = self.models["vision"] if role == "vision" else (
             (self.smart_model() or self.models["chat"]) if role == "smart" else
-            (self.planner_model() or self.smart_model() or self.models["chat"]) if role == "planner" else self.models["chat"])
+            (self.planner_model() or self.smart_model() or self.models["chat"]) if role == "planner" else
+            (self.medium_model() or self.models["chat"]) if role in ("medium", "reason") else self.models["chat"])
         engine = getattr(self, "engine", None)
         base = engine.url if engine is not None and engine.serves(model) else self.url  # Click Engine or Ollama
         body = {"model": model, "messages": payload.get("messages", []), "stream": True, "keep_alive": KEEP_ALIVE,

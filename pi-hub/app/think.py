@@ -1,0 +1,220 @@
+"""How much thinking a message needs, and the ways of thinking that make a small local model reliable.
+
+Measured with tools/evals/bench.py (real models, 4-core test box): asking the small model directly got about 6 in
+10 word problems right and made up facts; the routes below fix most of that without slowing ordinary chat.
+
+    kind          what it is                                  how it's answered
+    -----------   -----------------------------------------   ------------------------------------------------
+    word_problem  numbers + "how much / how many / each..."   the AI writes the arithmetic, Click's calculator
+                                                              does it (10/10 vs ~6/10), ~2 s
+    reasoning     puzzles, trick questions, "which is ..."    the mid-size model thinks in a few hidden lines,
+                                                              then answers (6/8 vs 4/8); may take a few seconds
+    fact          short who/what/where/when/how many          the mid-size model (knows more), short answer
+    personal      about the user ("my dentist", "I ate")      only from memories/context, never guessed
+    explain       explain / how does / difference between     the fast model, 2-3 sentences, "ask for more"
+    chat          everything else                             the fast model, 1-2 sentences
+"""
+from __future__ import annotations
+
+import ast
+import json
+import re
+
+from .quickmath import _eval, _fmt
+
+_NUM = r"(?:\$?\d[\d,]*(?:\.\d+)?%?|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+_NUM += r"twenty|thirty|forty|fifty|hundred|thousand|half|dozen|a\s+year|a\s+week|a\s+month)\b)"
+_QUANTITY_Q = re.compile(
+    r"\b(?:how\s+(?:much|many|far|long|old|tall|big|heavy|fast)|what\s+(?:do|would|will|did)\s+(?:i|we|you)\s+"
+    r"(?:pay|owe|get|save|spend|earn|need)|how\s+much\s+(?:each|per)|each|per\s+(?:person|day|week|month|hour)|"
+    r"total|altogether|in\s+all|left|remain|split|share|average|area|perimeter|volume|percent|%|discount|tip|tax|"
+    r"interest|profit|cost|price|change\s+(?:do|should)|what(?:'s|\s+is)\s+my\s+(?:weekly|monthly|yearly|hourly)?\s*"
+    r"(?:pay|salary|total)|what\s+do\s+i\s+pay)\b", re.I)
+_REASONING = re.compile(
+    r"\b(?:riddle|puzzle|trick\s+question|brain\s*teaser|logic|which\s+is\s+(?:heavier|bigger|faster|older|more|"
+    r"better|taller|longer)|(?:taller|shorter|older|younger|faster|bigger|smaller)\s+than|if\s+all\b|"
+    r"what\s+comes\s+next|next\s+(?:number|in\s+the\s+sequence)|days?\s+(?:after|before)|"
+    r"(?:mother|father|parents?)\s+has\s+\w+\s+(?:daughters|sons|children|kids)|what\s+place\s+are\s+you|"
+    r"how\s+long\s+(?:for|would\s+it\s+take)\s+\d+\s+\w+\s+to|true\s+or\s+false|is\s+it\s+possible|"
+    r"what\s+am\s+i\b|who\s+am\s+i\b(?!\s+(?:talking|speaking))|cost\s+\$?\d.*more\s+than|add\s+up\s+to|"
+    r"one\s+of\s+them\s+is\s+not|how\s+is\s+that\s+possible|what\s+weighs\s+more)\b", re.I)
+_FACT = re.compile(r"^\W*(?:what|who|when|where|which|how\s+many|how\s+much|how\s+tall|how\s+far|how\s+old|"
+                   r"how\s+long|how\s+big|what's|whats|who's|whos|name\s+(?:the|a))\b", re.I)
+_PERSONAL = re.compile(r"\b(?:my|mine|i|i'm|im|me|i've|i'd)\b", re.I)
+_EXPLAIN = re.compile(r"\b(?:explain|how\s+(?:does|do|did|can|would|should|to)|why|what(?:'s|\s+is)\s+the\s+difference|"
+                      r"compare|difference\s+between|tell\s+me\s+about|what\s+(?:does|do)\s+.{2,}\s+(?:do|mean))\b", re.I)
+_MORE = re.compile(r"\b(?:in\s+detail|detailed|step[-\s]by[-\s]step|all\s+the\s+steps|long\s+(?:answer|version|"
+                   r"explanation|story)|essay|thorough|everything\s+about|full\s+(?:guide|explanation|details|story)|"
+                   r"complete\s+guide|tell\s+me\s+more|more\s+detail|elaborate|go\s+deeper|"
+                   r"write\s+(?:me\s+)?(?:a|an)\s+(?:story|poem|essay|letter|email|paragraph|list))\b", re.I)
+_CHATTY = re.compile(r"\b(?:recommend|suggest|ideas?|opinion|think|feel|should\s+i|would\s+you|favorite|bored|"
+                     r"joke|fun\s+fact|good|best|easy\s+way|tips?|advice)\b", re.I)
+# about something the user saw or did before ("those headphones on amazon", "the hotel i was looking at")
+_SAW = re.compile(r"\b(?:were|was)\s+(?:those|that|the)\b|\bthose\b|\bi\s+(?:was|looked|saw|bought|visited|opened|"
+                  r"used|watched|read|checked|searched)\b|\blast\s+(?:week|night|time|month)\b|\byesterday\b|"
+                  r"\bearlier\s+today\b", re.I)
+# the user said exactly how to answer ("in one word", "list three", "numbered", "only", "in capitals")
+_FORMAT = re.compile(r"\b(?:one\s+word|in\s+\d+\s+words|just\s+(?:the|a|one)|only|nothing\s+else|list\s+\w+|"
+                     r"numbered|bullet|capital\s+letters|all\s+caps|uppercase|lowercase|in\s+a\s+table|"
+                     r"separated\s+by|exactly|word\s+for\s+word|repeat|say\s+['\"])", re.I)
+
+
+def classify(text: str) -> str:
+    t = (text or "").strip()
+    nums = len(re.findall(_NUM, t, re.I))
+    if _MORE.search(t):
+        return "long"
+    if _REASONING.search(t):
+        return "reasoning"
+    if nums >= 2 and _QUANTITY_Q.search(t) and len(t.split()) >= 6:
+        return "word_problem"
+    if _FORMAT.search(t):
+        return "format"
+    if re.search(r"\b(?:screen|window|tab|page|this|here|computer|mac|laptop|battery|desktop|dock|app|apps|open|"
+                 r"running|playing|clipboard|selected|cursor|mouse|wi-?fi|internet|storage|disk|memory|ram)\b", t, re.I):
+        personal_ok = False  # about the computer in front of them: answered from what's on screen, not memory
+    else:
+        personal_ok = True
+    personal = bool(_PERSONAL.search(t))
+    if personal_ok and _SAW.search(t) and _FACT.match(t):
+        return "personal"
+    if personal_ok and personal and _FACT.match(t) and not re.search(r"\b(?:should|can|could|do|how\s+do)\s+i\b", t, re.I):
+        return "personal"
+    if _EXPLAIN.search(t):
+        return "explain"
+    if _FACT.match(t) and len(t.split()) <= 14 and not personal and not _CHATTY.search(t):
+        return "fact"
+    return "chat"
+
+
+# what each kind asks of the model (said right next to the question: small models follow that best), the model
+# role, and a cap on length so the complete answer comes quickly
+STYLE = {
+    "fact": ("Answer in one short sentence (under 20 words).", "medium", 50),
+    "personal": ("This is about the user. Answer ONLY from the context and memories above. If they don't say, "
+                 "say you don't know (never guess about the user). One short sentence.", "chat", 50),
+    "explain": ("Answer in two short sentences (under 35 words), plain and simple. They can ask for more.", "chat", 75),
+    "chat": ("Answer in one or two short sentences (under 25 words).", "chat", 60),
+    "long": ("", "smart", 0),
+    "format": ("Follow the user's instructions about the answer's form exactly.", "chat", 200),
+}
+
+
+# no randomness where there's one right answer (facts, the user's own things, exact formats)
+EXACT = {"fact", "personal", "format", "word_problem", "reasoning"}
+
+
+def style_for(kind: str) -> tuple[str, str, int]:
+    return STYLE.get(kind, STYLE["chat"])
+
+
+_STOP = set("what whats where when which who whos whose does that this those these with from have about your yours "
+            "were was been there their they them then than just like know tell remember recall again".split())
+
+
+def evidence(text: str, *sources: str) -> bool:
+    """Is there anything about this personal question in what Click knows (memories, this chat, the screen)?"""
+    words = {w for w in re.findall(r"[a-z]{4,}", (text or "").lower()) if w not in _STOP}
+    if not words:
+        return True  # nothing to check against: let the model answer from context
+    hay = " ".join(sources).lower()
+    return any(re.search(rf"\b{re.escape(w[:max(4, len(w) - 2)])}", hay) for w in words)
+
+
+# ---- word problems: the model writes the arithmetic, the calculator does it -------------------------------------
+PAL_PROMPT = """Turn the question into ONE arithmetic expression that computes the answer (numbers, + - * / and
+parentheses only; a percentage like 20% is 0.20), and one short sentence for the answer that speaks to the user as
+"you", with {result} where the number goes and the unit after it (for example "{result} g", "{result} miles").
+Example: "A $50 jacket is 20% off, what do I pay?" -> {"expression": "50 * (1 - 0.20)", "sentence": "You pay ${result}."}
+Answer with JSON only: {"expression": "...", "sentence": "..."}"""
+PAL_SCHEMA = {"type": "object", "properties": {"expression": {"type": "string"}, "sentence": {"type": "string"}},
+              "required": ["expression", "sentence"]}
+
+
+def evaluate(expression: str) -> float:
+    e = (expression or "").replace("^", "**").replace("×", "*").replace("÷", "/").replace(",", "")
+    e = re.sub(r"(\d+(?:\.\d+)?)\s*%", r"(\1/100)", e).replace("$", "")
+    if not re.fullmatch(r"[\d\s.+\-*/()]+", e) or len(e) > 200:
+        raise ValueError("not plain arithmetic")
+    return float(_eval(ast.parse(e, mode="eval").body))
+
+
+def money(sentence: str) -> bool:
+    return "$" in sentence or bool(re.search(r"\b(?:dollars?|pay|cost|price|bill|tip|salary|earn|save)\b", sentence, re.I))
+
+
+def pal_answer(raw: str) -> str | None:
+    """JSON from the model -> the finished sentence, or None if it isn't usable arithmetic."""
+    try:
+        d = json.loads(raw)
+        value = evaluate(str(d["expression"]))
+        sentence = str(d["sentence"]).strip()
+    except Exception:  # noqa: BLE001
+        return None
+    if "{result}" not in sentence or abs(value) > 1e12:
+        return None
+    if money(sentence) and not float(value).is_integer():
+        shown = f"{value:,.2f}"
+    else:
+        shown = _fmt(round(value, 6))
+    sentence = sentence.replace("${result}", "$" + shown).replace("{result}", shown)
+    return sentence
+
+
+# ---- puzzles: a few hidden lines of thinking, then the answer ---------------------------------------------------
+REASON_PROMPT = """Solve the question. Read every word: puzzles often hide the answer in the wording.
+Think it through in at most 3 short lines, then write 'Answer:' and the answer in one short, friendly sentence.
+Examples of careful thinking:
+Q: Which is longer, a meter of rope or a meter of ribbon? -> Both are one meter. Answer: They're the same length.
+Q: What day is three days after Friday? -> Saturday, Sunday, Monday. Answer: Monday.
+Q: Lily is older than Ben and Ben is older than Joe. Who is youngest? -> Lily > Ben > Joe. Answer: Joe is the youngest.
+Q: Mia's father has two sons, Tom and Max. How many children does he have if Mia is his daughter? -> Tom, Max and Mia.
+Answer: Three children."""
+
+
+def final_answer(raw: str) -> str:
+    """Only what comes after 'Answer:' (the thinking stays hidden)."""
+    parts = re.split(r"\*{0,2}answer\*{0,2}\s*:\s*\*{0,2}", raw or "", flags=re.I)
+    out = parts[-1].strip() if len(parts) > 1 else (raw or "").strip().split("\n")[-1].strip()
+    return out.strip("* ").strip()
+
+
+# ---- "now divide that by 4": math on the last answer -------------------------------------------------------------
+_THAT = re.compile(r"\b(?:that|it|this|the\s+(?:answer|result|total|number))\b", re.I)
+_OPS = [(r"(?:divide|split)\s+(?:that|it|this|the\s+\w+)\s+(?:by|between|among)\s+(\d+(?:\.\d+)?)", "/"),
+        (r"(?:times|multiply\s+(?:that|it|this|the\s+\w+)\s+by)\s+(\d+(?:\.\d+)?)", "*"),
+        (r"(?:double)\s+(?:that|it|this)", "*2"), (r"(?:half\s+of|halve)\s+(?:that|it|this)", "/2"),
+        (r"(?:add|plus)\s+(\d+(?:\.\d+)?)", "+"), (r"(?:minus|subtract|take\s+away)\s+(\d+(?:\.\d+)?)", "-"),
+        (r"(?:square\s+(?:that|it))", "**2")]
+
+
+def follow_up_math(text: str, last_answer: str) -> str | None:
+    """'now divide that by 4' after '12 × 8 = 96' -> '96 ÷ 4 = 24'."""
+    t = (text or "").lower()
+    if not _THAT.search(t) and not re.match(r"^\s*(?:and\s+|now\s+)?(?:add|plus|minus|times|double|half)", t):
+        return None
+    nums = re.findall(r"-?\d[\d,]*\.?\d*", last_answer or "")
+    if not nums:
+        return None
+    base = float(nums[-1].replace(",", "").rstrip("."))
+    for pat, op in _OPS:
+        m = re.search(pat, t)
+        if m:
+            expr = f"{base}{op}{m.group(1)}" if m.groups() else f"{base}{op}"
+            v = evaluate(expr)
+            sym = {"/": "÷", "*": "×", "+": "+", "-": "−"}.get(op[0], op)
+            arg = m.group(1) if m.groups() else op[1:]
+            return f"{_fmt(base)} {sym} {arg} = {_fmt(round(v, 6))}" if op[0] in "/*+-" and len(op) == 1 else \
+                f"{_fmt(round(v, 6))}"
+    return None
+
+
+def whole_sentences(answer: str) -> str:
+    """A short answer that stopped mid-sentence (it hit its length limit) ends on its last full sentence instead."""
+    a = (answer or "").rstrip()
+    if not a or re.search(r"[.!?)\]\"'”*:]$|\d$", a) or "```" in a:
+        return answer
+    cut = max(a.rfind(". "), a.rfind("! "), a.rfind("? "), a.rfind(".\n"), a.rfind("!\n"), a.rfind("?\n"))
+    if cut < len(a) * 0.4:
+        return answer  # too little would be left: keep it as it is
+    return a[:cut + 1]

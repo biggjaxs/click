@@ -430,7 +430,25 @@ class App:
             self.engine.stop()
             self.bridge.voiceStatus.emit("Click Engine is off: answers use Ollama again.")
 
+    def _maybe_get_medium(self) -> None:
+        """The mid-size model (facts, puzzles) downloads quietly once; Click works normally meanwhile."""
+        inf = self.inference
+        med = self.models.get("medium")
+        if self.selftest or not med or med == self.models["chat"] or inf.medium_model() \
+                or getattr(self, "_medium_downloading", False):
+            return
+        self._medium_downloading = True
+
+        def work():
+            ok = inf.download_smart(lambda pct: None, which="medium")
+            self._medium_downloading = False
+            if ok and self.server.loop:
+                asyncio.run_coroutine_threadsafe(inf.warm_up(), self.server.loop)
+
+        threading.Thread(target=work, name="click-medium-download", daemon=True).start()
+
     def _maybe_get_smart(self) -> None:
+        self._maybe_get_medium()
         inf = self.inference
         smart = self.models.get("smart")
         if self.selftest or not smart or smart == self.models["chat"] or not self.settings.get("smart_mode", False) \

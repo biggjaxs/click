@@ -1,0 +1,209 @@
+{
+ "label": "routing-2",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 26,
+  "n": 33
+ },
+ "rows": [
+  {
+   "q": "A shirt costs $40 and is 25% off. What do I pay?",
+   "ok": true,
+   "answer": "You pay $30.",
+   "done": 2.5112854189999325
+  },
+  {
+   "q": "I have 3 boxes with 12 eggs each and I break 5. How many eggs are left?",
+   "ok": true,
+   "answer": "You have $31 eggs left.",
+   "done": 1.9257345650000843
+  },
+  {
+   "q": "If a train goes 60 miles per hour, how far does it go in 2.5 hours?",
+   "ok": true,
+   "answer": "The train travels $150 miles.",
+   "done": 1.691814954000165
+  },
+  {
+   "q": "What's 17% of 260?",
+   "ok": true,
+   "answer": "17% of 260 = 44.2",
+   "done": 0.008429882999962501
+  },
+  {
+   "q": "Split a $96 dinner bill between 4 people with a 20% tip. How much each?",
+   "ok": true,
+   "answer": "Each person pays $28.80.",
+   "done": 2.174222461999989
+  },
+  {
+   "q": "I was born in 1990. How old am I in 2026?",
+   "ok": true,
+   "answer": "You are $36 years old in 2026.",
+   "done": 2.2167192120000436
+  },
+  {
+   "q": "What is 144 divided by 12, plus 7?",
+   "ok": true,
+   "answer": "144 \u00f7 12 + 7 = 19",
+   "done": 0.00717087599991828
+  },
+  {
+   "q": "A recipe for 4 people needs 300 g of rice. How much for 10 people?",
+   "ok": true,
+   "answer": "You need $750 for 10 people.",
+   "done": 2.0958875599999374
+  },
+  {
+   "q": "If I save $25 a week, how much do I have after a year?",
+   "ok": true,
+   "answer": "You have $1300 after a year.",
+   "done": 1.589778256000045
+  },
+  {
+   "q": "What's the area of a room that is 12 feet by 15 feet?",
+   "ok": true,
+   "answer": "The area of the room is $180 square feet.",
+   "done": 1.691686129000118
+  },
+  {
+   "q": "Tom is taller than Sam. Sam is taller than Ann. Who is the shortest?",
+   "ok": true,
+   "answer": "Ann",
+   "done": 1.1305379559998983
+  },
+  {
+   "q": "If all bloops are razzies and all razzies are lazzies, are all bloops lazzies? Answer yes or no.",
+   "ok": false,
+   "answer": "Not all bloops are lazzies because the sequence of inclusion only goes bloops to razzies to lazzies, not bloops to lazzies.",
+   "done": 4.689894177000042
+  },
+  {
+   "q": "I have two coins that add up to 30 cents and one of them is not a nickel. What are they?",
+   "ok": false,
+   "answer": "10 cent coin and 20 cent coin.",
+   "done": 2.0701266849998774
+  },
+  {
+   "q": "Which is heavier, a kilogram of feathers or a kilogram of steel?",
+   "ok": false,
+   "answer": "A kilogram of steel.",
+   "done": 1.3587579719999212
+  },
+  {
+   "q": "Monday is two days after which day?",
+   "ok": false,
+   "answer": "Monday is two days after Sunday.",
+   "done": 1.9940687000000707
+  },
+  {
+   "q": "If it takes 5 machines 5 minutes to make 5 widgets, how long for 100 machines to make 100 widgets?",
+   "ok": true,
+   "answer": "5 minutes",
+   "done": 1.2711471430000074
+  },
+  {
+   "q": "Anna's mother has three daughters: April, May and who?",
+   "ok": true,
+   "answer": "Anna",
+   "done": 2.101589191999892
+  },
+  {
+   "q": "What comes next: 2, 4, 8, 16, ?",
+   "ok": true,
+   "answer": "32",
+   "done": 1.014935017000198
+  },
+  {
+   "q": "Read this: 'The meeting moved from Tuesday to Thursday at 3, and Lisa will bring the slides.' When is the meeting and who brings the slides?",
+   "ok": true,
+   "answer": "The meeting is on Thursday at 3. Lisa brings the slides.",
+   "done": 1.575812378999899
+  },
+  {
+   "q": "Read this: 'The store opens at 9 on weekdays and 11 on weekends; it closes at 6 every day.' What time does it open on Saturday?",
+   "ok": true,
+   "answer": "The store opens at 9 on weekdays and 11 on weekends.",
+   "done": 1.3115804280000702
+  },
+  {
+   "q": "Read: 'Max ate the last cookie, so Jen had an apple instead.' What did Jen eat?",
+   "ok": true,
+   "answer": "Jen ate an apple instead of the cookie.",
+   "done": 0.9949266940000143
+  },
+  {
+   "q": "List three fruits, separated by commas, and nothing else.",
+   "ok": false,
+   "answer": "1. Apple\n2. Banana\n3. Orange",
+   "done": 0.9775959050000438
+  },
+  {
+   "q": "Answer with just one word: what color is grass?",
+   "ok": true,
+   "answer": "Green.",
+   "done": 0.3712472360000447
+  },
+  {
+   "q": "Give me a 3-step plan to clean my desk, numbered 1 to 3.",
+   "ok": true,
+   "answer": "1. Start by sorting through the papers and small items on your desk to decide what to keep, what to donate, and what to throw away.\n  2. Gather all the small items you need to move, like pens, notebooks, and books, and arrange them neatly on a stack.\n  3. Start with the heaviest or most difficult items, like books or large documents, and work your way down to the lighter or easier items. When you reach a stack, place it on a stack next to it and work your way through the stack until you finish.",
+   "done": 7.432856230000198
+  },
+  {
+   "q": "Say 'done' in all capital letters.",
+   "ok": true,
+   "answer": "done",
+   "done": 0.35526912299997093
+  },
+  {
+   "q": "What planet is closest to the sun?",
+   "ok": false,
+   "answer": "Venus is the planet closest to the Sun.",
+   "done": 2.049360590999868
+  },
+  {
+   "q": "How many continents are there?",
+   "ok": true,
+   "answer": "There are 7 continents: Africa, Antarctica, Asia, Australia, Europe, North America, and South America.",
+   "done": 3.354068489999918
+  },
+  {
+   "q": "What gas do plants take in from the air?",
+   "ok": true,
+   "answer": "Plants primarily take in carbon dioxide from the air.",
+   "done": 2.3066615290001664
+  },
+  {
+   "q": "Who wrote Romeo and Juliet?",
+   "ok": true,
+   "answer": "Romeo and Juliet was written by William Shakespeare.",
+   "done": 1.8171142979999786
+  },
+  {
+   "q": "What's the boiling point of water in Fahrenheit?",
+   "ok": true,
+   "answer": "The boiling point of water in Fahrenheit is 212 degrees.",
+   "done": 2.5298342589999265
+  },
+  {
+   "q": "My phone dies fast and gets hot even when I'm not using it. What's the most likely cause?",
+   "ok": true,
+   "answer": "It's likely your phone's battery is aging, requiring a replacement or deeper charging settings.",
+   "done": 1.419133926999848
+  },
+  {
+   "q": "My Mac says the disk is almost full. What should I do first?",
+   "ok": true,
+   "answer": "Consider deleting old files or clearing temporary files to free up space.",
+   "done": 1.207456713000056
+  },
+  {
+   "q": "What did I eat for breakfast today?",
+   "ok": false,
+   "answer": "You didn't eat breakfast today.",
+   "done": 0.9570553450000716
+  }
+ ]
+}

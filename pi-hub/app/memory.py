@@ -52,8 +52,25 @@ def looks_sensitive(text: str) -> bool:
                 if _luhn_ok(digits):
                     return True
                 continue
+            if pattern is _SENSITIVE[3] and _only_where_kept(text):
+                continue  # "my wifi password is on the fridge": where it's kept, not the secret itself
             return True
     return False
+
+
+_KEPT = re.compile(r"\b(?:is|are|'s|was|were|it's|its)\s+(?:on|in|under|at|inside|behind|written|taped|stored|kept|saved|"
+                   r"stuck|in\s+the|on\s+the|under\s+the)\b|\b(?:kept|stored|written|saved)\s+(?:on|in|under|at)\b", re.I)
+_SECRET_VALUE = re.compile(r"\b(?:password|passcode|passwd|pin|code|key|number|phrase)\s*(?:is|was|:|=)\s*"
+                           r"(?!(?:on|in|under|at|inside|behind|written|taped|stored|kept|saved|stuck|the|my|a|an)\b)\S+",
+                           re.I)
+
+
+def _only_where_kept(text: str) -> bool:
+    """True when the sentence says WHERE a secret is kept and shows nothing that could be the secret itself."""
+    if not _KEPT.search(text) or _SECRET_VALUE.search(text):
+        return False
+    # nothing secret-looking anywhere: no word mixing letters and digits, no long digit runs
+    return not re.search(r"\b(?=\w*\d)(?=\w*[A-Za-z])\w{5,}\b|\d{4,}", text)
 
 
 def _luhn_ok(digits: str) -> bool:

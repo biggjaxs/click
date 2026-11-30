@@ -159,3 +159,20 @@ def test_everyday_phrasings_from_the_understanding_bench():
     assert [x["skill"] for x in steps("pull up my calendar and also put on some lofi")] == ["open_app", "open_app", "play_music"]
     assert steps("close everything except safari") is None and steps("look up how tall the eiffel tower is") is None
     assert not looks_like_command("can you help me with my homework")
+
+
+def test_questions_never_become_invented_actions():
+    from app import guides
+    from app import language as L
+
+    V = L.validate_llm_plan
+    assert V({"steps": [{"skill": "open_app", "app": "iBooks"}, {"skill": "play_music", "query": "good books"}]},
+             "can you recommend a good book") is None
+    assert V({"steps": [{"skill": "empty_trash"}, {"skill": "screenshot"}]}, "Give me a 3-step plan to clean my desk") is None
+    assert V({"steps": [{"skill": "open_app", "app": "Discord"}]}, "can you get discord up for me")
+    assert V({"steps": [{"skill": "night_shift", "on": True}]}, "ugh my screen is way too bright at night")
+    store = "Read this: 'The store opens at 9 on weekdays and 11 on weekends.' What time does it open on Saturday?"
+    assert L.plan(store, L.DialogState()) is None
+    assert L.plan("open slack every day at 9", L.DialogState())["plan"][0]["skill"] == "routine"
+    assert not guides.find("i want to learn guitar") and not guides.find("teach me spanish")
+    assert guides.find("teach me how to use krita") and guides.find("i want to learn excel")

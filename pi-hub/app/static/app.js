@@ -317,6 +317,7 @@ function handleEvent(ev) {
 
 function finishTurn(ev = {}) {
   const msg = state.current;
+  if (msg && ev.final_text) msg.text = ev.final_text;  // the answer was tidied at the end (a cut-off sentence removed)
   if (msg) {
     clearTimeout(renderTimer); renderTimer = null;
     renderMarkdown(msg.content, msg.text || (Object.keys(msg.tools).length || msg.extras.children.length ? "" : "_(no answer)_"));

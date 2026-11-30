@@ -1,0 +1,209 @@
+{
+ "label": "routing-1",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 28,
+  "n": 33
+ },
+ "rows": [
+  {
+   "q": "A shirt costs $40 and is 25% off. What do I pay?",
+   "ok": true,
+   "answer": "You pay $30.",
+   "done": 2.182357765000006
+  },
+  {
+   "q": "I have 3 boxes with 12 eggs each and I break 5. How many eggs are left?",
+   "ok": true,
+   "answer": "You have $31 eggs left.",
+   "done": 1.5149991609998779
+  },
+  {
+   "q": "If a train goes 60 miles per hour, how far does it go in 2.5 hours?",
+   "ok": true,
+   "answer": "The train travels $150 miles.",
+   "done": 1.5371969979998994
+  },
+  {
+   "q": "What's 17% of 260?",
+   "ok": true,
+   "answer": "17% of 260 = 44.2",
+   "done": 0.005836726000097769
+  },
+  {
+   "q": "Split a $96 dinner bill between 4 people with a 20% tip. How much each?",
+   "ok": true,
+   "answer": "Each person pays $28.80.",
+   "done": 2.028722192000032
+  },
+  {
+   "q": "I was born in 1990. How old am I in 2026?",
+   "ok": true,
+   "answer": "You are $36 years old in 2026.",
+   "done": 1.9951574740000524
+  },
+  {
+   "q": "What is 144 divided by 12, plus 7?",
+   "ok": true,
+   "answer": "144 \u00f7 12 + 7 = 19",
+   "done": 0.0052421779998894635
+  },
+  {
+   "q": "A recipe for 4 people needs 300 g of rice. How much for 10 people?",
+   "ok": true,
+   "answer": "You need $750 for 10 people.",
+   "done": 1.8997340860000804
+  },
+  {
+   "q": "If I save $25 a week, how much do I have after a year?",
+   "ok": true,
+   "answer": "You have $1300 after a year.",
+   "done": 1.579000667999935
+  },
+  {
+   "q": "What's the area of a room that is 12 feet by 15 feet?",
+   "ok": true,
+   "answer": "The area of the room is $180 square feet.",
+   "done": 1.7519343599999502
+  },
+  {
+   "q": "Tom is taller than Sam. Sam is taller than Ann. Who is the shortest?",
+   "ok": true,
+   "answer": "Ann",
+   "done": 1.0139898979998634
+  },
+  {
+   "q": "If all bloops are razzies and all razzies are lazzies, are all bloops lazzies? Answer yes or no.",
+   "ok": false,
+   "answer": "Not all bloops are lazzies because the sequence of inclusion only goes bloops to razzies to lazzies, not bloops to lazzies.",
+   "done": 4.44417174199998
+  },
+  {
+   "q": "I have two coins that add up to 30 cents and one of them is not a nickel. What are they?",
+   "ok": false,
+   "answer": "10 cent coin and 20 cent coin.",
+   "done": 1.7151691499998378
+  },
+  {
+   "q": "Which is heavier, a kilogram of feathers or a kilogram of steel?",
+   "ok": false,
+   "answer": "A kilogram of steel.",
+   "done": 1.2953968760000407
+  },
+  {
+   "q": "Monday is two days after which day?",
+   "ok": false,
+   "answer": "Monday is two days after Sunday.",
+   "done": 1.8828195549999691
+  },
+  {
+   "q": "If it takes 5 machines 5 minutes to make 5 widgets, how long for 100 machines to make 100 widgets?",
+   "ok": true,
+   "answer": "5 minutes",
+   "done": 1.2388506009999674
+  },
+  {
+   "q": "Anna's mother has three daughters: April, May and who?",
+   "ok": true,
+   "answer": "Anna",
+   "done": 2.0096961480001028
+  },
+  {
+   "q": "What comes next: 2, 4, 8, 16, ?",
+   "ok": true,
+   "answer": "32",
+   "done": 0.9921813850000945
+  },
+  {
+   "q": "Read this: 'The meeting moved from Tuesday to Thursday at 3, and Lisa will bring the slides.' When is the meeting and who brings the slides?",
+   "ok": true,
+   "answer": "The meeting is on Thursday at 3, and Lisa will bring the slides.",
+   "done": 1.5895490580001024
+  },
+  {
+   "q": "Read this: 'The store opens at 9 on weekdays and 11 on weekends; it closes at 6 every day.' What time does it open on Saturday?",
+   "ok": true,
+   "answer": "The store opens at 9 on weekdays and 11 on weekends. It also closes at 6 every day.",
+   "done": 1.9618038580001667
+  },
+  {
+   "q": "Read: 'Max ate the last cookie, so Jen had an apple instead.' What did Jen eat?",
+   "ok": true,
+   "answer": "Jen ate an apple.",
+   "done": 0.7316547640000408
+  },
+  {
+   "q": "List three fruits, separated by commas, and nothing else.",
+   "ok": true,
+   "answer": "Apple, banana, orange.",
+   "done": 0.580416477999961
+  },
+  {
+   "q": "Answer with just one word: what color is grass?",
+   "ok": true,
+   "answer": "Green.",
+   "done": 0.3625469159999284
+  },
+  {
+   "q": "Give me a 3-step plan to clean my desk, numbered 1 to 3.",
+   "ok": true,
+   "answer": "1. Start by gathering everything on your desk that isn't in use.\n2. Sort the remaining items by use or importance.\n3. Place things back where they belong or in their designated place.",
+   "done": 4.393814104000057
+  },
+  {
+   "q": "Say 'done' in all capital letters.",
+   "ok": true,
+   "answer": "done",
+   "done": 0.3455245009999999
+  },
+  {
+   "q": "What planet is closest to the sun?",
+   "ok": false,
+   "answer": "Venus is the planet closest to the Sun.",
+   "done": 1.9284949030000007
+  },
+  {
+   "q": "How many continents are there?",
+   "ok": true,
+   "answer": "There are 7 continents: Africa, Antarctica, Asia, North America, South America, Europe, and Australia.",
+   "done": 3.1729092190000756
+  },
+  {
+   "q": "What gas do plants take in from the air?",
+   "ok": true,
+   "answer": "Plants primarily take in carbon dioxide from the air to perform photosynthesis.",
+   "done": 2.491382964999957
+  },
+  {
+   "q": "Who wrote Romeo and Juliet?",
+   "ok": true,
+   "answer": "William Shakespeare wrote Romeo and Juliet.",
+   "done": 1.3015807130000212
+  },
+  {
+   "q": "What's the boiling point of water in Fahrenheit?",
+   "ok": true,
+   "answer": "The boiling point of water in Fahrenheit is 212\u00b0F.",
+   "done": 2.358468380000204
+  },
+  {
+   "q": "My phone dies fast and gets hot even when I'm not using it. What's the most likely cause?",
+   "ok": true,
+   "answer": "The most likely cause is a faulty battery or overuse. Try lowering the screen brightness or reducing apps to see if it helps.",
+   "done": 1.6908905329999016
+  },
+  {
+   "q": "My Mac says the disk is almost full. What should I do first?",
+   "ok": true,
+   "answer": "You should free up disk space by deleting unnecessary files or switching to a smaller partition.",
+   "done": 1.233301167999798
+  },
+  {
+   "q": "What did I eat for breakfast today?",
+   "ok": true,
+   "answer": "I don't know what you ate for breakfast today.",
+   "done": 0.9751132960000177
+  }
+ ]
+}

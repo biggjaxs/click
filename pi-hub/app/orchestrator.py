@@ -19,7 +19,7 @@ import time
 import uuid
 
 from .extract import is_image
-from . import guides, language, quickmath
+from . import guides, language, quickmath, think
 from .intents import SCREENISH, is_summon, mentions_clicky, point_target, strip_clicky
 from .llm import BackendUnavailable
 from .memory import estimate_tokens
@@ -192,6 +192,7 @@ class TurnState:
     def __init__(self):
         self.cancel = asyncio.Event()
         self.brief = False
+        self.route = None  # how much thinking the message needs (think.classify)
 
 
 class Orchestrator:
@@ -498,6 +499,7 @@ class Orchestrator:
                 log.exception("recall failed")
 
         point_note = quick
+        final_text = None  # set when the shown answer is tidied at the end (see whole_sentences)
         lesson_q = re.match(r"^\(I'm in the lesson \"(?P<t>[^\"]*)\", on step (?P<n>\d+) of \d+: \"(?P<s>[^\"]*)\"\. "
                             r"Answer briefly about this step\.\)\s*(?P<q>.+)$", text, re.S)
         rescue_q = re.match(r'^Help me with this pop-up from (?P<app>.*?): "(?P<msg>.*)"\. Its buttons: (?P<b>.*?)\. '
@@ -541,6 +543,18 @@ class Orchestrator:
             math_answer = quickmath.solve(text)
             if math_answer:
                 point_note = Reply(math_answer)  # plain math: instant, no AI needed
+        if point_note is None and conversation_id:  # "now divide that by 4": math on the last answer
+            try:
+                follow = think.follow_up_math(text, self._last_answer(conversation_id))
+            except Exception:  # noqa: BLE001
+                follow = None
+            if follow:
+                point_note = Reply(follow)
+        state.route = think.classify(text)  # how much thinking this needs (see think.py)
+        if point_note is None and backend.source == "pc" and state.route == "word_problem":
+            point_note = await self._solve_word_problem(text, send)  # the calculator does the arithmetic
+        if point_note is None and backend.source == "pc" and state.route == "reasoning":
+            point_note = await self._reason(text, send, conversation_id)  # a few hidden lines of thinking
         if point_note is None and backend.source == "pc":
             point_note = await self._use_speculation(typed_in, text, getattr(state, "brief", False))
         if point_note is None and backend.source == "pc":
@@ -551,8 +565,15 @@ class Orchestrator:
             point_note = await self._direct_task(text, send, conversation_id,
                                                  preapproved=bool(getattr(state, "routine", False))) \
                 if backend.source == "pc" else None
-        if point_note is None and backend.source == "pc":
-            point_note = await self._direct_point(text, send)
+        if point_note is None and backend.source == "pc" and not self._remembered(text, recalled):
+            point_note = await self._direct_point(text, send)  # (not when it's something Click remembers)
+        if point_note is None and state.route == "personal" and not incognito:
+            known = " ".join(str(i.get("text") if isinstance(i, dict) else i)
+                             for i in recalled.get("core", []) + recalled.get("relevant", []))
+            convo = " ".join(str(m["content"]) for m in self._history(conversation_id, None)[:-1]) if conversation_id else ""
+            if not think.evidence(text, known, convo):
+                point_note = Reply("I don't know that one: you haven't told me, and it isn't in my memory. "
+                                   "Tell me and I'll remember it.")
         if isinstance(point_note, Reply):
             answer, source, model = str(point_note), "pc", "clicky"
             tool_log = {"calls": [], "images": [], "first_ms": int((time.perf_counter() - t_start) * 1000)}
@@ -570,6 +591,11 @@ class Orchestrator:
                 send=send, backend=backend, text=text, memory_note=memory_note, recalled=recalled,
                 conversation_id=conversation_id, incognito_key=incognito_key, task_id=task_id, state=state,
                 incognito=incognito, screen=screen, images=images, t_start=t_start)
+            trimmed = think.whole_sentences(answer) if getattr(state, "route", None) not in (None, "long", "format") \
+                else answer
+            if trimmed != answer:  # a short answer that ran out of room mid-sentence: end on the last full sentence
+                answer = trimmed
+                final_text = trimmed
 
         total_ms = int((time.perf_counter() - t_start) * 1000)
         meta = {"source": source, "model": model, "tools": tool_log["calls"], "images": tool_log["images"],
@@ -585,7 +611,8 @@ class Orchestrator:
             except Exception:  # noqa: BLE001
                 pass
         await send({"type": "done", "source": source, "model": model, "conversation_id": conversation_id,
-                    "ms": total_ms, "first_ms": tool_log.get("first_ms")})
+                    "ms": total_ms, "first_ms": tool_log.get("first_ms"),
+                    **({"final_text": final_text} if final_text else {})})
         return {"answer": answer, "source": source, "model": model, "ms": total_ms}
 
     async def _summon_clicky(self, text: str, send) -> str | None:
@@ -1029,6 +1056,58 @@ class Orchestrator:
         return {"plan": steps, "summary": language.summary_of(steps),
                 "open_only": len(steps) == 1 and steps[0]["skill"] == "open_app"}
 
+    @staticmethod
+    def _remembered(text: str, recalled: dict) -> bool:
+        """'where's my wifi password?' when Click remembers where it is: answer from memory, don't search the screen."""
+        if not re.search(r"\bmy\b|\bi\b", text or "", re.I):
+            return False
+        words = {w for w in re.findall(r"[a-z]{4,}", (text or "").lower()) if w not in ("where", "what", "which", "that",
+                                                                                      "there", "this", "have", "find")}
+        for item in (recalled or {}).get("relevant", []) + (recalled or {}).get("core", []):
+            fact = str(item.get("text") if isinstance(item, dict) else item).lower()
+            if words and sum(w in fact for w in words) >= min(2, len(words)):
+                return True
+        return False
+
+    def _last_answer(self, conv_id) -> str:
+        rows = self.deps.db.query("SELECT content FROM messages WHERE conversation_id = ? AND role = 'assistant' "
+                                  "ORDER BY id DESC LIMIT 1", (conv_id,))
+        return rows[0]["content"] if rows else ""
+
+    async def _solve_word_problem(self, text: str, send) -> "Reply | None":
+        """The AI writes the arithmetic; Click's calculator works it out (small models slip on arithmetic)."""
+        msgs = [{"role": "system", "content": think.PAL_PROMPT}, {"role": "user", "content": text}]
+        out = []
+        try:
+            async for ev in self.deps.pc_backend.chat_stream(msgs, None, fmt=think.PAL_SCHEMA, role="chat",
+                                                             options={"num_predict": 100, "temperature": 0}):
+                if ev["type"] == "token":
+                    out.append(ev["text"])
+        except Exception:  # noqa: BLE001
+            return None
+        answer = think.pal_answer("".join(out))
+        return Reply(answer) if answer else None
+
+    async def _reason(self, text: str, send, conv=None) -> "Reply | None":
+        """Puzzles and trick questions: the mid-size model thinks in a few hidden lines, then answers."""
+        await send({"type": "tool", "name": "think", "status": "running", "caption": "Thinking it through…"})
+        recent = [m for m in self._history(conv, None)[-5:-1] if m["role"] in ("user", "assistant")] if conv else []
+        msgs = [{"role": "system", "content": think.REASON_PROMPT}] + \
+               [{"role": m["role"], "content": str(m["content"])[:400]} for m in recent] + \
+               [{"role": "user", "content": text}]
+        out = []
+        try:
+            async for ev in self.deps.pc_backend.chat_stream(msgs, None, role="reason",
+                                                             options={"num_predict": 180, "temperature": 0}):
+                if ev["type"] == "token":
+                    out.append(ev["text"])
+        except Exception:  # noqa: BLE001
+            return None
+        finally:
+            await send({"type": "tool", "name": "think", "status": "done"})
+        answer = think.final_answer("".join(out))
+        return Reply(answer) if answer else None
+
     async def _direct_point(self, text: str, send) -> str | None:
         """'Show me where X is' / 'open X': find X ourselves and move Click's cursor there (and for
         'open', click it after the user's OK). Reliable and fast; doesn't depend on a small model
@@ -1260,6 +1339,19 @@ class Orchestrator:
             # would make the AI re-read the whole conversation (seconds); "where is X" is pointed at without the AI.
             tools = []
         options = {"num_predict": 220} if self.fast else {}
+        kind = getattr(state, "route", None)
+        route_role = None
+        if kind and not getattr(state, "brief", False):
+            note, route_role, cap = think.style_for(kind)
+            if note:  # said right after the question: small models follow that best
+                memory_note = (memory_note + "\n" if memory_note else "") + note
+            if cap:
+                options["num_predict"] = cap
+            if kind in think.EXACT:
+                options["temperature"] = 0
+            elif kind == "long":
+                options["num_predict"] = 600 if self.fast else options.get("num_predict", 900)
+                route_role = None
         if getattr(state, "brief", False):
             options["num_predict"] = brief_note(text)[1]
             if not self.fast:  # processor-only Macs: the standing instruction says it once (less to re-read)
@@ -1284,7 +1376,7 @@ class Orchestrator:
             try:
                 # tool questions always use the fast model: the tool list makes the prompt long, and reading a long
                 # prompt is where the big model is slowest
-                role = "chat" if tools else model_role(text)
+                role = "chat" if tools else (route_role or model_role(text))
                 async for ev in backend.chat_stream(messages, tools or None, options=options, role=role):
                     if state.cancel.is_set():
                         break

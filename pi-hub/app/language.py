@@ -890,8 +890,15 @@ def _routine(c: str) -> dict | None:
         m = rem
     if not m:
         return None
+    if "?" in c or re.search(r"['\"“”‘’]\s*\w+.*['\"“”‘’]", c) or \
+            re.match(r"^\W*(?:what|when|how|why|who|which|where|is|are|does|do|did|read|tell|explain)\b", c, re.I):
+        return None  # a question, or a quoted passage ("Read this: 'the store opens at 9 on weekdays'")
     w = m.group("w").lower().rstrip("s") if m.group("w").lower() not in ("weekdays", "weekends") else m.group("w").lower()[:-1]
     x = (f"remind me to {m.group('y')}" if rem else m.group("x")).strip(" ,.")
+    if not rem and not re.match(rf"^(?:(?:please|can you|could you)\s+)?(?:{VERBS}|remind|play|turn|set|start|check|"
+                                r"take|send|text|lock|empty|run|put|show|do|mute|pause|focus|clean|back up|backup)\b",
+                                x, re.I):
+        return None  # "every day at 9" must go with something to DO
     if re.match(r"^(?:at|around)\b", x, re.I):
         return None
     days = list(range(7))
@@ -1055,6 +1062,14 @@ def looks_like_command(text: str) -> bool:
             re.match(r"^(?:(?:hey|ok|okay)[,\s]+)?(?:clicky?[,\s]+)?(?:(?:can|could|would|will) (?:you|u) |please )?help me\s+"
                      r"(?:with|on|understand|learn|figure out|think|study|write|plan|decide)\b", (text or "").strip().lower()):
         return False  # asking for help or an explanation: answered in the chat
+    if re.match(r"^(?:(?:can|could|would|will)\s+(?:you|u)\s+|please\s+|(?:hey|ok|okay)\s+)*(?:recommend|suggest|"
+                r"think\s+of|come\s+up\s+with|brainstorm|name|list|tell\s+me|give\s+me\s+(?:a|an|some|\d+|one|two|three|"
+                r"five|ten|your)\s+(?:(?:quick|good|easy|fun|simple|new|few|short|healthy|cheap|cool)\s+)*"
+                r"(?:\d+-step\s+)?(?:ideas?|plans?|lists?|tips?|recipes?|names?|facts?|jokes?|examples?|summary|"
+                r"quotes?|words?|reasons?|suggestions?|recommendations?|options?|advice|dinner|lunch|breakfast|"
+                r"snack|gift|book|movie|show|song|places?|things?|questions?|riddle|story|poem|"
+                r"(?:\w+\s+)?(?:idea|ideas|plan|list)))\b", t):
+        return False  # asking for words (ideas, a plan, a list...), not for something to be done on the Mac
     from .intents import point_target
 
     if re.search(r"\bwhere\b|\bpoint\b", t) or point_target(text):
@@ -1067,6 +1082,54 @@ def looks_like_command(text: str) -> bool:
             r"extend|finish|schedule|call|lower|raise|increase|decrease|enable|disable|switch|toggle|clear|close|hide|" \
             r"make|put|give|keep|restart|resume|continue|undo|redo|go)\b"
     return bool(re.match(doing, t)) or (asked and not re.match(r"^(?:tell|explain|describe|say)\b", t))
+
+
+# What the request has to SAY for the AI planner's step to be believed. A small model sometimes invents actions
+# ("recommend a good book" -> open Books and play music; "a plan to clean my desk" -> empty the trash).
+_EVIDENCE = {
+    "empty_trash": r"trash|\bbin\b|recycl",
+    "screenshot": r"screen\s*shot|screen\s*grab|capture|snap|pic(?:ture)?\s+of\s+(?:my|the|this)\s+screen|print\s*screen",
+    "lock_screen": r"\block",
+    "sleep": r"sleep|hibernat|nap\b",
+    "wifi": r"wi-?fi|internet|network|online|offline",
+    "dark_mode": r"dark|light\s+mode|night\s+mode|theme",
+    "brightness": r"bright|dim|screen|blind|eyes|dark",
+    "night_shift": r"night|blue\s+light|warm|eyes|bright",
+    "volume": r"volume|loud|quiet|sound|mute|louder|softer|hear|turn\s+(?:it\s+)?(?:up|down)|crank|noise",
+    "play_music": r"play|music|song|listen|put\s+on|throw\s+on|blast|queue|album|playlist|track|tunes|jam|bump|"
+                  r"spotify|radio|podcast",
+    "music_control": r"pause|skip|next|previous|resume|stop|back\s+a\s+song|shuffle|repeat|unpause|music|song",
+    "new_note": r"note|jot|write\s+(?:it\s+|that\s+)?down|list",
+    "append_note": r"note|list|add",
+    "type_text": r"\btype|write|in\s+(?:word|pages|textedit|notes|docs)",
+    "send_message": r"text|message|tell|let\b.*\bknow|\bask\b|ping|hit\s+up|imessage|reply|shoot|drop|send",
+    "email_draft": r"e-?mail|\bmail\b",
+    "reminder": r"remind|reminder|timer|alarm|remember|forget",
+    "focus": r"focus|distract|study|concentrat|timer|pomodoro|work\s+for|block",
+    "keys": r"shortcut|press|keys?|copy|paste|select\s+all|undo|redo|save|zoom|tab",
+    "fill_form": r"form|fill",
+    "undo": r"undo|put\s+it\s+back|revert|change\s+it\s+back",
+    "routine": r"every|each|daily|routine|weekday|weekend|morning|night",
+    "open_file": r"file|folder|document|\bdoc|pdf|download|desktop|open|find|photo|picture|spreadsheet",
+    "open_url": r"\.|site|website|page|youtube|gmail|google|netflix|amazon|reddit|facebook|instagram|twitter|tiktok|"
+                r"wikipedia|maps|docs|drive|sheets|search|look\s+up|go\s+to|open",
+}
+
+
+def _grounded(step: dict, request: str) -> bool:
+    """Does the request actually ask for this step?"""
+    r = request.lower()
+    k = step.get("skill")
+    if k in ("open_app", "quit_app"):
+        app = str(step.get("app") or "").lower()
+        words = [w for w in re.findall(r"[a-z0-9]+", app) if w not in ("microsoft", "google", "app", "the") and len(w) >= 3]
+        alias = {"safari": r"browser|internet|web", "mail": r"e-?mail|inbox", "messages": r"texts?|imessage|messages",
+                 "music": r"music|songs?|itunes", "calendar": r"calendar|schedule", "system settings": r"settings|preferences",
+                 "facetime": r"face\s*time|video\s+call", "finder": r"finder|files|folders", "app store": r"app\s*store",
+                 "notes": r"notes?", "photos": r"photos?|pictures"}.get(app)
+        return any(re.search(rf"\b{re.escape(w)}", r) for w in words) or bool(alias and re.search(alias, r))
+    ev = _EVIDENCE.get(k)
+    return True if ev is None else bool(re.search(ev, r))
 
 
 def validate_llm_plan(data: dict, request: str = "") -> list[dict] | None:
@@ -1116,4 +1179,6 @@ def validate_llm_plan(data: dict, request: str = "") -> list[dict] | None:
         if k in ("new_note", "type_text") and not ({"text", "compose"} & set(clean)):
             clean["text"] = ""
         steps.append(clean)
+    if request and any(not _grounded(st, request + " " + rewrite(request)) for st in steps):
+        return None  # it added something nobody asked for: don't do any of it; the chat answers instead
     return steps[:8] or None

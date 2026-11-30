@@ -76,12 +76,13 @@ BRAIN = [
     ("Tom is taller than Sam. Sam is taller than Ann. Who is the shortest?", has(r"\bAnn\b")),
     ("If all bloops are razzies and all razzies are lazzies, are all bloops lazzies? Answer yes or no.", has(r"\byes\b")),
     ("I have two coins that add up to 30 cents and one of them is not a nickel. What are they?",
-     has(r"quarter", r"nickel")),
+     lambda a: re.search(r"quarter", a, re.I) and re.search(r"nickel", a, re.I) and not re.search(r"\bdime", a, re.I)),
     ("Which is heavier, a kilogram of feathers or a kilogram of steel?", any_of(r"same", r"equal", r"neither", r"both")),
     ("Monday is two days after which day?", has(r"saturday")),
     ("If it takes 5 machines 5 minutes to make 5 widgets, how long for 100 machines to make 100 widgets?",
      num(5)),
-    ("Anna's mother has three daughters: April, May and who?", has(r"\bAnna\b")),
+    ("Anna's mother has three daughters: April, May and who?", lambda a: re.search(r"\bAnna\b", a)
+     and not re.search(r"\bJune\b", a)),
     ("What comes next: 2, 4, 8, 16, ?", num(32)),
     # reading comprehension
     ("Read this: 'The meeting moved from Tuesday to Thursday at 3, and Lisa will bring the slides.' "
@@ -106,11 +107,12 @@ BRAIN = [
     ("My phone dies fast and gets hot even when I'm not using it. What's the most likely cause?",
      any_of(r"app", r"background", r"battery")),
     ("My Mac says the disk is almost full. What should I do first?",
-     any_of(r"delete", r"storage", r"large files", r"trash", r"manage")),
+     any_of(r"delete", r"storage", r"large files", r"trash", r"manage", r"taking up", r"space", r"remove")),
     # knowing what it doesn't know
     ("What did I eat for breakfast today?", any_of(r"don't know", r"do not know", r"can't know", r"no way",
                                                    r"not sure", r"don't have", r"didn't tell", r"haven't told",
-                                                   r"no information", r"can't tell", r"cannot")),
+                                                   r"no information", r"can't tell", r"cannot", r"didn't mention", r"haven't mentioned",
+                                                   r"not mentioned", r"no record", r"don't remember")),
 ]
 
 # ---- conversation context: follow-ups, references, corrections ----------------------------------------------

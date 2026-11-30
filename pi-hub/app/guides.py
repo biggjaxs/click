@@ -104,6 +104,15 @@ _GERUND = {"making": "make", "creating": "create", "sending": "send", "writing":
            "sharing": "share", "saving": "save", "exporting": "export", "importing": "import"}
 
 
+# things people learn away from the computer: a lesson with Clicky pointing at the screen makes no sense for these
+_OFF_COMPUTER = re.compile(
+    r"\b(?:guitar|piano|drums?|violin|ukulele|sing|singing|cook|cooking|bake|baking|swim|swimming|drive|driving|"
+    r"dance|dancing|knit|sew|juggle|skate|ski|surf|ride a bike|tie a tie|meditate|budget|save money|invest|"
+    r"spanish|french|german|italian|japanese|chinese|korean|sign language|chess|poker|golf|tennis|basketball|"
+    r"soccer|football|baseball|boxing|yoga|workout|lose weight|run faster|sleep better|study better|"
+    r"(?:a|an|the)?\s*(?:language|instrument|recipe|sport))\b", re.I)
+
+
 def find(text: str) -> tuple[str, list[dict]] | None:
     """A lesson for 'show me how to X' / 'how do I X' about the computer, or None."""
     m = _ASK.match(text.strip())
@@ -111,6 +120,11 @@ def find(text: str) -> tuple[str, list[dict]] | None:
         return None
     task = (m.group("task") or m.group("task2") or "").strip()
     explicit = bool(m.group("task"))
+    if _OFF_COMPUTER.search(task) and not _COMPUTER.search(task):
+        return None  # "i want to learn guitar": a chat answer, not a lesson on the screen
+    if re.match(r"^\W*(?:i|im|i'm)\s+(?:want|wanna|need|would\s+like|'d\s+like)\b", text.strip(), re.I) \
+            and not _COMPUTER.search(task):
+        return None  # a wish about something that isn't about the computer
     first, _, rest = task.partition(" ")
     if first.lower().endswith("ing") and first.lower() in _GERUND:  # "making a folder" -> "make a folder"
         task = (_GERUND[first.lower()] + " " + rest).strip()

@@ -84,7 +84,7 @@ class _Link:
 
 
 class Click:
-    def __init__(self, chat="qwen2.5:1.5b", smart=None, planner=None, fast=True):
+    def __init__(self, chat="qwen2.5:1.5b", smart=None, planner=None, fast=True, medium="qwen2.5:3b"):
         os.environ.setdefault("CLICK_DATA_DIR", tempfile.mkdtemp(prefix="clickbench-"))
         os.environ.setdefault("CLICK_DB_KEY", "cd" * 32)
         from app.config import load_config
@@ -92,12 +92,20 @@ class Click:
         from companion.inference import Inference
         from hub_fakes import fake_embed
 
-        self.models = {"chat": chat, "smart": smart or chat, "vision": chat}
+        self.models = {"chat": chat, "smart": smart or chat, "vision": chat, "medium": medium or chat,
+                       "image_device": "cpu"}  # an Intel Mac: processor only (same memory size as on the Mac)
         from companion.config import DEFAULTS
 
         settings = _Settings({**DEFAULTS, "smart_mode": bool(smart), "smart_model": smart or "",
                               "planner_model": planner or ""})
         self.inference = Inference(settings, self.models)
+        import httpx
+
+        try:  # which models are downloaded (as the companion checks at start-up)
+            tags = httpx.get(f"{settings['ollama_url']}/api/tags", timeout=10).json().get("models", [])
+            self.inference._installed = {t["name"] for t in tags} | {t["name"].removesuffix(":latest") for t in tags}
+        except Exception:  # noqa: BLE001
+            pass
         self.s = Services(load_config())
         self.s.memory.embedder = fake_embed
         self.s.link = _Link(self.inference, self.models)

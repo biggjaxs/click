@@ -100,5 +100,28 @@ def load_config() -> Config:
     personal = cfg.data_dir / "system_prompt.md"
     if not personal.exists() and cfg.system_prompt_path.exists():
         personal.write_text(cfg.system_prompt_path.read_text())
+    elif personal.exists():
+        _add_new_rules(personal)
     cfg.system_prompt_path = personal
     return cfg
+
+
+# Rules added in later versions: put into an existing personality file too (keeping the user's own edits).
+NEW_RULES = [("Never make up facts about the user",
+              "- Never make up facts about the user (what they ate, bought, saw, prices, names, dates). If it isn't in the\n"
+              "  conversation, the <context> block or your memories, say you don't know or don't remember it.\n"
+              "- For facts about the world: if you aren't sure, say so briefly instead of guessing.")]
+
+
+def _add_new_rules(path) -> None:
+    try:
+        text = path.read_text()
+        changed = False
+        for key, rule in NEW_RULES:
+            if key not in text:
+                text = text.rstrip() + "\n" + rule + "\n"
+                changed = True
+        if changed:
+            path.write_text(text)
+    except OSError:
+        pass

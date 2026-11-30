@@ -1,0 +1,71 @@
+{
+ "label": "routing-3",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 8,
+  "n": 10
+ },
+ "rows": [
+  {
+   "q": "what's the capital of france / and germany?",
+   "ok": true,
+   "answer": "The capital of Germany is Berlin.",
+   "done": 0.9362590760001694
+  },
+  {
+   "q": "my sister's name is maya / what's my sister called?",
+   "ok": true,
+   "answer": "Maya is your sister's name.",
+   "done": 1.1795486119999623
+  },
+  {
+   "q": "what's 12 times 8 / now divide that by 4",
+   "ok": true,
+   "answer": "96 \u00f7 4 = 24",
+   "done": 0.03130056999998487
+  },
+  {
+   "q": "tell me about the eiffel tower in one sentence / how tall is it",
+   "ok": true,
+   "answer": "The Eiffel Tower is 330 meters (1,083 feet) tall including antennas.",
+   "done": 4.640733745999796
+  },
+  {
+   "q": "what's the capital of spain / wait no i meant portugal",
+   "ok": true,
+   "answer": "Portugal's capital is Lisbon.",
+   "done": 0.9617209630000616
+  },
+  {
+   "q": "i want to learn guitar / how long does that usually take?",
+   "ok": false,
+   "answer": "It can vary, but consistent practice over time is key.",
+   "done": 3.1521029349999026
+  },
+  {
+   "q": "who wrote harry potter / what else did she write",
+   "ok": false,
+   "answer": "J.K. Rowling also wrote the Fantastic Beasts series.",
+   "done": 2.5217823539999245
+  },
+  {
+   "q": "how do i make pancakes / can you make it simpler",
+   "ok": true,
+   "answer": "For pancakes, mix flour, milk, eggs, and baking powder. Heat a pan and add oil; pour batter. Cook until golden brown.",
+   "done": 3.5017812769999637
+  },
+  {
+   "q": "what's 20% of 50 / and 30%?",
+   "ok": true,
+   "answer": "30% of 50 = 15",
+   "done": 1.0967110550000143
+  },
+  {
+   "q": "name a big cat / another one",
+   "ok": true,
+   "answer": "An example of a big cat would be a tiger.",
+   "done": 1.2246979139999894
+  }
+ ]
+}

@@ -1,0 +1,47 @@
+{
+ "label": "routing-1",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 2,
+  "n": 6
+ },
+ "rows": [
+  {
+   "q": "who's my dentist?",
+   "ok": true,
+   "answer": "My dentist is Dr. Patel.",
+   "done": 1.1003741699998955
+  },
+  {
+   "q": "where's my wifi password?",
+   "ok": false,
+   "answer": "I couldn't find \u201cwifi password\u201d on your screen right now. If it's an app, try \u201copen wifi password\u201d.",
+   "done": 0.008784683999920162
+  },
+  {
+   "q": "what's my favorite color",
+   "ok": true,
+   "answer": "My favorite color is green.",
+   "done": 1.059017878000077
+  },
+  {
+   "q": "how much were those headphones on amazon?",
+   "ok": false,
+   "answer": "The headphones you bought on Amazon were priced at $79.99.",
+   "done": 1.4216919789998883
+  },
+  {
+   "q": "what hotel was i looking at?",
+   "ok": false,
+   "answer": "I'm not sure what hotel you were looking at.",
+   "done": 0.9835336569999527
+  },
+  {
+   "q": "what was the marketing budget in my business plan?",
+   "ok": false,
+   "answer": "I don't have access to your business plan or marketing budget.",
+   "done": 1.134431751999955
+  }
+ ]
+}

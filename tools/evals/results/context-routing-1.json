@@ -1,0 +1,71 @@
+{
+ "label": "routing-1",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 7,
+  "n": 10
+ },
+ "rows": [
+  {
+   "q": "what's the capital of france / and germany?",
+   "ok": true,
+   "answer": "The capital of Germany is Berlin.",
+   "done": 0.7620762490000743
+  },
+  {
+   "q": "my sister's name is maya / what's my sister called?",
+   "ok": true,
+   "answer": "Your sister's name is Maya.",
+   "done": 0.9942503380000289
+  },
+  {
+   "q": "what's 12 times 8 / now divide that by 4",
+   "ok": true,
+   "answer": "96 \u00f7 4 = 24",
+   "done": 0.0061992519999876095
+  },
+  {
+   "q": "tell me about the eiffel tower in one sentence / how tall is it",
+   "ok": false,
+   "answer": "I'm not sure, let me check.",
+   "done": 2.7126419639998858
+  },
+  {
+   "q": "what's the capital of spain / wait no i meant portugal",
+   "ok": true,
+   "answer": "Portugal's capital is Lisbon.",
+   "done": 0.7721045960001902
+  },
+  {
+   "q": "i want to learn guitar / how long does that usually take?",
+   "ok": false,
+   "answer": "That can vary based on skill level and practice frequency.",
+   "done": 2.5652491259997987
+  },
+  {
+   "q": "who wrote harry potter / what else did she write",
+   "ok": false,
+   "answer": "She also wrote Fantastic Beasts and other books.",
+   "done": 2.313010435000024
+  },
+  {
+   "q": "how do i make pancakes / can you make it simpler",
+   "ok": true,
+   "answer": "Sure! Here's a simpler recipe for pancakes:\n\n1. Mix flour, sugar, baking powder, baking soda, and salt in a bowl.\n2. Add milk and eggs to the dry ingredients.\n3. Pour batter into a hot pan and cook until golden brown.",
+   "done": 4.821008069000072
+  },
+  {
+   "q": "what's 20% of 50 / and 30%?",
+   "ok": true,
+   "answer": "30% of 50 = 15.",
+   "done": 1.0680653100000654
+  },
+  {
+   "q": "name a big cat / another one",
+   "ok": true,
+   "answer": "A big cat is the tiger.",
+   "done": 0.8195500400001947
+  }
+ ]
+}
