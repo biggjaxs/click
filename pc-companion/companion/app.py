@@ -202,7 +202,9 @@ class App:
             if sys.platform == "darwin":
                 QTimer.singleShot(20000, _offer_trash_old_click)  # Click is now Roxxe: offer to bin the old app
         from .calls import CallWatcher
+        from .listen import Listener
 
+        self.listener = Listener(self)
         self.calls = CallWatcher(self)
         self.bridge.callOffer.connect(self._call_offer)
         self.bridge.callSummary.connect(self._show_call_summary)

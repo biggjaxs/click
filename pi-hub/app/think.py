@@ -336,3 +336,27 @@ def fresh_query(text: str, now=None) -> str:
     q = re.sub(r"\b(?:right\s+now|currently|current|these\s+days|nowadays|at\s+the\s+moment)\b", "", text or "", flags=re.I)
     q = " ".join(q.split()).strip(" ?")
     return q if str(year) in q else f"{q} {year}"
+
+
+# ---- multi-step requests: "find X, then put it in a spreadsheet, and after that email Sam" ---------------------------
+_STEP_SPLIT = re.compile(r"(?:,?\s*\b(?:and\s+then|then|after\s+that|afterwards|after\s+you(?:'re|\s+are)\s+done|"
+                         r"once\s+(?:that'?s|it'?s|you'?re)\s+done|when\s+(?:that'?s|you'?re)\s+done|next|finally|"
+                         r"and\s+finally|lastly)\b,?\s+)|(?:(?<=[.!?])\s+(?=[A-Z]))|(?:^|\s)\d[.)]\s+", re.I)
+_DO_VERB = re.compile(r"^(?:please\s+)?(?:can\s+you\s+)?(?:open|close|quit|find|search|look\s+up|research|compare|put|"
+                      r"make|create|write|draft|email|text|send|message|summari[sz]e|move|copy|take|grab|save|add|"
+                      r"remind|set|turn|play|tidy|clean|organi[sz]e|show|tell|check|list|download|rename|start|stop|"
+                      r"read|explain|translate|calculate|figure|plan|schedule|book|go\s+to)\b", re.I)
+
+
+def split_steps(text: str) -> list[str] | None:
+    """The separate steps of a bigger request (2 to 8), or None if it's one thing."""
+    t = (text or "").strip()
+    if len(t.split()) < 6:
+        return None
+    parts = [re.sub(r"[,\s]+(?:and|also|plus)$", "", p.strip(" ,.;"), flags=re.I) for p in _STEP_SPLIT.split(t)
+             if p and p.strip(" ,.;")]
+    if len(parts) < 2 or len(parts) > 8:
+        return None
+    if not all(len(p.split()) >= 2 and _DO_VERB.match(p) for p in parts):
+        return None  # "explain why then the sky is blue": not separate things to do
+    return parts

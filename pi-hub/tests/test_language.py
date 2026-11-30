@@ -209,3 +209,19 @@ def test_new_skills_tidy_quit_unused_move_window():
     assert P("put it on the other monitor") == [{"skill": "move_window"}]
     assert P("move safari to the other screen") == [{"skill": "open_app", "app": "Safari"}, {"skill": "move_window"}]
     assert P("close safari") == [{"skill": "quit_app", "app": "Safari"}]
+
+
+def test_bigger_requests_split_into_steps_and_listen_mode():
+    from app import language as L
+    from app import think
+
+    assert think.split_steps("find my budget file, then summarize it, and after that make a note of the main numbers") \
+        == ["find my budget file", "summarize it", "make a note of the main numbers"]
+    assert think.split_steps("1. open notes 2. write buy milk 3. set a timer for 5 minutes") == [
+        "open notes", "write buy milk", "set a timer for 5 minutes"]
+    assert think.split_steps("what is the capital of france then germany") is None
+    assert think.split_steps("research the best laptops under 1000 and put them in a spreadsheet") is None
+    P = lambda t: (L.plan(t, L.DialogState()) or {}).get("plan")  # noqa: E731
+    assert P("take notes on this lecture") == [{"skill": "listen", "op": "start", "topic": "lecture"}]
+    assert P("stop taking notes") == [{"skill": "listen", "op": "stop"}]
+    assert P("make a note buy milk")[0]["skill"] == "new_note"

@@ -284,6 +284,8 @@ async def lifespan(app: FastAPI):
     # a call the user said yes to summarizing (pc-companion calls.py): write the summary, save it, show it
     s.link.event_handlers["system.call_summary"] = lambda payload: asyncio.ensure_future(
         s.orchestrator.summarize_call(payload))
+    s.link.event_handlers["system.listen_notes"] = lambda payload: asyncio.ensure_future(
+        s.orchestrator.summarize_listening(payload))
     # "stop" said or typed on the computer (Ask box, voice): stop every answer and task here too
     s.link.event_handlers["system.stop"] = lambda payload: asyncio.ensure_future(stop_all_turns(s, tell_pc=False))
 

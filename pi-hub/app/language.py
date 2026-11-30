@@ -21,7 +21,7 @@ from .intents import _clean_song, _expand, settings_pane, strip_clicky
 ALLOWED = {"open_app", "quit_app", "open_settings", "play_music", "music_control", "new_note", "type_text",
            "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume", "dark_mode",
            "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
-           "night_shift", "undo", "routine", "sleep", "organize_files", "quit_apps", "move_window"}
+           "night_shift", "undo", "routine", "sleep", "organize_files", "quit_apps", "move_window", "listen"}
 
 
 @dataclass
@@ -797,6 +797,8 @@ def describe(step: dict) -> str:
         return "quit the apps you haven't used in the last hour"
     if k == "move_window":
         return "move this window to the other screen"
+    if k == "listen":
+        return "stop taking notes" if step.get("op") == "stop" else "listen and take notes"
     if k == "open_app":
         return f"open {step['app']}"
     if k == "quit_app":
@@ -1043,6 +1045,17 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
 def _whole_request(low: str) -> list[dict] | None:
     """Requests that must be read as a whole sentence (before 'close X' takes the rest as an app's name)."""
     low = re.sub(r"^(?:please\s+|can you\s+|could you\s+)", "", low.strip())
+    # listen & take notes: "listen and take notes", "take notes on this lecture", "turn on the mic and take notes"
+    if re.match(r"^(?:stop|end|finish|done)\s+(?:taking\s+notes|listening|the\s+notes|note\s*taking|recording\s+notes)\b|"
+                r"^(?:i'?m|we'?re)\s+done\s+(?:taking\s+notes|with\s+(?:the\s+)?notes)\b", low):
+        return [{"skill": "listen", "op": "stop"}]
+    m = re.match(r"^(?:(?:turn\s+on|activate|start|open)\s+(?:the\s+)?(?:mic(?:rophone)?)\s+and\s+)?(?:start\s+)?"
+                 r"(?:listen(?:ing)?\s+and\s+(?:take|taking|write|make)\s+notes|tak(?:e|ing)\s+notes|"
+                 r"record\s+(?:this|the)\s+(?:lecture|class|meeting|talk|lesson|conversation|presentation)|"
+                 r"(?:make|write)\s+notes\s+(?:of|from|on)\s+what\s+(?:you\s+hear|i\s+say|they\s+say))"
+                 r"(?:\s+(?:on|of|for|about|during|in)\s+(?:this\s+|the\s+|my\s+)?(?P<topic>[\w ]{2,40}))?$", low)
+    if m and not re.search(r"\b(?:note|notes)\s+(?:app|that)\b", low):
+        return [{"skill": "listen", "op": "start", **({"topic": m.group("topic").strip()} if m.group("topic") else {})}]
     if re.match(r"^(?:quit|close|shut(?:\s+down)?)\s+(?:all\s+)?(?:the\s+|my\s+)?(?:apps?|programs?|stuff|windows?)\s+"
                 r"(?:that\s+)?(?:i'?m\s+not|i\s+am\s+not|i\s+haven'?t|i\s+have\s+not|i\s+don'?t|nobody'?s|not\s+being)"
                 r"(?:\s+been)?\s+(?:using|used|use)\b", low):
@@ -1239,6 +1252,7 @@ _EVIDENCE = {
     "organize_files": r"tidy|clean|sort|organi[sz]|declutter|folder|move|put",
     "quit_apps": r"quit|close|shut|not\s+using|unused",
     "move_window": r"screen|monitor|display",
+    "listen": r"listen|notes|record|mic",
     "routine": r"every|each|daily|routine|weekday|weekend|morning|night",
     "open_file": r"file|folder|document|\bdoc|pdf|download|desktop|open|find|photo|picture|spreadsheet",
     "open_url": r"\.|site|website|page|youtube|gmail|google|netflix|amazon|reddit|facebook|instagram|twitter|tiktok|"
