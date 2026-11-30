@@ -263,3 +263,17 @@ def time_in(text: str, now=None) -> str | None:
 
     t = (now or _dt.datetime.now(_dt.timezone.utc)).astimezone(ZoneInfo(tz))
     return f"It's {t.strftime('%-I:%M %p').lower().replace(' ', ' ')} on {t.strftime('%A')} in {place.title()}."
+
+
+def level_note(text: str, levels: dict) -> str:
+    """How much they already know about the app they're asking about (from lessons they finished)."""
+    t = (text or "").lower()
+    for app_name, n in sorted((levels or {}).items(), key=lambda kv: -kv[1]):
+        short = re.sub(r"^(?:microsoft|google|adobe|apple)\s+", "", app_name.lower())
+        if short and re.search(rf"\b{re.escape(short)}\b", t):
+            if n >= 6:
+                return f"They're experienced with {app_name} ({n} lessons done): skip basics, give advanced tips."
+            if n >= 3:
+                return f"They know the basics of {app_name} ({n} lessons done): skip the basics, go a step further."
+            return ""
+    return ""

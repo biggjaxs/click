@@ -771,6 +771,10 @@ class Orchestrator:
                         smart_chat=smart_chat)
         try:
             written = await lesson.run()
+            if getattr(lesson, "finished", False) and getattr(lesson, "app_name", ""):
+                levels = dict(deps.db.get_setting("skill_levels", {}) or {})
+                levels[lesson.app_name] = levels.get(lesson.app_name, 0) + 1  # one more thing learned in this app
+                deps.db.set_setting("skill_levels", levels)
         except PcError as exc:
             written = f"(Clicky couldn't show it on screen: {exc})"
             await send({"type": "token", "text": written})
@@ -1573,6 +1577,9 @@ class Orchestrator:
         options = {"num_predict": 220} if self.fast else {}
         kind = getattr(state, "route", None)
         route_role = None
+        level = think.level_note(text, self.deps.db.get_setting("skill_levels", {}) or {})
+        if level:  # they know this app well by now: skip the basics
+            memory_note = (memory_note + "\n" if memory_note else "") + level
         if kind and not getattr(state, "brief", False):
             note, route_role, cap = think.style_for(kind)
             if note:  # said right after the question: small models follow that best

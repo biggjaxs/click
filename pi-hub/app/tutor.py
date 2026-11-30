@@ -540,6 +540,7 @@ class Lesson:
         try:
             snap = await self.snapshot()
             app = find_app(self.goal, self.installed)
+            self.app_name = app or snap.get("app") or ""
             if app and not self.recipe and (snap.get("app") or "").lower() != app.lower():
                 self.recipe = [{"app": app, "say": f"Open {app}."}]  # first get the app open, then live steps
                 self._open_only = True
@@ -617,6 +618,7 @@ class Lesson:
                 await self.link.request("skills", "tutor", {"op": "end", "finished": finished}, timeout=15)
             except Exception:  # noqa: BLE001
                 pass
+        self.finished = finished  # (the orchestrator counts finished lessons per app: skill_levels)
         end = "That's it, you did it!" if finished else "Lesson stopped. Ask again any time to pick it up."
         await self.send({"type": "token", "text": "\n" + end})
         return f"**{self.title}**\n\n" + "\n".join(self.written) + "\n\n" + end
