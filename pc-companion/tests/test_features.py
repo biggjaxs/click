@@ -129,3 +129,10 @@ def test_check_everything_writes_a_safe_report(tmp_path, monkeypatch):
     assert "Permissions" in text and "AI: error" in text and "Screenshots: error" in text
     assert selfcheck.redact_ok(text) and str(tmp_path.home()) not in text
     assert selfcheck.summary(lines).endswith("need attention.")
+
+
+def test_app_names_split_by_speech_to_text():
+    apps = {"safari": "/Applications/Safari.app", "spotify": "/Applications/Spotify.app",
+            "google chrome": "/Applications/Google Chrome.app"}
+    assert sk.best_app("sa fari", apps).endswith("Safari.app")
+    assert sk.best_app("spot if y", apps).endswith("Spotify.app")

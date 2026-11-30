@@ -75,6 +75,9 @@ def best_app(name: str, apps: dict[str, str]) -> str | None:
         return None
     if n in apps:
         return apps[n]
+    squashed = {a.replace(" ", ""): a for a in apps}  # speech-to-text splits names: "sa fari", "spot if i"
+    if n.replace(" ", "") in squashed:
+        return apps[squashed[n.replace(" ", "")]]
     starts = [a for a in apps if a.startswith(n)]
     if starts:
         return apps[min(starts, key=len)]

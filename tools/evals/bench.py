@@ -132,6 +132,17 @@ CONTEXT = [
                                                        r"panther", r"cougar", r"puma", r"lynx", r"snow leopard"))],
 ]
 
+# conversations whose last message should DO something (checked on the action Click sends to the Mac)
+CONTEXT_ACTIONS = [
+    (["open chrome", "no i meant safari"], lambda p: p and p[0]["skill"] == "undo" and p[-1].get("app") == "Safari"),
+    (["play drake", "wait no, play kendrick"], lambda p: p and "kendrick" in json.dumps(p[-1]).lower()),
+    (["focus for 25 minutes", "actually make it 45"], lambda p: p and p[-1].get("minutes") == 45),
+    (["turn the volume up", "do that again"], lambda p: p and p[-1].get("skill") == "volume"),
+    (["open notes", "close it"], lambda p: p and p[-1].get("skill") == "quit_app" and p[-1].get("app") == "Notes"),
+    (["open sa fari"], lambda p: p and p[-1].get("skill") == "open_app"),
+    (["turn on dark mode", "how do i get that back"], lambda p: p and p[-1].get("skill") == "undo"),
+]
+
 # ---- memory: things learned earlier, asked about later (in a NEW chat) -------------------------------------
 MEMORY_FACTS = ["remember that my dentist is Dr. Patel", "remember my wifi password is on the fridge",
                 "remember that my favorite color is green"]
@@ -201,8 +212,20 @@ async def run_context(click) -> dict:
         ok += good
         rows.append({"q": " / ".join(q for q, _ in convo), "ok": good, "answer": r["answer"], "done": r["done"]})
         print(f"  {'OK ' if good else 'BAD'} {r['done']:5.2f}s {rows[-1]['q'][:60]:60} -> {r['answer'][:80]!r}")
-    print(f"CONTEXT: {ok}/{len(CONTEXT)} follow-ups understood")
-    return {"summary": {"correct": ok, "n": len(CONTEXT)}, "rows": rows}
+    acts = 0
+    for convo, check in CONTEXT_ACTIONS:
+        click.new_conversation()
+        for q in convo:
+            click.s.link.actions.clear()
+            r = await click.ask(q)
+            await click.settle()
+        plan = next((a[2].get("plan") for a in reversed(click.s.link.actions) if a[1] == "run"), None)
+        good = bool(check(plan))
+        acts += good
+        rows.append({"q": " / ".join(convo), "ok": good, "answer": json.dumps(plan)[:200], "done": r["done"]})
+        print(f"  {'OK ' if good else 'BAD'} {r['done']:5.2f}s {rows[-1]['q'][:60]:60} -> {json.dumps(plan)[:80]}")
+    print(f"CONTEXT: {ok}/{len(CONTEXT)} follow-up questions, {acts}/{len(CONTEXT_ACTIONS)} follow-up actions understood")
+    return {"summary": {"correct": ok + acts, "n": len(CONTEXT) + len(CONTEXT_ACTIONS)}, "rows": rows}
 
 
 async def run_memory(click) -> dict:

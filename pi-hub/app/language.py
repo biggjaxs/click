@@ -419,7 +419,10 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
         return [{"skill": "sleep"}]
     # undo the last thing Click did
     if re.match(r"^(?:undo|undo (?:that|it|this|the last (?:thing|one|step))|take (?:that|it) back|put (?:it|that|things?) back|"
-                r"change (?:it|that) back|revert (?:that|it)?|reverse (?:that|it)|go back to how it was)$", low):
+                r"change (?:it|that) back|revert (?:that|it)?|reverse (?:that|it)|go back to how it was|"
+                r"(?:how (?:do|can) i |can (?:you|i) |please )?(?:get|bring) (?:it|that|that thing|this|them|those) back|"
+                r"(?:oops|whoops|uh oh)[,!.\s]*(?:undo(?: that| it)?|put it back|take it back)?|"
+                r"i didn'?t (?:mean|want) (?:to do )?(?:that|it)|that was a mistake)$", low):
         return [{"skill": "undo"}]
     # routines: "every morning at 8 open mail and calendar", "list my routines", "stop my morning routine"
     if re.match(r"^(?:what are|show me|list|show)\s+(?:my\s+)?(?:daily\s+)?routines?$|^my routines$", low):
@@ -971,6 +974,9 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
         return {"plan": [r], "summary": summary_of([r])}
     if _AGAIN.match(t) and st.last_plan:
         return {"plan": [dict(s) for s in st.last_plan], "summary": st.last_summary or "Do that again"}
+    fix = _correction(plain, st, now)
+    if fix:
+        return fix
     t = resolve(t, st)
     clauses = split(t)
     ctx: dict = {}
@@ -997,6 +1003,58 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
     if len(out) == 1 and out[0]["skill"] == "open_app":
         result["open_only"] = True
     return result
+
+
+# "no, I meant Safari" / "wait, not that one, Spotify" / "actually make it 20 minutes": fix the last thing done
+_CORRECTION = re.compile(r"^(?:(?:no+|nope|nah|wait|actually|sorry|oops|whoops|not\s+that(?:\s+one)?|wrong\s+one)"
+                         r"[,.!\s]+)+(?:no[,\s]+)?(?:i\s+(?:meant|mean|said|wanted)\s+|make\s+it\s+|not\s+that(?:\s+one)?[,\s]+|"
+                         r"it'?s\s+|use\s+|try\s+)?(?P<x>.*)$", re.I)
+_MAIN_FIELD = {"open_app": "app", "quit_app": "app", "play_music": "query", "send_message": "to", "email_draft": "to",
+               "open_settings": "pane", "open_url": "url", "open_file": "query", "focus": "minutes", "reminder": "text"}
+_CANT_UNDO = {"send_message", "email_draft", "empty_trash", "screenshot", "routine", "reminder", "new_note",
+              "append_note", "type_text", "lock_screen", "sleep", "undo"}
+
+
+def _correction(text: str, st: DialogState, now=None) -> dict | None:
+    """A correction of the last thing Click did: undo it (when that's possible) and do what was meant."""
+    if not st.last_plan:
+        return None
+    m = _CORRECTION.match((text or "").strip().rstrip(".!"))
+    if not m or not re.match(r"^\W*(?:no|nope|nah|wait|actually|sorry|oops|whoops|not\s+that|wrong\s+one)\b", text, re.I):
+        return None
+    x = m.group("x").strip(" ,.")
+    if not x or re.fullmatch(r"(?:the\s+)?other(?:\s+one)?|that's\s+wrong|wrong", x, re.I):
+        return None  # "no, the other one": which one isn't clear; the chat asks
+    if re.fullmatch(r"(?:thanks?|thank\s+you|thx|ty|worries|problem|biggie|need|way|it'?s\s+fine|that'?s\s+(?:fine|it|ok|okay|all)|"
+                    r"ok(?:ay)?|fine|good|great|cool|never\s*mind|nevermind|nothing|cancel|stop|forget\s+it|all\s+good|"
+                    r"i'?m\s+good|leave\s+it|it'?s\s+ok(?:ay)?|that'?s\s+right|perfect|yes|yeah|yep)\b.*", x, re.I) \
+            or len(x.split()) > 8:
+        return None  # "no thanks", "wait, never mind": not a correction
+    last = [dict(s) for s in st.last_plan]
+    main = last[-1]
+    # the correction is a whole new request ("no, play kendrick"): do that instead
+    own = plan(x, DialogState(last_app=st.last_app), now) if re.match(rf"^(?:{VERBS}|play|text|send|open|set|turn|start)\b",
+                                                                       x, re.I) else None
+    if own:
+        steps = own["plan"]
+    else:
+        field = _MAIN_FIELD.get(main["skill"])
+        if not field:
+            return None
+        if field == "minutes":
+            bare = re.fullmatch(r"(\d{1,3})(?:\s*(?:min|mins|minutes))?", x, re.I)  # "make it 45" after a timer
+            mins = int(bare.group(1)) if bare else _minutes(x)
+            if not mins:
+                return None
+            main["minutes"] = mins
+        elif field == "app":
+            main["app"] = nice_app(x)
+        else:
+            main[field] = x
+        steps = [main]
+    undo = [] if main["skill"] in _CANT_UNDO or last[-1]["skill"] in _CANT_UNDO else [{"skill": "undo"}]
+    out = undo + steps
+    return {"plan": out, "summary": ("Undo that, then " if undo else "") + summary_of(steps)}
 
 
 def remember(st: DialogState, plan_steps: list[dict], summary: str) -> None:

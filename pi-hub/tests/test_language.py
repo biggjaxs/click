@@ -176,3 +176,23 @@ def test_questions_never_become_invented_actions():
     assert L.plan("open slack every day at 9", L.DialogState())["plan"][0]["skill"] == "routine"
     assert not guides.find("i want to learn guitar") and not guides.find("teach me spanish")
     assert guides.find("teach me how to use krita") and guides.find("i want to learn excel")
+
+
+def test_corrections_and_getting_things_back():
+    from app import language as L
+
+    def after(first, second):
+        st = L.DialogState()
+        p = L.plan(first, st)
+        L.remember(st, p["plan"], p["summary"])
+        q = L.plan(second, st)
+        return q and q["plan"]
+
+    assert after("open chrome", "no i meant safari") == [{"skill": "undo"}, {"skill": "open_app", "app": "Safari"}]
+    assert after("focus for 25 minutes", "actually make it 45 minutes")[-1]["minutes"] == 45
+    assert after("text mom im running late", "no i meant dad") == [
+        {"skill": "send_message", "to": "dad", "text": "im running late"}]  # a sent text can't be undone
+    assert after("open chrome", "no thanks") is None and after("open chrome", "wait never mind") is None
+    assert after("open chrome", "no the other one") is None  # unclear: the chat asks which one
+    for t in ("how do i get that back", "oops undo that", "i didn't mean that", "bring it back"):
+        assert L.plan(t, L.DialogState())["plan"] == [{"skill": "undo"}], t
