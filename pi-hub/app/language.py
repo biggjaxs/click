@@ -21,7 +21,7 @@ from .intents import _clean_song, _expand, settings_pane, strip_clicky
 ALLOWED = {"open_app", "quit_app", "open_settings", "play_music", "music_control", "new_note", "type_text",
            "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume", "dark_mode",
            "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
-           "night_shift", "undo", "routine", "sleep", "organize_files", "quit_apps", "move_window", "listen"}
+           "night_shift", "undo", "routine", "sleep", "organize_files", "quit_apps", "move_window", "listen", "move_duplicates"}
 
 
 @dataclass
@@ -417,6 +417,12 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
     if re.match(r"^(?:put|send)\s+(?:my\s+|the\s+)?(?:mac|computer|laptop|macbook|it)\s+to\s+sleep$|^sleep(?:\s+(?:my|the)\s+"
                 r"(?:mac|computer|laptop))?(?:\s+now)?$|^go\s+to\s+sleep$", low):
         return [{"skill": "sleep"}]
+    # duplicates: "find duplicate files in my downloads", "get rid of the duplicates on my desktop"
+    m = re.match(r"^(?:find|remove|clean\s+up|get\s+rid\s+of|move|sort\s+out|deal\s+with)\s+(?:all\s+)?(?:the\s+|my\s+)?"
+                 r"(?:duplicat\w*|identical)\s*(?:files|copies|photos|pictures|downloads)?(?:\s+(?:in|on|from)\s+"
+                 r"(?:my\s+|the\s+)?(?P<f>downloads|desktop|documents))?(?:\s+folder)?$", low)
+    if m:
+        return [{"skill": "move_duplicates", "folder": m.group("f") or "downloads"}]
     # tidy a folder: "clean up my downloads", "organize my desktop"
     m = re.match(r"^(?:tidy|clean|sort|organi[sz]e|declutter)(?:\s+up)?\s+(?:my\s+|the\s+)?(downloads|desktop|documents)"
                  r"(?:\s+folder)?(?:\s+(?:up|into folders|by type))?$", low)
@@ -799,6 +805,8 @@ def describe(step: dict) -> str:
         return "move this window to the other screen"
     if k == "listen":
         return "stop taking notes" if step.get("op") == "stop" else "listen and take notes"
+    if k == "move_duplicates":
+        return f"move the extra copies of identical files in {step.get('folder', 'downloads')} into a Duplicates folder"
     if k == "open_app":
         return f"open {step['app']}"
     if k == "quit_app":
@@ -991,6 +999,15 @@ def _asked(x: str) -> str:
     return _spoken(t) + "?"
 
 
+def _focus_goal(low: str) -> str:
+    """'focus on my essay for 45 minutes' -> 'your essay'."""
+    m = re.search(r"\b(?:focus|concentrate|work|lock\s+in)\s+on\s+(?:my\s+|the\s+)?(?P<g>.+?)(?:\s+for\s+.+)?$", low)
+    if not m:
+        return ""
+    g = re.sub(r"\s+for\s+(?:a|an|\d+).*$", "", m.group("g")).strip(" .")
+    return "" if re.fullmatch(r"(?:it|this|that|work|stuff|things)", g) else ("your " + g if not g.endswith("ing") else g)
+
+
 def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = None) -> dict | None:
     """Everyday English -> {"plan": [...], "summary": "..."} or None (then it's a normal chat question)."""
     st = st or DialogState()
@@ -1010,6 +1027,12 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
     fix = _correction(plain, st, now)
     if fix:
         return fix
+    low0 = plain.lower()
+    if re.match(r"^(?:(?:help\s+me|let\s+me|i\s+(?:need|want)\s+to)\s+)?(?:focus|concentrate|lock\s+in)\s+on\s+", low0):
+        goal, mins = _focus_goal(low0), _minutes(low0)
+        if goal:  # "focus on my essay for 45 minutes": a focus session with a goal
+            step = {"skill": "focus", "minutes": mins or 25, "goal": goal}
+            return {"plan": [step], "summary": summary_of([step])}
     whole = _whole_request(plain.lower())
     if whole:
         return {"plan": whole, "summary": summary_of(whole)}
@@ -1245,7 +1268,7 @@ _EVIDENCE = {
     "send_message": r"text|message|tell|let\b.*\bknow|\bask\b|ping|hit\s+up|imessage|reply|shoot|drop|send",
     "email_draft": r"e-?mail|\bmail\b",
     "reminder": r"remind|reminder|timer|alarm|remember|forget",
-    "focus": r"focus|distract|study|concentrat|timer|pomodoro|work\s+for|block",
+    "focus": r"focus|distract|study|concentrat|timer|pomodoro|work\s+for|block|lock\s+in",
     "keys": r"shortcut|press|keys?|copy|paste|select\s+all|undo|redo|save|zoom|tab",
     "fill_form": r"form|fill",
     "undo": r"undo|put\s+it\s+back|revert|change\s+it\s+back",
@@ -1253,6 +1276,7 @@ _EVIDENCE = {
     "quit_apps": r"quit|close|shut|not\s+using|unused",
     "move_window": r"screen|monitor|display",
     "listen": r"listen|notes|record|mic",
+    "move_duplicates": r"duplicat|identical|copies",
     "routine": r"every|each|daily|routine|weekday|weekend|morning|night",
     "open_file": r"file|folder|document|\bdoc|pdf|download|desktop|open|find|photo|picture|spreadsheet",
     "open_url": r"\.|site|website|page|youtube|gmail|google|netflix|amazon|reddit|facebook|instagram|twitter|tiktok|"

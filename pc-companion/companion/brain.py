@@ -187,6 +187,7 @@ class Brain:
         self.slow: dict = {}
         self.offers_today: tuple[str, int] = ("", 0)
         self.auto_done: dict[str, str] = {}     # small safe things done on its own (kind -> day)
+        self.held: list = []                    # ideas kept back during focus time or a call
 
     # ---- learning from you -----------------------------------------------------------------------------------
     def _stats(self) -> dict:
@@ -309,11 +310,19 @@ class Brain:
         if level == "off":
             return None
         focus = getattr(self.app, "focus", None)
-        if focus is not None and focus.active:
-            return None  # focus time: the focus guard does the talking
         calls = getattr(self.app, "calls", None)
-        if calls is not None and calls.call:
-            return None  # never during a call
+        if (focus is not None and focus.active) or (calls is not None and calls.call):
+            # focus time or a call: nothing interrupts; non-urgent ideas wait and come together afterwards
+            for c in self._candidates(now, name, title):
+                if c[0] in self.URGENT and not self.muted(c[0]) and now - self.cooldown.get(c[0], float("-inf")) >= self._cool(c[0]):
+                    self.cooldown[c[0]] = now
+                    offer = {"kind": c[0], "label": c[1], "question": c[2], "say": c[3], "at": now, "rect": None,
+                             "info": True}
+                    self.app.bridge.companionOffer.emit(offer)
+                    return offer
+                if c[0] not in self.URGENT and c[0] not in {h[0] for h in self.held} and not self.muted(c[0]):
+                    self.held.append(c)
+            return None
         day = time.strftime("%Y-%m-%d", time.localtime(now))
         if self.offers_today[0] != day:
             self.offers_today = (day, 0)
@@ -396,6 +405,15 @@ class Brain:
                               f"Your disk is nearly full and the trash holds {sl['trash_gb']:.0f} GB. Empty it?"))
             cands.append(("disk", "Show me how to free up space", "show me how to free up disk space on my mac",
                           "Your disk is nearly full. Want me to show you how to free up space?"))
+        tm = sl.get("backup") or {}
+        if tm and not tm.get("configured"):
+            cands.append(("backup", "Show me how", "show me how to set up time machine",
+                          "Your Mac isn't backed up: if it broke today, your files would be gone. Want me to show you "
+                          "how to turn on Time Machine (you need an external drive)?"))
+        elif tm.get("latest") and now - tm["latest"] > 7 * 86400:
+            cands.append(("backup", "Check my backups", "are my backups working",
+                          f"Your last backup was {int((now - tm['latest']) / 86400)} days ago. Plug in your backup drive "
+                          "so Time Machine can catch up?"))
         if sl.get("downloads", 0) >= 40:
             cands.append(("tidy_downloads", "Tidy my Downloads", "tidy my downloads folder",
                           f"Your Downloads folder has {sl['downloads']} loose files. Want me to sort them into folders "
@@ -409,6 +427,17 @@ class Brain:
                           "haven't used in the last hour?"))
         return cands
 
+    def release_held(self) -> None:
+        """After focus (or a call): the ideas it kept quiet about, together in one card."""
+        held, self.held = self.held[:4], []
+        if not held:
+            return
+        first = held[0]
+        more = f" (and {len(held) - 1} more idea{'s' if len(held) > 2 else ''} for later)" if len(held) > 1 else ""
+        self.app.bridge.companionOffer.emit({"kind": first[0], "label": first[1], "question": first[2],
+                                             "say": "While you were focused: " + first[3] + more, "at": time.time(),
+                                             "rect": None, "info": False})
+
     def _slow_look(self, now: float) -> dict:
         from . import tidy
 
@@ -419,6 +448,14 @@ class Brain:
         except Exception:  # noqa: BLE001
             pass
         out["free_gb"], out["apps"] = memory_pressure()
+        if sys.platform == "darwin" and now - getattr(self, "_backup_checked", 0) > 20 * 3600:  # once a day: backups OK?
+            self._backup_checked = now
+            try:
+                from . import macdata
+
+                out["backup"] = macdata.time_machine()
+            except Exception:  # noqa: BLE001
+                pass
         if free_disk_gb() < 10:
             out["trash_gb"] = trash_gb()
         return out
@@ -442,7 +479,7 @@ class Brain:
         return {"summary": 600, "break": 3600, "battery": 1800, "focus": 3600, "briefing": 20 * 3600,
                 "disk": 24 * 3600, "meeting": 900, "battery_care": 3 * 86400, "trash": 2 * 86400,
                 "tidy_downloads": 7 * 86400, "tidy_desktop": 7 * 86400, "apps": 6 * 3600,
-                "habit": 86400}.get(kind, 1800)
+                "habit": 86400, "backup": 3 * 86400}.get(kind, 1800)
 
     def _meeting_soon(self) -> str | None:
         """A calendar event starting in 5-15 minutes (only if Calendar is already running)."""

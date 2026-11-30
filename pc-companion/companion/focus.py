@@ -51,8 +51,9 @@ class Focus:
     def minutes_left(self) -> int:
         return max(0, int((self.until - time.time() + 59) // 60))
 
-    def start(self, minutes: int) -> str:
+    def start(self, minutes: int, goal: str = "") -> str:
         self.stop(quiet=True)
+        self.goal = (goal or "").strip()
         minutes = max(5, min(240, int(minutes or 25)))
         self.started, self.until = time.time(), time.time() + minutes * 60
         self.time_in, self.last_nudge, self.was_bad = {}, 0.0, False
@@ -60,7 +61,26 @@ class Focus:
         self.app.ghost.flags["focus_until"] = self.until
         self._thread = threading.Thread(target=self._loop, name="click-focus", daemon=True)
         self._thread.start()
-        return f"Focus time started: {minutes} minutes. I'll nudge you if you wander off."
+        hidden = self._hide_distractions()
+        return (f"Focus time started: {minutes} minutes" + (f" on {self.goal}" if self.goal else "") + ". "
+                + (f"I hid {', '.join(hidden)} (still open, just out of sight). " if hidden else "")
+                + "I'll hold my own suggestions and nudge you if you wander off.")
+
+    def _hide_distractions(self) -> list[str]:
+        """Hide (not quit: nothing is lost) the distracting apps that are open."""
+        import sys
+
+        if sys.platform != "darwin":
+            return []
+        try:
+            from AppKit import NSApplicationActivationPolicyRegular, NSWorkspace
+
+            names = [str(a.localizedName() or "") for a in NSWorkspace.sharedWorkspace().runningApplications()
+                     if a.activationPolicy() == NSApplicationActivationPolicyRegular]
+            bad = [n for n in names if n and distracting(n, "")][:10]
+            return self.app.mac_hide_apps({"apps": bad}).get("hidden", []) if bad else []
+        except Exception:  # noqa: BLE001
+            return []
 
     def extend(self, minutes: int) -> str:
         if not self.active:
@@ -78,6 +98,9 @@ class Focus:
         if was and not quiet:
             self.app.notify(summary)
             self.app.bridge.narrate.emit(summary)
+        brain = getattr(self.app, "brain", None)
+        if was and brain is not None:
+            brain.release_held()  # the suggestions it kept quiet about while you focused
         return summary
 
     def summary(self) -> str:
@@ -88,7 +111,8 @@ class Focus:
         parts = ", ".join(f"{name} {int(sec // 60)} min" for name, sec in top if sec >= 30)
         drift = sum(sec for name, sec in self.time_in.items() if distracting(name.split(" - ")[0], name))
         tail = " No distractions, great job!" if drift < 60 else f" ({int(drift // 60)} min on distractions.)"
-        return f"Focus done: {int(total // 60)} minutes. Time went to {parts}.{tail}"
+        goal = getattr(self, "goal", "")
+        return (f"Focus done{(' on ' + goal) if goal else ''}: {int(total // 60)} minutes. Time went to {parts}.{tail}")
 
     def _loop(self) -> None:
         last = time.time()

@@ -100,7 +100,7 @@ def best_app(name: str, apps: dict[str, str]) -> str | None:
 SKILL_NAMES = ("open_app", "play_music", "new_note", "type_text", "open_settings", "quit_app", "music_control",
                "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume",
                "dark_mode", "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
-               "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen")
+               "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates")
 LOW_RISK = {"focus", "undo", "listen"}  # nothing to approve: it only watches which app is in front and nudges
 HIGH_RISK = {"send_message", "empty_trash"}  # these always ask first, even with "Always allow"
 
@@ -171,6 +171,8 @@ def describe(step: dict) -> str:
         return "Quit " + (", ".join(step["apps"]) if step.get("apps") else "the apps you haven't used for an hour")
     if k == "move_window":
         return "Move this window to the other screen"
+    if k == "move_duplicates":
+        return f"Move the extra copies of identical files in {step.get('folder', 'downloads').title()} into a Duplicates folder"
     if k == "listen":
         return "Stop taking notes" if step.get("op") == "stop" else "Listen and take notes"
     if k == "make_file":
@@ -304,6 +306,8 @@ class Skills:
             return None
         if k == "listen":
             return None
+        if k == "move_duplicates":
+            return {"skill": "unmove", "ref": step}
         if k == "make_file":
             return {"cant": "the new file stays in Documents/Roxxe (delete it there if you don't want it)"}
         if k == "open_app":
@@ -431,6 +435,20 @@ class Skills:
         if r.returncode != 0:
             raise SkillError("macOS didn't let me move that window.")
         return "moved the window to the other screen"
+
+    async def move_duplicates(self, step: dict) -> str:
+        """Identical files: the oldest stays, the extra copies go into a Duplicates folder (nothing deleted)."""
+        from pathlib import Path
+
+        from . import macdata, tidy
+
+        folder = tidy.place(step.get("folder", "downloads"))
+        groups = await asyncio.to_thread(macdata.duplicates, folder)
+        moves = [(Path(p), folder / "Duplicates" / Path(p).name) for g in groups for p in g[1:]]
+        if not moves:
+            return f"no identical files in {folder.name}"
+        step["_done"] = await asyncio.to_thread(tidy.apply, moves)
+        return f"moved {len(step['_done'])} extra copies into {folder.name}/Duplicates (the originals stayed)"
 
     async def listen(self, step: dict) -> str:
         """Listen & take notes (listen.py): start, or stop and write the notes."""
@@ -1151,7 +1169,7 @@ end run""", step.get("text", ""), *parts)
             return f.stop()
         if step.get("action") == "extend":
             return f.extend(int(step.get("minutes") or 10))
-        return f.start(int(step.get("minutes") or 25))
+        return await asyncio.to_thread(f.start, int(step.get("minutes") or 25), str(step.get("goal") or ""))
 
     async def keys(self, step: dict) -> str:
         """Everyday shortcuts in the app you're using: new tab, undo, copy, paste, save..."""

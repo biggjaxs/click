@@ -1286,6 +1286,14 @@ class Orchestrator:
         self._save_message(conv, "assistant", f"**{title}** ({mins} min)\n\n{summary}", {"source": "pc",
                                                                                         "model": "call summary"})
         await deps.memory.add_screen_note({"app": app, "title": title, "text": summary[:1400], "at": ended})
+        todos = [re.sub(r"^[-*\u2022]\s*", "", ln).strip() for ln in
+                 summary.split("To-dos:")[-1].split("\n")[1:8]] if "To-dos:" in summary else []
+        todos = [t for t in todos if t and not t.lower().startswith(("none", "**")) and len(t.split()) >= 2][:5]
+        if todos and getattr(deps.memory, "suggest", None):  # meeting intelligence: to-dos -> reminders, one tap
+            await deps.memory.suggest({"kind": "task", "label": "Add to Reminders",
+                                       "say": f"The call had {len(todos)} to-do{'s' if len(todos) > 1 else ''}: "
+                                              + "; ".join(todos[:3]) + ". Add them to Reminders for tomorrow?",
+                                       "question": " then ".join(f"remind me to {t.rstrip('.')} tomorrow" for t in todos)})
         try:
             await deps.broadcast({"type": "notice", "text": f"Your {app} call summary is ready."})
             await deps.link.send_event("system", "call_summary_ready", {"text": summary, "conversation_id": conv})
