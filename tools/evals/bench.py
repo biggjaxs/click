@@ -247,7 +247,7 @@ async def main():
     ap.add_argument("--model", default=os.environ.get("CLICK_BENCH_MODEL", "qwen2.5:1.5b"))
     ap.add_argument("--smart", default=os.environ.get("CLICK_BENCH_SMART") or None)
     a = ap.parse_args()
-    from harness import Click
+    from harness import Roxxe as Click
 
     click = Click(chat=a.model, smart=a.smart)
     await click.ask("hello there, warming up", keep_conversation=False)  # the model loads once (as on a Mac)

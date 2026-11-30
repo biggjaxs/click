@@ -4,7 +4,7 @@ The hub (pi-hub: rules, planner, memory, routing, prompts) and the companion's m
 inference.py: which model for which role, memory size, threads) are the real code. Only the network link between
 them is replaced by a direct call, and the Mac-only actions are stood in for.
 
-    from harness import Click
+    from harness import Roxxe
     click = Click()                      # Intel-Mac settings (cpu_only: the fast path), qwen2.5:1.5b
     r = await click.ask("why is the sky blue")   # -> {"answer", "first", "done", "words"}
 """
