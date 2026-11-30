@@ -1,4 +1,4 @@
-"""Click's benchmark: speed, intelligence, conversation context and memory, through the REAL pipeline
+"""Roxxe's benchmark: speed, intelligence, conversation context and memory, through the REAL pipeline
 (harness.py) with real models. Results are saved so every change can be compared with the last run.
 
     python tools/evals/bench.py speed   --label baseline
@@ -132,7 +132,7 @@ CONTEXT = [
                                                        r"panther", r"cougar", r"puma", r"lynx", r"snow leopard"))],
 ]
 
-# conversations whose last message should DO something (checked on the action Click sends to the Mac)
+# conversations whose last message should DO something (checked on the action Roxxe sends to the Mac)
 CONTEXT_ACTIONS = [
     (["open chrome", "no i meant safari"], lambda p: p and p[0]["skill"] == "undo" and p[-1].get("app") == "Safari"),
     (["play drake", "wait no, play kendrick"], lambda p: p and "kendrick" in json.dumps(p[-1]).lower()),

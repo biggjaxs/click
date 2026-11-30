@@ -1,4 +1,4 @@
-"""Click Companion: the background app on your computer (Windows or Mac).
+"""Roxxe Companion: the background app on your computer (Windows or Mac).
 
 Start it with:  python -m companion
 """
@@ -38,14 +38,14 @@ class App:
 
         self.qt = QApplication.instance() or QApplication(sys.argv)
         self.qt.setQuitOnLastWindowClosed(False)
-        self.qt.setApplicationName("Click")
+        self.qt.setApplicationName("Roxxe")
         if "--selftest" not in sys.argv and not os.environ.get("CLICK_CI_REALSTART"):
             _move_to_applications()   # opened from the download / disk image: offer to install properly
             _finish_install()         # stamp this version with this Mac's own signature (keeps permissions)
         if "--selftest" not in sys.argv:
-            _close_other_copies()     # any other Click still running (an older version, a leftover): close it
+            _close_other_copies()     # any other Roxxe still running (an older version, a leftover): close it
         if _already_running():
-            sys.exit(0)  # the running Click was asked to show itself
+            sys.exit(0)  # the running Roxxe was asked to show itself
         _hide_dock_icon()
         self.settings = Settings()
         self.platform = get_platform()
@@ -101,17 +101,17 @@ class App:
     # ---- startup: the box part (on this computer or a Pi), then the tile ------------------------------------
     @property
     def mode(self) -> str:
-        # Runs on this computer unless a real Click box (Pi) was paired via "Use a Click box".
+        # Runs on this computer unless a real Roxxe box (Pi) was paired via "Use a Roxxe box".
         return "box" if self.settings.get("mode") == "box" and self.settings.get("box_paired") else "standalone"
 
     def _start_click(self) -> None:
         try:
             self._start_click_inner()
         except Exception as exc:  # noqa: BLE001 - show the problem instead of silently not opening
-            log.exception("Click failed to start")
+            log.exception("Roxxe failed to start")
             if self.tile:
-                self.tile.setup.title.setText("Click couldn't start")
-                self.tile.setup.sub.setText(f"{exc}\n\nDetails: ~/Library/Application Support/ClickCompanion/companion.log")
+                self.tile.setup.title.setText("Roxxe couldn't start")
+                self.tile.setup.sub.setText(f"{exc}\n\nDetails: ~/Library/Application Support/Roxxe/companion.log")
                 self.tile.show_setup()
                 self.tile.show_tile()
             if self.bubble:
@@ -149,7 +149,7 @@ class App:
         self.ask = QuickAsk(self.tile.url, self.settings["cursor"]["color"])
         self.ask.hub_error = lambda: self.hub.last_error if self.hub else ""
         self.ask.speak_enabled = lambda: bool(self.settings.get("speak_answers", False))
-        # voice: talk to Clicky (offline), and lessons you can talk back to
+        # voice: talk to Roxxe (offline), and lessons you can talk back to
         from .voice import Voice
 
         self.voice = Voice(config.config_dir())
@@ -198,6 +198,8 @@ class App:
         if not self.selftest:
             self.screen_memory.start()
             QTimer.singleShot(45000, self._ask_buddy_once)
+            if sys.platform == "darwin":
+                QTimer.singleShot(20000, _offer_trash_old_click)  # Click is now Roxxe: offer to bin the old app
         from .calls import CallWatcher
 
         self.calls = CallWatcher(self)
@@ -228,7 +230,7 @@ class App:
         from . import __version__
 
         # The welcome shows the first time and once after each update (menu bar > Show the welcome again
-        # brings it back any time). Otherwise Click opens straight to the orb and Ask box.
+        # brings it back any time). Otherwise Roxxe opens straight to the orb and Ask box.
         if self.settings.get("welcome_version") != __version__ or not self.settings.get("setup_done") \
                 or not self._models_present():
             self._onboard()
@@ -236,7 +238,7 @@ class App:
             self._normal_launch()
 
     def _own_rects(self):
-        """Where Click's own windows are (in screen coordinates), so 'find' never points at them."""
+        """Where Roxxe's own windows are (in screen coordinates), so 'find' never points at them."""
         from .platforms import Rect
 
         out = []
@@ -260,8 +262,8 @@ class App:
             self._tile_moved()
 
     def _normal_launch(self) -> None:
-        """Start: the orb fades in, Clicky waves hello, Ask Click opens, and any missing permission is
-        stated plainly (so Clicky never fails silently)."""
+        """Start: the orb fades in, Roxxe waves hello, Ask Roxxe opens, and any missing permission is
+        stated plainly (so Roxxe never fails silently)."""
         self._show_orb()
         self.tile.url and self.tile.show_chat()  # load the full chat in the background, ready when wanted
         # the Ask box stays closed until you click the orb (less in your way)
@@ -271,11 +273,11 @@ class App:
     def _report_permissions(self) -> None:
         problems = self.platform.check_permissions()
         if problems and self.ask:
-            self.ask.set_status("Clicky needs permission: " + " ".join(problems))
-            self.notify("Clicky needs permission to see and point: " + " ".join(problems))
+            self.ask.set_status("Roxxe needs permission: " + " ".join(problems))
+            self.notify("Roxxe needs permission to see and point: " + " ".join(problems))
 
     def check_clicky(self) -> None:
-        """Menu bar > Check Clicky: test everything Clicky needs and show the results."""
+        """Menu bar > Check Roxxe: test everything Roxxe needs and show the results."""
         from PySide6.QtWidgets import QMessageBox
 
         lines = []
@@ -300,15 +302,15 @@ class App:
         ok(self._models_present(), f"AI engine ready ({self.models['chat']})", "AI engine or model missing (Ollama)")
         ok(bool(self.hub and self.hub.alive()) or self.mode == "box", "Chat part running",
            "Chat part not running: " + (self.hub.last_error if self.hub else ""))
-        ok(self.server.pi_connected, "Clicky is connected to the chat", "Clicky isn't connected to the chat")
+        ok(self.server.pi_connected, "Roxxe is connected to the chat", "Roxxe isn't connected to the chat")
         ok(not self.paused, "Not paused", "Everything is paused (menu bar > Resume)")
         prev = config.config_dir() / "crash-previous.log"
         if prev.exists():
-            ok(False, "", f"Click closed unexpectedly before. Details: {prev}")
-        self.ghost.summon("This is Clicky. If you can see me, the cursor works!", True)
+            ok(False, "", f"Roxxe closed unexpectedly before. Details: {prev}")
+        self.ghost.summon("This is Roxxe. If you can see me, the cursor works!", True)
         QTimer.singleShot(3500, self.ghost.rest)
         box = QMessageBox()
-        box.setWindowTitle("Check Clicky")
+        box.setWindowTitle("Check Roxxe")
         box.setText("\n".join(lines))
         box.setInformativeText("Take a screenshot of this and send it if something has a \u274c.")
         box.exec()
@@ -334,8 +336,8 @@ class App:
 
         box = QMessageBox()
         box.setWindowTitle("Summarize this call?")
-        box.setText(f"Want Clicky to summarize this {call_app} call when it ends (key points, decisions, to-dos)?")
-        box.setInformativeText("Make sure everyone on the call is OK with it. Clicky listens through the microphone, "
+        box.setText(f"Want Roxxe to summarize this {call_app} call when it ends (key points, decisions, to-dos)?")
+        box.setInformativeText("Make sure everyone on the call is OK with it. Roxxe listens through the microphone, "
                                "turns the talk into text on this Mac and keeps only the summary: the sound is never "
                                "saved. (With headphones it only hears your side.)")
         yes = box.addButton("Yes, summarize it", QMessageBox.ButtonRole.AcceptRole)
@@ -346,11 +348,11 @@ class App:
         def done(_r=None):
             if box.clickedButton() is yes:
                 if not (self.voice and self.voice.model_ready()):
-                    self.notify("Clicky's speech model isn't downloaded yet: talk to Clicky once (mic button) and try "
+                    self.notify("Roxxe's speech model isn't downloaded yet: talk to Roxxe once (mic button) and try "
                                 "again next call.")
                     return
                 self.calls.begin()
-                self.notify("Clicky is listening to summarize this call. Menu bar > Stop and summarize this call "
+                self.notify("Roxxe is listening to summarize this call. Menu bar > Stop and summarize this call "
                             "to finish early.")
             elif box.clickedButton() is never:
                 self.settings.set("call_summaries", False)
@@ -363,7 +365,7 @@ class App:
         self._call_box = box
 
     def _show_call_summary(self, text: str) -> None:
-        self.notify("Your call summary is ready (it's in Click's chat and memory).")
+        self.notify("Your call summary is ready (it's in Roxxe's chat and memory).")
         if self.ask:
             try:
                 self.ask.show_message(text) if hasattr(self.ask, "show_message") else None
@@ -371,7 +373,7 @@ class App:
                 pass
 
     def _ask_buddy_once(self) -> None:
-        """Once (after setup): ask if Clicky may be a computer buddy that remembers what you look at."""
+        """Once (after setup): ask if Roxxe may be a computer buddy that remembers what you look at."""
         if self.settings.get("buddy_asked") or not self.settings.get("onboarded") or self.paused:
             return
         if self.settings.get("screen_memory"):
@@ -381,8 +383,8 @@ class App:
 
         self.settings.set("buddy_asked", True)
         box = QMessageBox()
-        box.setWindowTitle("Let Clicky remember for you?")
-        box.setText("Clicky can be your computer buddy: it remembers the websites, prices, files and projects you "
+        box.setWindowTitle("Let Roxxe remember for you?")
+        box.setText("Roxxe can be your computer buddy: it remembers the websites, prices, files and projects you "
                     "look at, so later you can ask things like \u201chow much were those headphones on Amazon?\u201d or "
                     "\u201cwhat was I working on yesterday?\u201d")
         box.setInformativeText("Everything stays encrypted on this Mac and is never sent anywhere. Banking and password "
@@ -397,10 +399,10 @@ class App:
                 self.tray.memory_action.setChecked(True)
             except Exception:  # noqa: BLE001
                 pass
-            self.notify("Clicky will remember what you look at. Ask me about it any time.")
+            self.notify("Roxxe will remember what you look at. Ask me about it any time.")
 
     def check_everything(self) -> None:
-        """Menu bar > Check everything: test each part of Click for real and save a report to send."""
+        """Menu bar > Check everything: test each part of Roxxe for real and save a report to send."""
         from . import selfcheck
 
         if getattr(self, "_checking", False):
@@ -429,7 +431,7 @@ class App:
         box.setWindowTitle("Check everything")
         box.setText(selfcheck.summary(lines) + "\n\n" + "\n".join(lines))
         if path:
-            box.setInformativeText("The report is saved as “Click check.txt”. Press Show report to find it, "
+            box.setInformativeText("The report is saved as “Roxxe check.txt”. Press Show report to find it, "
                                    "then send it if something has a ❌. It has nothing personal in it.")
             show = box.addButton("Show report", QMessageBox.ButtonRole.ActionRole)
         box.addButton(QMessageBox.StandardButton.Ok)
@@ -439,7 +441,7 @@ class App:
 
     def _warm(self) -> None:
         """Load the AI model into memory now, so the first question doesn't wait for it. If Smart mode's
-        bigger model isn't here yet, fetch it quietly in the background (Click works normally meanwhile)."""
+        bigger model isn't here yet, fetch it quietly in the background (Roxxe works normally meanwhile)."""
         if self.server.loop:
             fut = asyncio.run_coroutine_threadsafe(self.inference.warm_up(), self.server.loop)
             fut.add_done_callback(lambda _f: self._maybe_get_smart())
@@ -472,7 +474,7 @@ class App:
 
     def add_trained_model(self) -> None:
         """Menu bar > Use a trained model…: the folder from tools/training/train_click_planner.ipynb becomes the model
-        Click uses to understand requests (it stays as fast as before, and understands more)."""
+        Roxxe uses to understand requests (it stays as fast as before, and understands more)."""
         import shutil
         import subprocess as _sp
 
@@ -482,7 +484,7 @@ class App:
         if not folder:
             return
         if not (Path(folder) / "Modelfile").exists() or not list(Path(folder).glob("*.gguf")):
-            self.notify("That folder doesn't look like a trained Click model (it needs click-planner.gguf and a "
+            self.notify("That folder doesn't look like a trained Roxxe model (it needs click-planner.gguf and a "
                         "Modelfile; train it again with the newest notebook).")
             return
         exe = shutil.which("ollama") or next((p for p in ("/usr/local/bin/ollama", "/opt/homebrew/bin/ollama",
@@ -501,37 +503,37 @@ class App:
             self.settings.set("planner_model", "click-planner")
             if self.server.loop:
                 asyncio.run_coroutine_threadsafe(self.inference.refresh_installed(), self.server.loop)
-            self.bridge.voiceStatus.emit("Trained model added: Click now uses it to understand requests.")
+            self.bridge.voiceStatus.emit("Trained model added: Roxxe now uses it to understand requests.")
 
         threading.Thread(target=work, name="click-add-model", daemon=True).start()
 
     def set_wake_word(self, on: bool) -> None:
-        """Menu bar > Listen for "Hey Clicky"."""
+        """Menu bar > Listen for "Hey Roxxe"."""
         self.settings.set("wake_word", bool(on))
         if on:
             self.wakeword.start()
-            self.bridge.voiceStatus.emit("Say \u201cHey Clicky\u201d any time. Everything stays on this Mac.")
+            self.bridge.voiceStatus.emit("Say \u201cHey Roxxe\u201d any time. Everything stays on this Mac.")
         else:
             self.wakeword.stop()
 
     def _woken(self) -> None:
-        """"Hey Clicky": a little hello, then listen for the question."""
+        """"Hey Roxxe": a little hello, then listen for the question."""
         if self.voice.recording:
             return
         self.bridge.narrate.emit("I'm listening…")
         self.talk()
 
     def set_click_engine(self, on: bool) -> None:
-        """Menu bar > Use Click Engine (beta)."""
+        """Menu bar > Use Roxxe Engine (beta)."""
         self.settings.set("click_engine", bool(on))
         if on:
             self.engine.start(lambda text: self.bridge.voiceStatus.emit(text))
         else:
             self.engine.stop()
-            self.bridge.voiceStatus.emit("Click Engine is off: answers use Ollama again.")
+            self.bridge.voiceStatus.emit("Roxxe Engine is off: answers use Ollama again.")
 
     def _maybe_get_medium(self) -> None:
-        """The mid-size model (facts, puzzles) downloads quietly once; Click works normally meanwhile."""
+        """The mid-size model (facts, puzzles) downloads quietly once; Roxxe works normally meanwhile."""
         inf = self.inference
         med = self.models.get("medium")
         if self.selftest or not med or med == self.models["chat"] or inf.medium_model() \
@@ -566,7 +568,7 @@ class App:
             ok = inf.download_smart(progress)
             self._smart_downloading = False
             if ok:
-                self.bridge.voiceStatus.emit("Smart mode is ready: Clicky now understands you better.")
+                self.bridge.voiceStatus.emit("Smart mode is ready: Roxxe now understands you better.")
                 if self.server.loop:
                     asyncio.run_coroutine_threadsafe(inf.warm_up(), self.server.loop)
 
@@ -587,7 +589,7 @@ class App:
             if ok:
                 self.settings.set("setup_done", True)
                 view.title.setText("Ready")
-                view.sub.setText("Click's brain is downloaded and loaded.")
+                view.sub.setText("Roxxe's brain is downloaded and loaded.")
             else:
                 view.title.setText("Setup needs a hand")
                 view.sub.setText(message)
@@ -631,7 +633,7 @@ class App:
 
     def _heal_link(self) -> None:
         """The chat part must be connected to this computer part. If it isn't after ~25 seconds, fix it:
-        close any other Click that holds the connection point and pair the two parts again."""
+        close any other Roxxe that holds the connection point and pair the two parts again."""
         if self.mode != "standalone" or not self.hub or self.paused or self.selftest:
             return
         now = time.time()
@@ -653,7 +655,7 @@ class App:
                     reason = httpx.get(f"{self.hub.url}/api/status", timeout=5).json()["pc"].get("last_error", "")
                 except Exception as exc:  # noqa: BLE001
                     reason = f"chat part not answering: {exc}"
-                log.warning("Chat isn't connected to Clicky (%s); repairing the link", reason or "no reason given")
+                log.warning("Chat isn't connected to Roxxe (%s); repairing the link", reason or "no reason given")
                 self._link_problem = reason
                 _close_other_copies()
                 self.settings.set("standalone_paired", False)
@@ -689,7 +691,7 @@ class App:
         self.tile.header.set_status(f"Ready · AI using {gb:.1f} GB" if gb else "Ready", "#16a34a")
 
     def toggle_ask(self) -> None:
-        """Clicking the orb opens the Ask panel (or the setup screen until Click is ready)."""
+        """Clicking the orb opens the Ask panel (or the setup screen until Roxxe is ready)."""
         if not self.settings.get("setup_done") and self.tile:
             self.toggle_tile()
             return
@@ -761,16 +763,16 @@ class App:
                 self._on_continue(self._run_setup)
                 return
             self.settings.set("setup_done", True)
-            view.title.setText("Click is ready")
+            view.title.setText("Roxxe is ready")
             view.sub.setText("Everything runs privately on this computer.")
             rows = mac_permission_rows(self.platform)
             view.show_permissions(rows)
             if rows and not all(r[2] for r in rows):
-                view.sub.setText("Turn on Click in each list below. If you just turned one on, press Check again; "
-                                 "if it still shows as off, quit Click from the menu bar and open it again "
+                view.sub.setText("Turn on Roxxe in each list below. If you just turned one on, press Check again; "
+                                 "if it still shows as off, quit Roxxe from the menu bar and open it again "
                                  "(macOS only notices some permissions after a restart).")
                 view.add_recheck(lambda: view.show_permissions(mac_permission_rows(self.platform)))
-            view.cont.setText("Start using Click")
+            view.cont.setText("Start using Roxxe")
             view.cont.show()
             self._on_continue(self._finish_setup)
             if not rows or all(r[2] for r in rows):
@@ -781,13 +783,13 @@ class App:
         self._setup_thread = run_setup(view, self.settings["ollama_url"], models, done)
 
     def _activated(self, state) -> None:
-        """Opening Click from Applications/Spotlight while it's running brings it back."""
+        """Opening Roxxe from Applications/Spotlight while it's running brings it back."""
         from PySide6.QtCore import Qt as _Qt
 
         if state == _Qt.ApplicationActive and self.bubble and not self.selftest and self.settings.get("onboarded"):
             self._show_orb()
             self.bubble.raise_()
-            # Clicking Click in Applications/Dock/Spotlight while it runs brings Ask Click back.
+            # Clicking Roxxe in Applications/Dock/Spotlight while it runs brings Ask Roxxe back.
             if self.settings.get("onboarded") and self.ask and not self.ask.isVisible() \
                     and not (self.tile and self.tile.isVisible()) and time.time() - getattr(self, "_started", 0) > 3:
                 self.ask.toggle(self.bubble)
@@ -871,14 +873,14 @@ class App:
     def _show_message(self, text: str):
         from PySide6.QtWidgets import QSystemTrayIcon
 
-        self.tray.icon.showMessage("Click", text, QSystemTrayIcon.Information, 6000)
+        self.tray.icon.showMessage("Roxxe", text, QSystemTrayIcon.Information, 6000)
 
     def notify(self, text: str) -> None:
         self.bridge.notify.emit(text)
 
     def on_pi_connection(self, connected: bool) -> None:
         if self.mode == "box":
-            self.notify("Connected to your Click box." if connected else "The Click box disconnected.")
+            self.notify("Connected to your Roxxe box." if connected else "The Roxxe box disconnected.")
         if not connected:
             self.bridge.indicator.emit("watch", False)
 
@@ -909,7 +911,7 @@ class App:
                 self.lesson["interrupt"].set()
 
     def stop_everything(self, from_pi: bool = False) -> None:
-        """Stop: the lesson, any task Clicky is doing, speaking and listening. (Timers and music you started
+        """Stop: the lesson, any task Roxxe is doing, speaking and listening. (Timers and music you started
         keep going; say "stop the music" or "stop the focus timer" for those.)"""
         calls = getattr(self, "calls", None)
         if calls is not None and calls.recording:  # Stop stops listening to a call too (what was heard is summarized)
@@ -1058,7 +1060,7 @@ class App:
         return False
 
     def _companion_offer(self, offer: dict) -> None:
-        """The companion brain thinks it can help: Clicky appears beside the window with a one-tap offer."""
+        """The companion brain thinks it can help: Roxxe appears beside the window with a one-tap offer."""
         r = offer.get("rect")
         if r:
             x, y = self.ghost.clear_spot(r[0] + min(r[2] / 2, 260), r[1] + 30)
@@ -1073,7 +1075,7 @@ class App:
             self.notify(offer["say"])
 
     def _offer_rescue(self, d: dict) -> None:
-        """A troubling pop-up is on screen: Clicky appears beside it and offers to explain it."""
+        """A troubling pop-up is on screen: Roxxe appears beside it and offers to explain it."""
         from .rescue import question_for
 
         r = d.get("rect")
@@ -1096,22 +1098,22 @@ class App:
                 f"\"{ls.get('say')}\". Answer briefly about this step.) ")
 
     def _get_voice(self) -> None:
-        """First time: download Clicky's offline speech model (about 140 MB)."""
+        """First time: download Roxxe's offline speech model (about 140 MB)."""
         import threading
 
         from PySide6.QtWidgets import QMessageBox
 
         if getattr(self, "_voice_downloading", False):
             return
-        if QMessageBox.question(None, "Talk to Clicky",
-                                "To understand your voice without sending it anywhere, Clicky needs its offline "
+        if QMessageBox.question(None, "Talk to Roxxe",
+                                "To understand your voice without sending it anywhere, Roxxe needs its offline "
                                 "speech model (about 140 MB, once).\n\nDownload it now?") != QMessageBox.Yes:
             return
         self._voice_downloading = True
 
         def work():
             try:
-                self.voice.download_model(lambda pct: self.bridge.voiceStatus.emit(f"Getting Clicky's voice… {pct}%"))
+                self.voice.download_model(lambda pct: self.bridge.voiceStatus.emit(f"Getting Roxxe's voice… {pct}%"))
                 self.bridge.voiceStatus.emit("Voice ready! Press the mic (or Control + Space) and talk.")
             except Exception as exc:  # noqa: BLE001
                 self.bridge.voiceStatus.emit(f"Couldn't download the voice: {exc}")
@@ -1144,7 +1146,7 @@ class App:
 
     def _start_mac_hotkeys(self) -> None:
         """macOS: watch for the shortcuts with AppKit on the MAIN thread. (A keyboard listener on a background
-        thread makes new macOS versions kill the app; that was the "Click just closes sometimes" bug.)"""
+        thread makes new macOS versions kill the app; that was the "Roxxe just closes sometimes" bug.)"""
         try:
             from AppKit import NSEvent
 
@@ -1159,7 +1161,7 @@ class App:
                     elif code == 49 and flags & cmd and flags & shift:
                         self.bridge.toggleTile.emit()
                     elif code == 49 and flags & ctrl and not flags & cmd and not flags & opt:
-                        self.talk()  # Control + Space: talk to Clicky
+                        self.talk()  # Control + Space: talk to Roxxe
                 except Exception:  # noqa: BLE001
                     log.exception("hotkey handler")
 
@@ -1178,8 +1180,8 @@ class App:
         from PySide6.QtWidgets import QInputDialog, QLineEdit, QMessageBox
 
         code, ok = QInputDialog.getText(
-            None, "Pair with Click",
-            "On your Click box's chat (http://click.local) open Settings, Your computer, Pair a computer.\n"
+            None, "Pair with Roxxe",
+            "On your Roxxe box's chat (http://click.local) open Settings, Your computer, Pair a computer.\n"
             "Type the 6-digit code shown there:",
             QLineEdit.Normal, "")
         if not ok or not code.strip():
@@ -1201,18 +1203,18 @@ class App:
                 self.settings.set("box_paired", True)
                 self.settings.set("standalone_paired", False)
                 self.server.restart_tls()
-                QMessageBox.information(None, "Paired!", "This computer is now paired with your Click box. "
-                                                         "Quit and reopen Click to switch over.")
+                QMessageBox.information(None, "Paired!", "This computer is now paired with your Roxxe box. "
+                                                         "Quit and reopen Roxxe to switch over.")
                 return
             except (httpx.ConnectError, httpx.ConnectTimeout, socket.gaierror):
                 host, ok = QInputDialog.getText(
-                    None, "Can't find the Click box",
-                    f"Couldn't reach '{host}'. Type the Click box's IP address\n"
-                    "(shown in the Click chat under Settings → Your computer):", QLineEdit.Normal, "")
+                    None, "Can't find the Roxxe box",
+                    f"Couldn't reach '{host}'. Type the Roxxe box's IP address\n"
+                    "(shown in the Roxxe chat under Settings → Your computer):", QLineEdit.Normal, "")
                 if not ok or not host.strip():
                     return
                 host = host.strip()
-        QMessageBox.warning(None, "Pairing failed", "Couldn't reach the Click box. Check it is on the same network.")
+        QMessageBox.warning(None, "Pairing failed", "Couldn't reach the Roxxe box. Check it is on the same network.")
 
     def unpair(self) -> None:
         self.settings.set("pi_cert_pem", None)
@@ -1239,7 +1241,7 @@ class App:
         """Switch back to running everything on this computer (no Pi)."""
         self.settings.set("mode", "standalone")
         self.settings.set("standalone_paired", False)
-        self.notify("Quit and reopen Click to switch to this-computer mode.")
+        self.notify("Quit and reopen Roxxe to switch to this-computer mode.")
 
     def quit(self) -> None:
         self.bridge.ghostHide.emit()
@@ -1310,7 +1312,7 @@ class App:
         return await self.actions.inspect(p)
 
     async def cursor_summon(self, p):
-        self.bridge.ghostSummon.emit(str(p.get("label") or "Hi! I'm Clicky."), bool(p.get("center", True)))
+        self.bridge.ghostSummon.emit(str(p.get("label") or "Hi! I'm Roxxe."), bool(p.get("center", True)))
         await asyncio.sleep(0.8)
         return {"status": "visible"}
 
@@ -1351,7 +1353,7 @@ class App:
         if op == "export":
             from pathlib import Path as _P
 
-            dest = self.library.export(_P.home() / "Desktop" / "Click skills.clickskills")
+            dest = self.library.export(_P.home() / "Desktop" / "Roxxe skills.clickskills")
             return {"path": str(dest), "count": len(self.library.all())}
         return {"skills": [{"name": d["name"], "steps": len(d["steps"]), "kind": d.get("kind", "")}
                            for d in self.library.all()]}
@@ -1366,7 +1368,7 @@ class App:
         """Menu bar > Import skills…: add skills someone shared with you (they're just steps, never code)."""
         from PySide6.QtWidgets import QFileDialog
 
-        path, _ = QFileDialog.getOpenFileName(None, "Import Clicky skills", "", "Clicky skills (*.clickskills *.json)")
+        path, _ = QFileDialog.getOpenFileName(None, "Import Roxxe skills", "", "Roxxe skills (*.clickskills *.json)")
         if path:
             try:
                 n = self.library.import_file(path)
@@ -1414,7 +1416,7 @@ class App:
                             "total": self.lesson.get("total")}
         try:
             w = await asyncio.to_thread(self.platform.active_window)
-            if w and w.app not in ("Click", "Python"):
+            if w and w.app not in ("Roxxe", "Python"):
                 from .safety import is_blocked
 
                 st["front"] = {"app": w.app, "title": "" if is_blocked(w.title, w.app, self.settings["blocklist"])
@@ -1446,7 +1448,7 @@ class App:
         return collect(self.platform, self.screen, self.settings, p.get("goal", ""), p.get("ocr", True))
 
     async def skills_tutor(self, p):
-        """A live lesson, one step at a time: begin / step / end (Clicky only points; you click)."""
+        """A live lesson, one step at a time: begin / step / end (Roxxe only points; you click)."""
         if not hasattr(self, "tutor"):
             from .tutor import Tutor
 
@@ -1482,11 +1484,11 @@ class App:
         return self.qt.exec()
 
 
-_INSTANCE = "app.click.assistant.instance"
+_INSTANCE = "app.roxxe.assistant.instance"
 
 
 def _bundle_path():
-    """This Click.app's location (macOS packaged app only), else None."""
+    """This Roxxe.app's location (macOS packaged app only), else None."""
     from pathlib import Path
 
     if sys.platform != "darwin" or not getattr(sys, "frozen", False):
@@ -1498,10 +1500,42 @@ def _bundle_path():
     return None
 
 
+def _offer_trash_old_click() -> None:
+    """Once: the app used to be called Click. If the old Click app is still in Applications, offer to move it to
+    the Trash (it can be put back from there), so there's only one."""
+    from pathlib import Path
+
+    from PySide6.QtWidgets import QMessageBox
+
+    s = config.Settings()
+    if s.get("asked_old_click"):
+        return
+    old = next((p for p in (Path("/Applications/Click.app"), Path.home() / "Applications" / "Click.app") if p.exists()),
+               None)
+    if old is None:
+        return
+    s.set("asked_old_click", True)
+    box = QMessageBox()
+    box.setWindowTitle("Roxxe replaces Click")
+    box.setText("Click is now called Roxxe. Your chats, memories and settings came along.\n\nMove the old Click app "
+                "to the Trash? (You can put it back from the Trash.)")
+    yes = box.addButton("Move to Trash", QMessageBox.ButtonRole.AcceptRole)
+    box.addButton("Keep it", QMessageBox.ButtonRole.RejectRole)
+    box.exec()
+    if box.clickedButton() is yes:
+        try:
+            from Foundation import NSURL, NSFileManager
+
+            NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(NSURL.fileURLWithPath_(str(old)),
+                                                                                    None, None)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def _close_other_copies() -> None:
-    """Close every OTHER running Click (an older version, a copy from the disk image or Downloads, or one
+    """Close every OTHER running Roxxe (an older version, a copy from the disk image or Downloads, or one
     left behind by an update). Two copies fight over the same connection point: the new one then shows
-    "Starting..." forever and its questions go to the old one. Only one Click may run."""
+    "Starting..." forever and its questions go to the old one. Only one Roxxe may run."""
     import os
     import signal
     import time as _t
@@ -1513,7 +1547,7 @@ def _close_other_copies() -> None:
         except OSError:
             pass
     if victims:
-        logging.getLogger("click").info("closed other Click copies: %s", victims)
+        logging.getLogger("click").info("closed other Roxxe copies: %s", victims)
         _t.sleep(1.5)
         for pid in victims:
             try:
@@ -1536,13 +1570,14 @@ def _other_click_pids() -> list[int]:
         pid_s, _, cmd = line.strip().partition(" ")
         if not pid_s.isdigit() or int(pid_s) in mine:
             continue
-        if "Click.app/Contents/MacOS/Click" in cmd and "--selftest" not in cmd:
+        if ("Roxxe.app/Contents/MacOS/Roxxe" in cmd or "Click.app/Contents/MacOS/Click" in cmd) \
+                and "--selftest" not in cmd:  # (Click is this app's old name: an old copy must close too)
             pids.append(int(pid_s))
     return pids
 
 
 def _sign_copy(app) -> bool:
-    """Stamp an installed copy with this Mac's own signature (see selfsign.py). Never blocks Click."""
+    """Stamp an installed copy with this Mac's own signature (see selfsign.py). Never blocks Roxxe."""
     try:
         from .selfsign import Signer
 
@@ -1550,13 +1585,13 @@ def _sign_copy(app) -> bool:
         _reset_old_permissions()
         return True
     except Exception as exc:  # noqa: BLE001
-        logging.getLogger("click").warning("couldn't sign Click on this Mac: %s", exc)
+        logging.getLogger("click").warning("couldn't sign Roxxe on this Mac: %s", exc)
         return False
 
 
 def _reset_old_permissions() -> None:
     """Once: forget permissions granted to builds with the old shared signature, so that signature
-    (which is now public) can never be used to get them. Click asks again with its new signature."""
+    (which is now public) can never be used to get them. Roxxe asks again with its new signature."""
     marker = config.config_dir() / "permissions-reset-v2"
     if marker.exists():
         return
@@ -1569,7 +1604,7 @@ def _reset_old_permissions() -> None:
 
 def _finish_install() -> None:
     """Running from Applications but not yet stamped with this Mac's signature (a fresh download):
-    make a stamped copy, swap it in after Click quits, and reopen. Takes a few seconds, once per update."""
+    make a stamped copy, swap it in after Roxxe quits, and reopen. Takes a few seconds, once per update."""
     import os
     import subprocess
 
@@ -1586,7 +1621,7 @@ def _finish_install() -> None:
     if tried.exists() and tried.read_text().strip() == __version__:
         return  # already tried for this version (e.g. the password box was cancelled): never nag or loop
     tried.write_text(__version__)
-    staging = me.with_name(".Click-installing.app")
+    staging = me.with_name(".Roxxe-installing.app")
     try:
         subprocess.run(["rm", "-rf", str(staging)], timeout=60)
         subprocess.run(["ditto", str(me), str(staging)], check=True, timeout=300)
@@ -1604,7 +1639,7 @@ def _finish_install() -> None:
 
 
 def _move_to_applications() -> None:
-    """Opened from the disk image, Downloads or anywhere outside Applications: offer to move Click into
+    """Opened from the disk image, Downloads or anywhere outside Applications: offer to move Roxxe into
     Applications (replacing any old copy) and reopen from there. macOS's "Quit & Reopen" after granting
     permissions reopens the copy in Applications, so an old copy there would come back otherwise."""
     import shutil
@@ -1616,25 +1651,25 @@ def _move_to_applications() -> None:
     from PySide6.QtWidgets import QMessageBox
 
     box = QMessageBox()
-    box.setWindowTitle("Move Click to Applications?")
-    box.setText("Click works best from your Applications folder.\n\nMove it there now? "
-                "Any older Click in Applications will be replaced.")
+    box.setWindowTitle("Move Roxxe to Applications?")
+    box.setText("Roxxe works best from your Applications folder.\n\nMove it there now? "
+                "Any older Roxxe in Applications will be replaced.")
     move = box.addButton("Move to Applications", QMessageBox.AcceptRole)
     box.addButton("Not now", QMessageBox.RejectRole)
     box.exec()
     if box.clickedButton() is not move:
         return
-    dest = "/Applications/Click.app"
+    dest = "/Applications/Roxxe.app"
     try:
-        subprocess.run(["pkill", "-f", dest + "/Contents/MacOS/Click"], timeout=5)
+        subprocess.run(["pkill", "-f", dest + "/Contents/MacOS/Roxxe"], timeout=5)
         if shutil.os.path.exists(dest):
             shutil.rmtree(dest)
         subprocess.run(["ditto", str(me), dest], check=True, timeout=300)
         _sign_copy(Path(dest))
         subprocess.run(["open", "-n", dest], timeout=30)
     except Exception as exc:  # noqa: BLE001
-        QMessageBox.warning(None, "Couldn't move Click",
-                            f"Please drag Click into Applications yourself.\n\n({exc})")
+        QMessageBox.warning(None, "Couldn't move Roxxe",
+                            f"Please drag Roxxe into Applications yourself.\n\n({exc})")
         return
     if str(me).startswith("/Volumes/"):  # opened from the disk image: eject it
         subprocess.Popen(["/bin/sh", "-c", f'sleep 3; hdiutil detach "{me.parent}" -quiet'],
@@ -1643,7 +1678,7 @@ def _move_to_applications() -> None:
 
 
 def _already_running() -> bool:
-    """If Click is already running, ask it to show its chat and return True."""
+    """If Roxxe is already running, ask it to show its chat and return True."""
     from PySide6.QtNetwork import QLocalSocket
 
     sock = QLocalSocket()
@@ -1694,14 +1729,14 @@ def _webengine_env() -> None:
     flags += " --no-proxy-server"
     if getattr(sys, "frozen", False):
         # Chromium's sandbox helper often fails inside a packaged (unnotarized) app and the page never
-        # loads. The page is Click's own local chat, so it's safe to run without it.
+        # loads. The page is Roxxe's own local chat, so it's safe to run without it.
         flags += " --no-sandbox"
         os.environ["QTWEBENGINE_DISABLE_SANDBOX"] = "1"
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags.strip()
 
 
 def _crash_log() -> None:
-    """If Click ever closes unexpectedly, the reason is written to crash.log (Check Clicky shows it)."""
+    """If Roxxe ever closes unexpectedly, the reason is written to crash.log (Check Roxxe shows it)."""
     import faulthandler
 
     try:
@@ -1709,7 +1744,7 @@ def _crash_log() -> None:
         if path.exists() and path.stat().st_size > 0:
             old = path.with_name("crash-previous.log")
             path.replace(old)
-            logging.getLogger("click").warning("Click closed unexpectedly last time; details in %s", old)
+            logging.getLogger("click").warning("Roxxe closed unexpectedly last time; details in %s", old)
         global _crash_file
         _crash_file = open(path, "w")  # noqa: SIM115 - kept open for the life of the app
         faulthandler.enable(_crash_file, all_threads=True)
@@ -1725,15 +1760,17 @@ _crash_file = None
 
 
 def main() -> int:
-    if "--engine-server" in sys.argv:  # Click's own AI engine, running as a helper (see engine.py)
+    if "--engine-server" in sys.argv:  # Roxxe's own AI engine, running as a helper (see engine.py)
         from .engine import run_server_from_argv
 
         return run_server_from_argv(sys.argv)
-    if "--selftest-sign" in sys.argv:  # build check: can this Mac stamp Click with its own signature?
+    if "--selftest-sign" in sys.argv:  # build check: can this Mac stamp Roxxe with its own signature?
         from .selfsign import selftest
 
         return selftest(_bundle_path())
     _webengine_env()
+    if sys.platform == "darwin" and "--selftest" not in sys.argv and not os.environ.get("CLICK_CI_REALSTART"):
+        _close_other_copies()  # first: an old Click/Roxxe still running must not write into the data folder we move
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
                         handlers=[logging.StreamHandler(),
                                   logging.FileHandler(config.config_dir() / "companion.log", encoding="utf-8")])

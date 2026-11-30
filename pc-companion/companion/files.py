@@ -52,7 +52,7 @@ def extract_text(path: Path) -> str:
             parts += [", ".join("" if v is None else str(v) for v in row)
                       for row in ws.iter_rows(max_row=2000, values_only=True) if any(v is not None for v in row)]
         return "\n".join(parts)[:MAX_CHARS]
-    raise FileAccessError(f"Click can't read {ext or 'this'} files yet.")
+    raise FileAccessError(f"Roxxe can't read {ext or 'this'} files yet.")
 
 
 class FileService:
@@ -78,7 +78,7 @@ class FileService:
                         return real
         names = ", ".join(r.name for r in self.roots) or "none"
         raise FileAccessError(f"'{path}' isn't in an approved folder (approved: {names}). "
-                              "Folders can be added in the Click Companion settings.")
+                              "Folders can be added in the Roxxe Companion settings.")
 
     def _info(self, p: Path) -> dict:
         st = p.stat()
@@ -154,7 +154,7 @@ class FileService:
 
     def _check_write(self):
         if not self.settings["permissions"].get("file_write", True):
-            raise FileAccessError("File changes are turned off in the Click Companion settings.")
+            raise FileAccessError("File changes are turned off in the Roxxe Companion settings.")
 
     def rename_file(self, path: str, new_name: str, **_) -> dict:
         self._check_write()

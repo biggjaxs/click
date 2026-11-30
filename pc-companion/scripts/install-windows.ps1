@@ -1,5 +1,5 @@
 # =============================================================================
-#  Click Companion - Windows installer
+#  Roxxe Companion - Windows installer
 #  Installs: uv (Python manager), Python 3.12, Ollama, the Companion app, the AI models
 #  that fit this computer, a firewall rule for your home network, and auto-start.
 #  Safe to run again (it skips what's already done).
@@ -16,11 +16,11 @@ function Ok($t = "OK") { Write-Host $t -ForegroundColor Green }
 function Warn($t) { Write-Host $t -ForegroundColor Yellow }
 
 Step "Checking this computer"
-if (-not [Environment]::Is64BitOperatingSystem) { throw "Click Companion needs 64-bit Windows." }
+if (-not [Environment]::Is64BitOperatingSystem) { throw "Roxxe Companion needs 64-bit Windows." }
 try { Invoke-WebRequest -UseBasicParsing -Uri "https://ollama.com" -TimeoutSec 15 | Out-Null } catch { throw "No internet connection." }
 Ok
 
-Step "Installing uv (manages Python for Click)"
+Step "Installing uv (manages Python for Roxxe)"
 $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
@@ -42,7 +42,7 @@ for ($i = 0; $i -lt 30; $i++) {
 }
 Ok
 
-Step "Installing the Click Companion (5-10 minutes)"
+Step "Installing the Roxxe Companion (5-10 minutes)"
 uv venv --python 3.12 $Venv --allow-existing
 uv pip install --python $Py -r (Join-Path $Root "requirements.txt") -r (Join-Path $Root "requirements-windows.txt")
 Ok
@@ -69,26 +69,26 @@ if ($images -eq "yes") {
 }
 Ok
 
-Step "Allowing the Click box to reach this computer (home network only)"
+Step "Allowing the Roxxe box to reach this computer (home network only)"
 Write-Host "Windows will ask for permission once. Click Yes."
-$rule = "New-NetFirewallRule -DisplayName 'Click Companion' -Direction Inbound -Protocol TCP -LocalPort 47321 -Action Allow -Profile Private -ErrorAction SilentlyContinue | Out-Null"
+$rule = "New-NetFirewallRule -DisplayName 'Roxxe Companion' -Direction Inbound -Protocol TCP -LocalPort 47321 -Action Allow -Profile Private -ErrorAction SilentlyContinue | Out-Null"
 try { Start-Process powershell -Verb RunAs -Wait -ArgumentList "-NoProfile", "-Command", $rule; Ok } catch { Warn "Skipped. If Windows asks later whether to allow Python on private networks, click Allow." }
 
-Step "Starting Click Companion automatically when you sign in"
+Step "Starting Roxxe Companion automatically when you sign in"
 $shell = New-Object -ComObject WScript.Shell
 foreach ($dir in @([Environment]::GetFolderPath("Startup"), [Environment]::GetFolderPath("Programs"))) {
-    $lnk = $shell.CreateShortcut((Join-Path $dir "Click Companion.lnk"))
+    $lnk = $shell.CreateShortcut((Join-Path $dir "Roxxe Companion.lnk"))
     $lnk.TargetPath = $Pyw
     $lnk.Arguments = "-m companion"
     $lnk.WorkingDirectory = $Root
-    $lnk.Description = "Click Companion"
+    $lnk.Description = "Roxxe Companion"
     $lnk.Save()
 }
 Ok
 
-Step "Starting Click Companion"
+Step "Starting Roxxe Companion"
 Start-Process -FilePath $Pyw -ArgumentList "-m", "companion" -WorkingDirectory $Root
 Write-Host ""
-Write-Host "Done! Look for the purple Click icon near the clock (it may be under the ^ arrow)." -ForegroundColor Green
-Write-Host "Next: in the Click chat open Settings > Your computer > Pair a computer,"
-Write-Host "then right-click the tray icon > 'Pair with Click...' and type the code."
+Write-Host "Done! Look for the purple Roxxe icon near the clock (it may be under the ^ arrow)." -ForegroundColor Green
+Write-Host "Next: in the Roxxe chat open Settings > Your computer > Pair a computer,"
+Write-Host "then right-click the tray icon > 'Pair with Roxxe...' and type the code."

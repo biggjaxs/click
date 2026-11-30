@@ -1,7 +1,7 @@
 """Live lessons ("show me how to ...", "teach me Blender"): one step at a time, from what's REALLY on screen.
 
 How a lesson runs:
-  1. If the task needs an app that isn't in front, Clicky points at it in the Dock and waits for YOU to open it.
+  1. If the task needs an app that isn't in front, Roxxe points at it in the Dock and waits for YOU to open it.
   2. Every step starts by looking at the screen (screen.snapshot on the computer): the app in front, its window
      size and position, and every button, menu, tab and text box in it with exact positions (or, for apps like
      Blender that don't describe their buttons, the text read off the window).
@@ -9,8 +9,8 @@ How a lesson runs:
        - a hand-written recipe (send an email, make a folder...) is matched against the real buttons: instant;
        - otherwise the AI picks from the numbered list of controls (it can't invent one), with an optional
          tutorial from the web as background knowledge for complex apps.
-  4. Clicky glides there, the box lights up, then the words appear and are spoken (together).
-  5. Clicky NEVER clicks. It waits for the user to click the highlighted thing, then looks at the screen again.
+  4. Roxxe glides there, the box lights up, then the words appear and are spoken (together).
+  5. Roxxe NEVER clicks. It waits for the user to click the highlighted thing, then looks at the screen again.
      The user can say next / back / repeat / stop, or ask a question, at any time.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ log = logging.getLogger("click.tutor")
 AREAS = ["left side", "right side", "top", "bottom", "middle"]
 MAX_STEPS = 25
 
-SYSTEM = """You are Clicky, a patient tutor teaching a beginner to do something on their Mac, one step at a time.
+SYSTEM = """You are Roxxe, a patient tutor teaching a beginner to do something on their Mac, one step at a time.
 You can see the screen ONLY through the numbered list of controls below: real buttons, menus, tabs and boxes
 with where they are. Choose the ONE next thing the user should do to reach the goal.
 Rules:
@@ -149,13 +149,13 @@ def parse_choice(raw: str, idx: dict) -> dict | None:
                       and _norm(it) != _norm(c.get("name"))), None)
         if inner and kind in ("click", "look"):  # it named a command inside this (closed) menu
             out["kind"] = kind = "click"
-            out["say"] = say = f"Click {c.get('name')} in the menu bar, then choose {inner.split(' > ')[-1]}."
+            out["say"] = say = f"Roxxe {c.get('name')} in the menu bar, then choose {inner.split(' > ')[-1]}."
         name = str(c.get("name") or "")
         if kind in ("click", "type") and name and _norm(name) not in _norm(say):
             # the words must match what's highlighted: say it plainly
             where = c.get("area") or ""
             where = " in the menu bar" if where == "menu bar" else f" ({where})" if where and where != "middle" else ""
-            out["say"] = (f"Click {name}{where}." if kind == "click" else f"Click in {name}{where} and type.")
+            out["say"] = (f"Roxxe {name}{where}." if kind == "click" else f"Click in {name}{where} and type.")
     elif target in AREAS:
         out["area"] = target
     elif kind in ("click", "type"):
@@ -246,7 +246,7 @@ def relevant_commands(goal: str, controls: list[dict], k: int = 10) -> list[str]
 async def plan(goal: str, app: str, chat, snap: dict | None = None, reference: str = "",
                options: dict | None = None, done: list[str] | None = None) -> list[dict]:
     """A short list of what to click, from the app's REAL commands (its menus and buttons) plus the AI's
-    knowledge. Each step is still matched against the real screen before Clicky points at anything."""
+    knowledge. Each step is still matched against the real screen before Roxxe points at anything."""
     controls = (snap or {}).get("controls") or []
     found = relevant_commands(goal, controls)
     menus = [c["name"] for c in controls if c.get("role") == "MenuBarItem"]
@@ -328,7 +328,7 @@ def resolve_target(target: str, controls: list[dict]) -> dict | None:
             return {"control": c, "final": True, "say": ""}
         bar = _menu_holding(parts[0], controls)
         if bar:
-            return {"control": bar, "final": False, "say": f"Click {bar['name']} in the menu bar, then choose {parts[0]}."}
+            return {"control": bar, "final": False, "say": f"Roxxe {bar['name']} in the menu bar, then choose {parts[0]}."}
         return None
     leaf = parts[-1]
     same = [i for i in items if _norm(i.get("name", "")) == _norm(leaf)]
@@ -346,10 +346,10 @@ def resolve_target(target: str, controls: list[dict]) -> dict | None:
             return {"control": c, "final": False, "say": f"Point to {c['name']}, then choose {leaf}."}
     first = match_control(parts[0], [c for c in controls if c.get("role") == "MenuBarItem"])
     if first and _menu_has(first, parts[1:]):
-        return {"control": first, "final": False, "say": f"Click {first['name']} in the menu bar, then choose {leaf}."}
+        return {"control": first, "final": False, "say": f"Roxxe {first['name']} in the menu bar, then choose {leaf}."}
     bar = _menu_holding(leaf, controls)  # the plan named the wrong menu: find the menu that really has it
     if bar:
-        return {"control": bar, "final": False, "say": f"Click {bar['name']} in the menu bar, then choose {leaf}."}
+        return {"control": bar, "final": False, "say": f"Roxxe {bar['name']} in the menu bar, then choose {leaf}."}
     c = match_control(leaf, controls)  # maybe it's a button after all
     if c and c.get("role") != "MenuBarItem":
         return {"control": c, "final": True, "say": ""}

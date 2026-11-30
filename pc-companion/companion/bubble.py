@@ -1,11 +1,11 @@
-"""Click's floating liquid bubble (the orb): click it to open or close the chat.
+"""Roxxe's floating liquid bubble (the orb): click it to open or close the chat.
 
-It's a soft, glowing blob whose edge ripples like liquid. Slow and calm when idle, brighter while Click is thinking,
-and red-tinted while Click is using your mouse.
+It's a soft, glowing blob whose edge ripples like liquid. Slow and calm when idle, brighter while Roxxe is thinking,
+and red-tinted while Roxxe is using your mouse.
 
 It stays out of the way: after a few quiet seconds it slides into the nearest side of the screen (stretching like
 liquid as it moves) and fades to a faint glowing sliver. It springs back out when the mouse comes near that edge,
-when Click starts thinking or doing something, or when it's clicked. Drag it anywhere; it tucks into that side.
+when Roxxe starts thinking or doing something, or when it's clicked. Drag it anywhere; it tucks into that side.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ class LiquidBubble(QWidget):
         self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
         self.setFixedSize(SIZE, SIZE)
         self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip("Click: open or close the chat (Cmd/Ctrl+Shift+Space)")
+        self.setToolTip("Roxxe: open or close the chat (Cmd/Ctrl+Shift+Space)")
         self.accent = QColor(accent)
         self.state = "idle"        # idle | thinking | acting | starting | error
         self._t0 = time.time()

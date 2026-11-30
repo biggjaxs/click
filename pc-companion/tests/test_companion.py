@@ -102,7 +102,7 @@ def test_hardware_tiers():
 
 
 def test_runs_on_this_computer_unless_a_box_was_really_paired():
-    """Regression: a leftover pairing from older versions made Click look for a Pi that didn't exist."""
+    """Regression: a leftover pairing from older versions made Roxxe look for a Pi that didn't exist."""
     from companion.app import App
 
     class S(dict):
@@ -118,7 +118,7 @@ def test_runs_on_this_computer_unless_a_box_was_really_paired():
 
 
 def test_find_prefers_dock_app_and_never_points_at_clicks_own_chat():
-    """Regression: 'show me where system settings is' pointed at Click's own chat (which contained the words)."""
+    """Regression: 'show me where system settings is' pointed at Roxxe's own chat (which contained the words)."""
     from companion.platforms import Element, Platform, Rect
     from companion.screen import ScreenService
 
@@ -141,7 +141,7 @@ def test_find_prefers_dock_app_and_never_points_at_clicks_own_chat():
     s._find_by_text = lambda q: [(1.0, Element("system settings", "Text", Rect(1150, 120, 120, 16)))]  # in the chat
     res = s.find_ui_element("system settings")
     assert res["matches"][0]["name"] == "System Settings" and res["matches"][0]["where"] == "Dock"
-    assert all(m["rect"][0] < 1100 for m in res["matches"])  # nothing inside Click's chat
+    assert all(m["rect"][0] < 1100 for m in res["matches"])  # nothing inside Roxxe's chat
 
     # not in the Dock -> the Apple menu, with a note
     class NoDock(FakeMac):

@@ -1,4 +1,4 @@
-"""Speed + quality bench for Click Engine: python tests/bench.py MODEL.gguf [threads]
+"""Speed + quality bench for Roxxe Engine: python tests/bench.py MODEL.gguf [threads]
 Prints reading speed (a 600-token prompt), writing speed (greedy), and the first words (to check it's sane)."""
 import sys
 import time

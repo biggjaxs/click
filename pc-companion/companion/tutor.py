@@ -1,4 +1,4 @@
-"""Live lessons: Clicky looks at what is REALLY on the screen at every step and points; you do the clicking.
+"""Live lessons: Roxxe looks at what is REALLY on the screen at every step and points; you do the clicking.
 
 Two building blocks used by the chat part (which decides what each step is):
 
@@ -8,8 +8,8 @@ snapshot()   What's in front right now: the app, its window (where it is and how
              Text boxes are named by their labels, never by what's typed in them. Password managers, banking
              and other blocklisted apps are never read.
 
-show_step()  Clicky glides to the control, the box around it lights up, and THEN the words appear and are
-             spoken, so words and pointer always arrive together. Clicky never clicks: it waits for you to
+show_step()  Roxxe glides to the control, the box around it lights up, and THEN the words appear and are
+             spoken, so words and pointer always arrive together. Roxxe never clicks: it waits for you to
              click the highlighted thing (or to say next / back / repeat / stop, or ask a question).
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ log = logging.getLogger("click.tutor")
 INTERACTIVE = {"Button", "MenuButton", "MenuItem", "MenuBarItem", "PopUpButton", "CheckBox", "RadioButton", "Tab",
                "TextField", "TextArea", "ComboBox", "SearchField", "Link", "Slider", "Cell", "Row", "DockItem",
                "Incrementor", "ColorWell", "DisclosureTriangle", "SegmentedControl"}
-OWN_APPS = {"Click", "Python", "python3"}
+OWN_APPS = {"Roxxe", "Python", "python3"}
 MAX_CONTROLS = 70
 
 
@@ -77,7 +77,7 @@ def collect(platform, screen, settings, goal: str = "", use_ocr: bool = True) ->
     out = {"app": w.app, "title": "" if blocked else w.title[:120], "window": w.rect.as_list(), "controls": [],
            "source": "accessibility"}
     if blocked:
-        out["note"] = "This app is private (blocklisted), so Clicky doesn't look inside it."
+        out["note"] = "This app is private (blocklisted), so Roxxe doesn't look inside it."
         return out
     goal_words = {t for t in re.findall(r"[a-z]{3,}", (goal or "").lower())
                   if t not in {"how", "the", "and", "for", "with", "you", "your", "can", "show", "teach", "want",

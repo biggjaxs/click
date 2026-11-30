@@ -1,5 +1,5 @@
-"""Every Clicky ability, run against a pretend Mac: checks the right app commands are sent, that your words are
-passed as data (never pasted into a script), that risky things ask first, and that Clicky points somewhere real."""
+"""Every Roxxe ability, run against a pretend Mac: checks the right app commands are sent, that your words are
+passed as data (never pasted into a script), that risky things ask first, and that Roxxe points somewhere real."""
 import asyncio
 import subprocess
 import types
@@ -153,7 +153,7 @@ def test_guided_lesson_points_and_waits_for_each_click(monkeypatch):
     assert out == {"status": "done", "steps_done": 4, "steps": 4}
     teach = [m[1] for m in moves if isinstance(m, tuple) and m[0] == "teach"]
     assert [t["instruction"] for t in teach] == ["Step 2 of 4: Click here.", "Step 4 of 4: Click Send."]
-    assert not confirms and app.ghost.hold is False  # a lesson never clicks for you, and Clicky is released after
+    assert not confirms and app.ghost.hold is False  # a lesson never clicks for you, and Roxxe is released after
 
 
 def test_shortcuts_lock_trash_and_folders(monkeypatch):

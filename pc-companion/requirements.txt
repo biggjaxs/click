@@ -1,4 +1,4 @@
-# Click Companion (Python 3.12). Licence noted for each.
+# Roxxe Companion (Python 3.12). Licence noted for each.
 # Qt 6.9.x: its Mac builds support macOS 12+. (6.12's Python bindings were built to need macOS 26.)
 PySide6-Essentials==6.9.3 # LGPL-3.0 (used unmodified as a library)
 PySide6-Addons==6.9.3     # LGPL-3.0 (includes the web view used by the chat window)
@@ -14,4 +14,4 @@ pynput>=1.7               # LGPL-3.0 (mouse/keyboard, used unmodified as a libra
 pypdf>=4.0                # BSD-3
 python-docx>=1.1          # MIT
 openpyxl>=3.1             # MIT
-regex>=2023.0       # Apache-2.0 (Click Engine: splitting text into the model's word pieces)
+regex>=2023.0       # Apache-2.0 (Roxxe Engine: splitting text into the model's word pieces)

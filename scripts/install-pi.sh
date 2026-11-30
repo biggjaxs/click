@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Click - Raspberry Pi installer
+#  Roxxe - Raspberry Pi installer
 #
 #  What this does (safe to run again at any time; it skips finished steps):
-#    1. Updates the Pi and installs the system packages Click needs
+#    1. Updates the Pi and installs the system packages Roxxe needs
 #    2. Names the Pi "click" so you can reach it at http://click.local
 #    3. Turns on a firewall that only allows your home network in
 #    4. Turns off SSH password login (only if you already set up an SSH key)
-#    5. Asks you for a password that locks Click's memory (encryption) and the chat
-#    6. Creates Click's private data folder and Python environment
+#    5. Asks you for a password that locks Roxxe's memory (encryption) and the chat
+#    6. Creates Roxxe's private data folder and Python environment
 #    7. Installs Ollama, the small backup AI model and the memory-search model
-#    8. Installs Click as a background service that starts on boot
+#    8. Installs Roxxe as a background service that starts on boot
 #
 #  Run it from your home folder on the Pi:
 #      bash click/scripts/install-pi.sh
@@ -52,7 +52,7 @@ TOTAL_RAM_MB="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)"
 echo "Device: $MODEL_NAME"
 echo "RAM:    ${TOTAL_RAM_MB} MB"
 if (( TOTAL_RAM_MB < 3500 )); then
-  yellow "Less than 4 GB RAM detected. Click will work, but the backup model may be slow."
+  yellow "Less than 4 GB RAM detected. Roxxe will work, but the backup model may be slow."
 fi
 if ! curl -fsS --max-time 10 https://ollama.com >/dev/null; then
   red "No internet connection. Check the Pi's Wi-Fi or Ethernet and try again."
@@ -95,7 +95,7 @@ sudo ufw default deny incoming
 sudo ufw default allow outgoing
 for net in "${LAN_RANGES[@]}"; do
   sudo ufw allow from "$net" to any port 22 proto tcp comment 'SSH (home network)'
-  sudo ufw allow from "$net" to any port 80 proto tcp comment 'Click chat (home network)'
+  sudo ufw allow from "$net" to any port 80 proto tcp comment 'Roxxe chat (home network)'
 done
 sudo ufw allow 5353/udp comment 'mDNS (click.local, finding your computer)'
 sudo ufw --force enable
@@ -116,17 +116,17 @@ else
   yellow "then run this installer again."
 fi
 
-# ---- 5. Click password (memory encryption + chat login) ---------------------
-step "Click password"
+# ---- 5. Roxxe password (memory encryption + chat login) ---------------------
+step "Roxxe password"
 sudo mkdir -p "$SECRETS_DIR"
 sudo chmod 700 "$SECRETS_DIR"
 if sudo test -s "$SECRETS_DIR/db.key" && sudo test -s "$SECRETS_DIR/ui.hash"; then
   green "OK - already set (to change it later, see the README)."
 else
-  echo "Choose a password for Click. You'll type it to open the chat, and it locks"
-  echo "Click's memory with encryption. Use at least 8 characters. Write it down!"
+  echo "Choose a password for Roxxe. You'll type it to open the chat, and it locks"
+  echo "Roxxe's memory with encryption. Use at least 8 characters. Write it down!"
   while true; do
-    read -r -s -p "Click password: " PASS1; echo
+    read -r -s -p "Roxxe password: " PASS1; echo
     read -r -s -p "Type it again:  " PASS2; echo
     if [[ "${#PASS1}" -lt 8 ]]; then red "Too short (8+ characters)."; continue; fi
     if [[ "$PASS1" != "$PASS2" ]]; then red "They don't match. Try again."; continue; fi
@@ -150,7 +150,7 @@ print(key); print(ui)')"
 fi
 
 # ---- 6. Data folder + Python environment ------------------------------------
-step "Creating Click's private data folder and Python environment (5-10 minutes)"
+step "Creating Roxxe's private data folder and Python environment (5-10 minutes)"
 sudo mkdir -p "$DATA_DIR"
 sudo chown "$RUN_USER:$RUN_USER" "$DATA_DIR"
 chmod 700 "$DATA_DIR"
@@ -176,8 +176,8 @@ ollama pull "$FALLBACK_MODEL"
 ollama pull "$EMBED_MODEL"
 green "OK"
 
-# ---- 8. Click background service --------------------------------------------
-step "Installing the Click service"
+# ---- 8. Roxxe background service --------------------------------------------
+step "Installing the Roxxe service"
 sed -e "s|@USER@|$RUN_USER|g" \
     -e "s|@REPO@|$REPO_DIR|g" \
     -e "s|@DATA@|$DATA_DIR|g" \
@@ -194,9 +194,9 @@ for _ in {1..30}; do
   sleep 1
 done
 if curl -fsS http://127.0.0.1/login >/dev/null 2>&1; then
-  green "OK - Click is running"
+  green "OK - Roxxe is running"
 else
-  red "Click didn't start. Show the error with:  sudo journalctl -u click-hub -n 50"
+  red "Roxxe didn't start. Show the error with:  sudo journalctl -u click-hub -n 50"
 fi
 
 # ---- Summary ----------------------------------------------------------------
@@ -208,10 +208,10 @@ echo "Firewall ....... $(sudo ufw status | head -1)"
 echo "Ollama ......... $(ollama --version 2>/dev/null | tail -1)"
 echo "Backup model ... $(ollama list | grep -q "${FALLBACK_MODEL%%:*}" && echo "$FALLBACK_MODEL installed" || echo MISSING)"
 echo "Memory model ... $(ollama list | grep -q "$EMBED_MODEL" && echo "$EMBED_MODEL installed" || echo MISSING)"
-echo "Click service .. $(systemctl is-active click-hub)"
+echo "Roxxe service .. $(systemctl is-active click-hub)"
 echo
 echo "Next: open the chat address above in your computer's browser and log in with"
-echo "your Click password. Then install the Click Companion on your computer."
+echo "your Roxxe password. Then install the Roxxe Companion on your computer."
 if [[ "$NEEDS_REBOOT" == "1" ]]; then
   echo
   yellow "The Pi's name changed. Restarting in 10 seconds so it takes effect..."

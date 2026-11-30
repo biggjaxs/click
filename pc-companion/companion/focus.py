@@ -1,7 +1,7 @@
 """Focus guard: "help me focus for 45 minutes".
 
 Every few seconds it notes which app you're in (nothing is recorded but the app name and how long). If you
-drift to something distracting, Clicky gently nudges you (at most every 2 minutes). At the end you get a
+drift to something distracting, Roxxe gently nudges you (at most every 2 minutes). At the end you get a
 short summary of where the time went. Say "stop focus" to end early.
 """
 from __future__ import annotations

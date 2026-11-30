@@ -7,8 +7,8 @@ __pycache__/
 *.db-shm
 build/
 dist/
-packaging/Click.iconset/
-packaging/Click.icns
+packaging/Roxxe.iconset/
+packaging/Roxxe.icns
 *.dmg
 engine/click_engine/libclickengine.so
 engine/click_engine/libclickengine.dylib

@@ -1,8 +1,8 @@
-"""Click signs itself on YOUR Mac, so macOS keeps its permissions across updates.
+"""Roxxe signs itself on YOUR Mac, so macOS keeps its permissions across updates.
 
 macOS remembers permissions (Screen Recording, Accessibility) by an app's signature. Each Mac makes its
-own signing key the first time Click is installed (kept in a private keychain inside Click's settings
-folder; it never leaves this Mac), and every new version of Click is stamped with it when it's installed.
+own signing key the first time Roxxe is installed (kept in a private keychain inside Roxxe's settings
+folder; it never leaves this Mac), and every new version of Roxxe is stamped with it when it's installed.
 So each update looks like the same app to macOS, and no shared key has to be stored anywhere online.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 log = logging.getLogger("click.selfsign")
-NAME = "Click Local Signing"
+NAME = "Roxxe Local Signing"
 
 
 def _run(*cmd, **kw) -> subprocess.CompletedProcess:
@@ -39,7 +39,7 @@ class Signer:
         return self.pw_file.read_text().strip()
 
     def identity(self) -> str:
-        """The SHA-1 of this Mac's Click signing identity, creating it the first time."""
+        """The SHA-1 of this Mac's Roxxe signing identity, creating it the first time."""
         pw = self._password()
         if not self.keychain.exists():
             r = _run("security", "create-keychain", "-p", pw, str(self.keychain))
@@ -75,7 +75,7 @@ class Signer:
                  str(self.keychain))
             shutil.copy(cert, self.cert_file)  # the public half (not secret), needed to trust it
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)  # the key now only lives in Click's private keychain
+            shutil.rmtree(tmp, ignore_errors=True)  # the key now only lives in Roxxe's private keychain
         found = self._find()
         if not found:
             raise RuntimeError("the signing key was made but can't be found")
@@ -99,7 +99,7 @@ class Signer:
             r = _run("sudo", *args)
         else:
             cmd = " ".join("'" + a.replace("'", "'\\''") + "'" for a in args)
-            prompt = "Click needs your password once, so future updates keep their permissions."
+            prompt = "Roxxe needs your password once, so future updates keep their permissions."
             r = _run("osascript", "-e", f'do shell script "{cmd}" with prompt "{prompt}" with administrator privileges',
                      timeout=300)
         if r.returncode or not self._valid():
@@ -133,14 +133,14 @@ class Signer:
         return None
 
     def sign(self, app: Path) -> None:
-        """Stamp a copy of Click (not the running one) with this Mac's identity, and check it."""
+        """Stamp a copy of Roxxe (not the running one) with this Mac's identity, and check it."""
         ident = self.identity()
         _run("xattr", "-dr", "com.apple.quarantine", str(app))
         cmd = ["codesign", "--force", "--deep", "--timestamp=none", "-s", ident]
         ent = self._entitlements(app)
         if ent:
             cmd += ["--options", "runtime", "--entitlements", str(ent)]
-        # codesign only finds keys in keychains on the search list: add Click's for a moment
+        # codesign only finds keys in keychains on the search list: add Roxxe's for a moment
         before = [ln.strip().strip('"') for ln in _run("security", "list-keychains", "-d", "user").stdout.splitlines()
                   if ln.strip()]
         if str(self.keychain) not in before:
@@ -171,7 +171,7 @@ class Signer:
 def selftest(app: Path) -> int:
     """CI check: make an identity in a throwaway folder and sign a copy of the built app."""
     work = Path(tempfile.mkdtemp())
-    copy = work / "Click.app"
+    copy = work / "Roxxe.app"
     subprocess.run(["ditto", str(app), str(copy)], check=True)
     s = Signer(work)
     s.sign(copy)
@@ -179,7 +179,7 @@ def selftest(app: Path) -> int:
     if ok:  # and the stamped copy must still start
         env = {**os.environ, "HOME": str(work / "home"), "QT_QPA_PLATFORM": "offscreen"}
         (work / "home").mkdir()
-        r = subprocess.run([str(copy / "Contents" / "MacOS" / "Click"), "--selftest"], capture_output=True, text=True,
+        r = subprocess.run([str(copy / "Contents" / "MacOS" / "Roxxe"), "--selftest"], capture_output=True, text=True,
                            timeout=240, env=env)
         ok = "SELFTEST OK" in (r.stdout + r.stderr)
         if not ok:

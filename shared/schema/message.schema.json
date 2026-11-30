@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Click Pi <-> PC message",
+  "title": "Roxxe Pi <-> PC message",
   "type": "object",
   "required": ["id", "type", "service", "action", "payload", "timestamp"],
   "properties": {

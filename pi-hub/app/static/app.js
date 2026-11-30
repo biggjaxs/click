@@ -1,4 +1,4 @@
-/* Click chat app (plain JavaScript, no build step). */
+/* Roxxe chat app (plain JavaScript, no build step). */
 "use strict";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -80,7 +80,7 @@ function applySettings(s) {
   const dark = s.theme === "dark" || (s.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
   $("#hljs-dark").disabled = !dark;
   $("#hljs-light").disabled = dark;
-  const name = s.assistant_name || "Click";
+  const name = s.assistant_name || "Roxxe";
   $("#brand-name").textContent = name;
   document.querySelectorAll(".assistant-name").forEach(n => (n.textContent = name));
   $("#input").placeholder = `Message ${name}…`;
@@ -125,7 +125,7 @@ function connect() {
 }
 function send(obj) {
   if (state.ws && state.ws.readyState === 1) { state.ws.send(JSON.stringify(obj)); return true; }
-  toast("Not connected to Click yet. Trying again…");
+  toast("Not connected to Roxxe yet. Trying again…");
   return false;
 }
 
@@ -338,7 +338,7 @@ function finishTurn(ev = {}) {
 async function submit(text) {
   text = text.trim();
   if (text && state.busy) {
-    // while Clicky works: "stop", "next", "back", or a question about the lesson step still get through
+    // while Roxxe works: "stop", "next", "back", or a question about the lesson step still get through
     if (send({ type: "command", text, conversation_id: state.incognito ? null : state.conversationId })) {
       $("#input").value = ""; autosize();
       toast(/^(ok(ay)?[, ]+)?(stop|cancel|never ?mind|enough)/i.test(text) ? "Stopping" : "Got it");
@@ -479,10 +479,10 @@ const switchRow = (label, checked, onchange) => {
 // ---------- Things to try ----------
 const TRY = [
   ["New", "sparkle", [
-    ["Talk to Clicky", "Press Control + Space (or the mic in the Ask box) and just talk. Clicky talks back.", null],
+    ["Talk to Roxxe", "Press Control + Space (or the mic in the Ask box) and just talk. Roxxe talks back.", null],
     ["Summaries", "Watching a long video or reading an article? Ask for the gist.", "Summarize what I'm watching"],
-    ["Guided lessons you can talk to", "Clicky points at each step and reads it out. Say next, repeat, or ask a question.", "Show me how to send an email"],
-    ["What Clicky has learned", "Clicky learns which apps and projects you use (privately) to help you better.", "What have you learned about me?"],
+    ["Guided lessons you can talk to", "Roxxe points at each step and reads it out. Say next, repeat, or ask a question.", "Show me how to send an email"],
+    ["What Roxxe has learned", "Roxxe learns which apps and projects you use (privately) to help you better.", "What have you learned about me?"],
   ]],
   ["Every day", "clock", [
     ["Morning briefing", "Your reminders, calendar, unread mail and the weather.", "Good morning"],
@@ -493,19 +493,19 @@ const TRY = [
   ["Do it for me", "pointer", [
     ["Open anything", "Apps, files, folders, websites, even with typos.", "Open my downloads"],
     ["Notes", "Make notes with titles, or add to one you have.", "Make a note titled ideas"],
-    ["Write for you", "Clicky writes it and puts it in Notes.", "Open Notes and write a short poem about the ocean"],
+    ["Write for you", "Roxxe writes it and puts it in Notes.", "Open Notes and write a short poem about the ocean"],
     ["Messages and email", "Texts always ask first; emails open as drafts for you to send.", "Text mom saying I'm on my way"],
     ["Settings", "Volume, dark mode, Wi-Fi, any Settings page.", "Turn on dark mode"],
     ["Fill in forms", "From your Contacts card. Never passwords or cards, never presses Submit.", "Fill out this form"],
   ]],
   ["Teach and learn", "memory", [
-    ["Show me where", "Clicky glides to any button, icon or menu.", "Where is the Wi-Fi?"],
+    ["Show me where", "Roxxe glides to any button, icon or menu.", "Where is the Wi-Fi?"],
     ["Big apps", "Lessons for Blender, Excel, Photoshop... built from real tutorials.", "How do I add a cube in Blender?"],
-    ["Teach Clicky once", "Do something while Clicky watches; it saves it as a skill.", "Watch me do it, call it my routine"],
-    ["Your skills", "Everything Clicky knows how to do.", "What skills do you know?"],
+    ["Teach Roxxe once", "Do something while Roxxe watches; it saves it as a skill.", "Watch me do it, call it my routine"],
+    ["Your skills", "Everything Roxxe knows how to do.", "What skills do you know?"],
   ]],
   ["Watching out for you", "shield", [
-    ["Error pop-ups", "Clicky offers to explain them and points at the right button.", null],
+    ["Error pop-ups", "Roxxe offers to explain them and points at the right button.", null],
     ["Breaks and battery", "Gentle reminders after long sessions or when the battery is low.", null],
     ["Find what you saw", "Turn on Remember what I see in the menu bar, then ask.", "What was that website I looked at yesterday?"],
   ]],
@@ -521,7 +521,7 @@ async function renderTry(content) {
 
 async function renderGallery(content) {
   const images = await api("/api/images");
-  if (!images.length) { content.replaceChildren(el("p", { class: "help", text: "No images yet. Ask Click to draw something!" })); return; }
+  if (!images.length) { content.replaceChildren(el("p", { class: "help", text: "No images yet. Ask Roxxe to draw something!" })); return; }
   content.replaceChildren(el("div", { class: "gallery" }, images.map(img =>
     el("img", { src: img.url, alt: img.prompt, loading: "lazy", onclick: () => openImageViewer(img) }))));
 }
@@ -552,7 +552,7 @@ async function renderMemory(content) {
   search.oninput = async () => drawFacts(await api("/api/memory/facts?q=" + encodeURIComponent(search.value)));
   drawFacts(facts);
 
-  const newText = el("input", { class: "input grow", placeholder: "Add something Click should know" });
+  const newText = el("input", { class: "input grow", placeholder: "Add something Roxxe should know" });
   const newCat = el("select", { class: "input", style: "width:auto" }, msettings.categories.map(c => el("option", { value: c, text: c })));
   const addRow = el("div", { class: "row" }, newText, newCat, el("button", { class: "btn primary", text: "Add", onclick: async () => {
     if (!newText.value.trim()) return;
@@ -573,11 +573,11 @@ async function renderMemory(content) {
 
   const wipeInput = el("input", { class: "input grow", placeholder: "Type WIPE to confirm" });
   content.replaceChildren(
-    section("Save memories", "When off, Click won't save anything new. Incognito chats never save.",
+    section("Save memories", "When off, Roxxe won't save anything new. Incognito chats never save.",
       switchRow("Saving memories is on", perms.permissions.memory_saving.enabled, async on => {
         await api("/api/permissions", { method: "PUT", body: { memory_saving: on } }); })),
-    section("What Click knows about you", "Edit or delete anything. Click never saves passwords, card, bank or ID numbers.", search, addRow, list),
-    section("Don't save these topics", "Turn a topic off and Click won't save facts about it (you can still tell it to remember).", cats),
+    section("What Roxxe knows about you", "Edit or delete anything. Roxxe never saves passwords, card, bank or ID numbers.", search, addRow, list),
+    section("Don't save these topics", "Turn a topic off and Roxxe won't save facts about it (you can still tell it to remember).", cats),
     section("Session notes", "Short summaries of past chats.", epList),
     section("Export or wipe", null,
       el("div", { class: "row" },
@@ -615,7 +615,7 @@ async function renderPermissions(content) {
     })));
   content.replaceChildren(
     data.paused ? el("div", { class: "card", text: "Everything is paused. Press “Resume everything” in the sidebar to turn capabilities back on." }) : null,
-    section("What Click may do", "Looking at your screen and files always asks first unless you allow it for a chat. Real clicks and typing show a confirmation on your computer every time. On your computer, Ctrl+Alt+Esc stops everything instantly.", ...rows));
+    section("What Roxxe may do", "Looking at your screen and files always asks first unless you allow it for a chat. Real clicks and typing show a confirmation on your computer every time. On your computer, Ctrl+Alt+Esc stops everything instantly.", ...rows));
 }
 
 const ACTIVITY_ICONS = { screen: "monitor", file: "file", memory: "memory", input: "mouse", web: "globe", image: "image", pc: "cpu", permission: "lock" };
@@ -665,7 +665,7 @@ async function renderSettings(content) {
       : style === "ring" ? `<circle cx="12" cy="12" r="8" fill="none" stroke="${c}" stroke-width="4"/>`
       : `<path d="M4 2 L4 20 L9 15 L12.5 22 L15.5 20.5 L12 13.8 L19 13.5 Z" fill="${c}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>`;
     preview.innerHTML = `<svg width="34" height="34" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 6px ${c})">${shape}</svg>`;
-    preview.append(el("span", { class: "tag", style: `background:${c}`, text: state.settings.cursor_label || state.settings.assistant_name || "Click" }));
+    preview.append(el("span", { class: "tag", style: `background:${c}`, text: state.settings.cursor_label || state.settings.assistant_name || "Roxxe" }));
   };
   updatePreview();
 
@@ -682,10 +682,10 @@ async function renderSettings(content) {
         el("button", { class: "btn danger", text: "Unpair this computer", onclick: async () => {
           if (confirm("Unpair? You'll need to pair again to use your computer's power.")) { await api("/api/pair/unpair", { method: "POST" }); openPanel("settings"); } } }));
     } else {
-      pairBox.replaceChildren(el("p", { class: "help", text: "Install the Click Companion on your Windows or Mac computer, then press the button and type the code into the Companion." }),
+      pairBox.replaceChildren(el("p", { class: "help", text: "Install the Roxxe Companion on your Windows or Mac computer, then press the button and type the code into the Companion." }),
         el("button", { class: "btn primary", text: "Pair a computer", onclick: async () => {
           const r = await api("/api/pair/start", { method: "POST" });
-          pairBox.replaceChildren(el("p", { text: "Type this code into the Click Companion on your computer (tray icon → Pair with Click):" }),
+          pairBox.replaceChildren(el("p", { text: "Type this code into the Roxxe Companion on your computer (tray icon → Pair with Roxxe):" }),
             el("div", { class: "code-box", text: r.code }), el("p", { class: "help", text: "The code works for 10 minutes." }),
             r.addresses?.length ? el("p", { class: "help", text: `If the Companion can't find click.local, type this address instead: ${r.addresses.join(" or ")}` }) : null);
         } }));
@@ -694,22 +694,22 @@ async function renderSettings(content) {
   drawPair(st);
 
   content.replaceChildren(
-    section("Look", "Make Click yours.",
+    section("Look", "Make Roxxe yours.",
       el("div", { class: "row" }, el("span", { text: "Theme" }), select("theme", { system: "Match my device", light: "Light", dark: "Dark" }),
         el("span", { text: "Text size" }), select("font_size", { small: "Small", medium: "Medium", large: "Large" }),
         el("span", { text: "Chat style" }), select("chat_style", { bubbles: "Bubbles", minimal: "Minimal" })),
       el("p", { class: "help", text: "Accent colour" }), swatches("accent_color")),
-    section("Name", null, el("div", { class: "row" }, name, el("button", { class: "btn", text: "Save", onclick: () => save({ assistant_name: name.value.trim() || "Click" }) }))),
-    section("Click's cursor", "The ghost cursor Click uses on your computer. It never replaces your own mouse.",
+    section("Name", null, el("div", { class: "row" }, name, el("button", { class: "btn", text: "Save", onclick: () => save({ assistant_name: name.value.trim() || "Roxxe" }) }))),
+    section("Roxxe's cursor", "The ghost cursor Roxxe uses on your computer. It never replaces your own mouse.",
       preview, el("p", { class: "help", text: "Colour" }), swatches("cursor_color"),
       el("div", { class: "row" }, el("span", { text: "Shape" }), select("cursor_style", { arrow: "Arrow", dot: "Dot", ring: "Ring" })),
       el("div", { class: "row" }, label, el("button", { class: "btn", text: "Save label", onclick: async () => { await save({ cursor_label: label.value.trim() }); updatePreview(); } }))),
-    section("Personality and rules", "This is Click's system prompt. Use {name} for its name.", prompt,
+    section("Personality and rules", "This is Roxxe's system prompt. Use {name} for its name.", prompt,
       el("div", { class: "row" }, el("button", { class: "btn primary", text: "Save personality", onclick: async () => {
         try { await api("/api/system-prompt", { method: "PUT", body: { text: prompt.value } }); toast("Saved"); } catch (e) { toast(e.message); } } }))),
     section("Your computer", null, pairBox),
     section("Screen", null,
-      switchRow("Keep screenshot history (off = screenshots are deleted after Click reads them)", s.screenshot_history, on => save({ screenshot_history: on })),
+      switchRow("Keep screenshot history (off = screenshots are deleted after Roxxe reads them)", s.screenshot_history, on => save({ screenshot_history: on })),
       el("div", { class: "row" }, el("span", { text: "Watch mode snapshot every" }),
         select("watch_interval_s", { 15: "15 s", 30: "30 s", 60: "1 min", 120: "2 min", 300: "5 min" }))),
     section("Account", null, el("button", { class: "btn", text: "Log out", onclick: async () => { await api("/api/logout", { method: "POST" }); location.href = "/login"; } })));
@@ -726,7 +726,7 @@ $("#input").addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit($("#input").value); }
 });
 $("#input").addEventListener("input", autosize);
-// Read ahead while typing: Click starts reading the conversation, so answers start sooner.
+// Read ahead while typing: Roxxe starts reading the conversation, so answers start sooner.
 let typingTimer;
 $("#input").addEventListener("input", () => {
   clearTimeout(typingTimer);

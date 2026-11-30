@@ -1,4 +1,4 @@
-"""Clicky's built-in map of a Mac: where things live, even when it can't "see" the screen.
+"""Roxxe's built-in map of a Mac: where things live, even when it can't "see" the screen.
 
 Every Mac lays out the same way: the Apple menu top-left, status icons (Wi-Fi, battery, Control
 Center, clock) top-right, the Dock with Finder first and Trash last, the red/yellow/green buttons at
@@ -8,7 +8,7 @@ the Dock's own settings (which apps are pinned, icon size, which side of the scr
 
 The screen finder (screen.py) uses the precise Accessibility answer when it has one, and this map
 when it doesn't, so "where is Wi-Fi / the Trash / Bluetooth / System Settings" always gets an answer
-and Clicky always points somewhere sensible, with a sentence explaining what to do.
+and Roxxe always points somewhere sensible, with a sentence explaining what to do.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from .platforms import Element, Rect
 
 @dataclass
 class MacGeometry:
-    """What Clicky knows about this Mac's layout (points, top-left origin, main screen)."""
+    """What Roxxe knows about this Mac's layout (points, top-left origin, main screen)."""
     screen: Rect                       # the whole main screen
     menu_bar_h: int = 24               # 24, or about 37 on Macs with a notch
     dock_side: str = "bottom"          # bottom / left / right
@@ -34,7 +34,7 @@ class MacGeometry:
 
 
 # ---- what a Mac looks like: name -> (words people use, where it is, what to say) --------------------------
-# where: a locator below. say: Clicky's sentence (also shown next to the cursor).
+# where: a locator below. say: Roxxe's sentence (also shown next to the cursor).
 LANDMARKS: dict[str, tuple[list[str], str, str]] = {
     "apple menu": (["apple menu", "apple logo", "apple icon", "apple", "the apple"], "apple",
                    "This is the Apple menu. Click it for System Settings, About This Mac, Restart and Shut Down."),
@@ -206,7 +206,7 @@ def _locate_one(where: str, g: MacGeometry) -> tuple[Rect, str] | None:
     return None
 
 
-# what macOS calls these menu bar icons (so Clicky can use their EXACT position when it can see them)
+# what macOS calls these menu bar icons (so Roxxe can use their EXACT position when it can see them)
 AX_ALIASES = {
     "wi-fi": [r"wi-?fi", r"wireless", r"airport"], "battery": [r"battery"], "control center": [r"control cent"],
     "spotlight": [r"spotlight", r"^search$"], "clock": [r"\d{1,2}:\d{2}", r"clock"],
@@ -247,7 +247,7 @@ def dock_app(query: str, g: MacGeometry) -> Element | None:
 
 
 def locate(query: str, g: MacGeometry) -> Element | None:
-    """Clicky's best idea of where `query` is on this Mac, as an Element with a note, or None."""
+    """Roxxe's best idea of where `query` is on this Mac, as an Element with a note, or None."""
     key = match(query)
     if not key:
         return None
@@ -311,7 +311,7 @@ def mac_geometry(active_window=None) -> MacGeometry | None:
         for a in NSWorkspace.sharedWorkspace().runningApplications():
             if a.activationPolicy() == NSApplicationActivationPolicyRegular:
                 n = str(a.localizedName() or "")
-                if n and n not in pinned and n not in ("Finder", "Click") and n not in middle:
+                if n and n not in pinned and n not in ("Finder", "Roxxe") and n not in middle:
                     middle.append(n)
     except Exception:  # noqa: BLE001
         pass

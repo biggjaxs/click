@@ -1,10 +1,10 @@
-"""Call summaries: when a FaceTime, Zoom, Teams, Meet, Webex or Discord call starts, Clicky asks once for that call
+"""Call summaries: when a FaceTime, Zoom, Teams, Meet, Webex or Discord call starts, Roxxe asks once for that call
 whether to summarize it (it reminds you to make sure everyone's OK with it). Only after you say yes does it listen.
 
 - What it hears: the microphone. On speakers that's both sides of the call; with headphones it's only your side.
 - The sound is turned into text on this Mac (the offline speech engine) in 30-second pieces; each piece of sound is
   deleted right after. Only the text stays, and only until the summary is made.
-- When the call ends (or you choose "Stop and summarize this call" in the menu bar), the text goes to Click's
+- When the call ends (or you choose "Stop and summarize this call" in the menu bar), the text goes to Roxxe's
   chat part, which writes the summary (key points, decisions, to-dos), saves it to memory and shows it to you.
 """
 from __future__ import annotations

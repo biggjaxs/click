@@ -1,8 +1,8 @@
-"""Menu bar > Check everything: runs each part of Click for real on this Mac and writes a short report you can send.
+"""Menu bar > Check everything: runs each part of Roxxe for real on this Mac and writes a short report you can send.
 
-Every check is a real test, not a guess: Clicky reads Finder's buttons (what lessons use), the Music library is
+Every check is a real test, not a guess: Roxxe reads Finder's buttons (what lessons use), the Music library is
 counted, a spoken sentence (made with macOS's own voice) is turned back into text by the speech engine and by the
-"Hey Clicky" listener, a picture of words is read with on-screen text reading, and the AI model is timed.
+"Hey Roxxe" listener, a picture of words is read with on-screen text reading, and the AI model is timed.
 
 The report holds no personal things: no window titles, file names, song names or anything typed. Only counts,
 timings and versions (your home folder is written as ~).
@@ -102,7 +102,7 @@ def run(app) -> tuple[list[str], Path]:
         except Exception as exc:  # noqa: BLE001
             add(False, f"{label}: error {type(exc).__name__}: {str(exc)[:160]}")
 
-    add(None, f"Click {__version__} on macOS {_pf.mac_ver()[0] or _pf.release()} ({_pf.machine()}), "
+    add(None, f"Roxxe {__version__} on macOS {_pf.mac_ver()[0] or _pf.release()} ({_pf.machine()}), "
               f"{getattr(app, 'hardware', {}).get('ram_gb', '?')} GB memory, {THREADS} processor cores used")
     for g in gpu_info():
         add(None, f"Graphics: {g}")
@@ -156,8 +156,8 @@ def run(app) -> tuple[list[str], Path]:
     def music():
         r = _run(["osascript", "-e", 'tell application "Music" to count tracks of library playlist 1'], timeout=40)
         n = int((r.stdout or "0").strip() or 0) if r.returncode == 0 else -1
-        add(n >= 0, f"Music library: {n} songs Clicky can play exactly" if n >= 0
-            else "Music library: couldn't read it (allow Click to control Music in System Settings > Privacy > Automation)")
+        add(n >= 0, f"Music library: {n} songs Roxxe can play exactly" if n >= 0
+            else "Music library: couldn't read it (allow Roxxe to control Music in System Settings > Privacy > Automation)")
         sp = Path("/Applications/Spotify.app").exists()
         add(None, "Spotify: installed (“play ... on spotify” works)" if sp else "Spotify: not installed")
     guard("Music", music)
@@ -171,7 +171,7 @@ def run(app) -> tuple[list[str], Path]:
             add(False, "Voice: the speech engine isn't in this build")
             return
         with tempfile.TemporaryDirectory() as d:
-            wav = _say_wav("Hey Clicky, open Safari.", Path(d))
+            wav = _say_wav("Hey Roxxe, open Safari.", Path(d))
             if not wav:
                 add(False, "Voice: couldn't make a test sentence with macOS's voice")
                 return
@@ -185,9 +185,9 @@ def run(app) -> tuple[list[str], Path]:
             if tiny.exists():
                 text, secs = _transcribe(exe, tiny, wav)
                 woke, rest = heard_wake(text)
-                add(woke and "safari" in rest.lower(), f"“Hey Clicky”: heard “{text[:50]}” in {secs:.1f}s")
+                add(woke and "safari" in rest.lower(), f"“Hey Roxxe”: heard “{text[:50]}” in {secs:.1f}s")
             else:
-                add(None, "“Hey Clicky”: off (turn it on in the menu bar to test it)")
+                add(None, "“Hey Roxxe”: off (turn it on in the menu bar to test it)")
     guard("Voice", voice)
 
     def ai():
@@ -207,34 +207,34 @@ def run(app) -> tuple[list[str], Path]:
             for m in (app.models.get("chat"),):
                 try:
                     s = model_speed(eng.url, m, inf.num_ctx, THREADS)
-                    add(True, f"Click Engine ({m}): first word in {s['first'] or 0:.1f}s, {s['gen_tps']:.0f} words/s")
+                    add(True, f"Roxxe Engine ({m}): first word in {s['first'] or 0:.1f}s, {s['gen_tps']:.0f} words/s")
                     ps = httpx.get(f"{eng.url}/api/ps", timeout=5).json()
                     for row in ps.get("models", []):
                         if row.get("click_gpu"):
-                            add(None, f"Click Engine graphics chip ({row['name']}): {row['click_gpu']}")
+                            add(None, f"Roxxe Engine graphics chip ({row['name']}): {row['click_gpu']}")
                     if ps.get("click_speed"):
-                        add(None, f"Click Engine guess-ahead writing (words/s): {ps['click_speed']}")
+                        add(None, f"Roxxe Engine guess-ahead writing (words/s): {ps['click_speed']}")
                 except Exception as exc:  # noqa: BLE001
-                    add(False, f"Click Engine: {exc}")
+                    add(False, f"Roxxe Engine: {exc}")
         else:
-            add(None, "Click Engine (beta, uses the graphics chip): off. Turn it on in the menu bar to test it")
+            add(None, "Roxxe Engine (beta, uses the graphics chip): off. Turn it on in the menu bar to test it")
     guard("AI", ai)
 
     def parts():
         add(bool(app.hub and app.hub.alive()) or app.mode == "box", "Chat part running" if (app.hub and app.hub.alive())
             or app.mode == "box" else "Chat part not running: " + (app.hub.last_error if app.hub else ""))
-        add(bool(app.server.pi_connected), "Clicky is connected to the chat" if app.server.pi_connected
-            else "Clicky isn't connected to the chat")
+        add(bool(app.server.pi_connected), "Roxxe is connected to the chat" if app.server.pi_connected
+            else "Roxxe isn't connected to the chat")
         add(not app.paused, "Not paused" if not app.paused else "Everything is paused (menu bar > Resume)")
         prev = config.config_dir() / "crash-previous.log"
         if prev.exists():
-            add(False, "Click closed unexpectedly before (crash-previous.log is in Click's folder)")
-    guard("Click", parts)
+            add(False, "Roxxe closed unexpectedly before (crash-previous.log is in Roxxe's folder)")
+    guard("Roxxe", parts)
 
     home = str(Path.home())
     lines = [ln.replace(home, "~") for ln in lines]
-    out = config.config_dir() / "Click check.txt"
-    out.write_text("Click check " + time.strftime("%Y-%m-%d %H:%M") + "\n\n" + "\n".join(lines) + "\n")
+    out = config.config_dir() / "Roxxe check.txt"
+    out.write_text("Roxxe check " + time.strftime("%Y-%m-%d %H:%M") + "\n\n" + "\n".join(lines) + "\n")
     return lines, out
 
 

@@ -41,24 +41,24 @@ def _clean_song(q: str) -> str:
     return q.strip().strip('"“”.!?').strip()
 
 
-# ---- "Clicky" (Click's own cursor) --------------------------------------------------------------------
+# ---- "Roxxe" (Roxxe's own cursor) --------------------------------------------------------------------
 _CLICKY_WORDS = [
-    r"\b(?:using|with|via|through|by)\s+(?:my\s+|the\s+|your\s+)?(?:clicky|(?:the\s+)?(?:ai\s+|purple\s+)?cursor)\b",
-    r"^(?:hey|hi|ok|okay|yo)?,?\s*clicky[,:!]?\s+",
-    r"\b(?:use|have|let|get)\s+(?:clicky|your cursor|the cursor)\s+(?:to\s+)?",
-    r"\bclicky,?\s+(?:please\s+|can you\s+|could you\s+)?(?=open|show|where|point|find|play|type|make|write|click)",
+    r"\b(?:using|with|via|through|by)\s+(?:my\s+|the\s+|your\s+)?(?:clicky|roxxe|roxy|roxie|roxi|rocksy|(?:the\s+)?(?:ai\s+|purple\s+)?cursor)\b",
+    r"^(?:hey|hi|ok|okay|yo)?,?\s*(?:clicky|roxxe|roxy|roxie|roxi|rocksy)[,:!]?\s+",
+    r"\b(?:use|have|let|get)\s+(?:clicky|roxxe|roxy|roxie|roxi|rocksy|your cursor|the cursor)\s+(?:to\s+)?",
+    r"\b(?:clicky|roxxe|roxy|roxie|roxi|rocksy),?\s+(?:please\s+|can you\s+|could you\s+)?(?=open|show|where|point|find|play|type|make|write|click)",
 ]
 SUMMON = re.compile(r"^(?:hey|hi|hello|yo|ok|okay)?[,!\s]*(?:show me |where(?:'s| is| are) |find |bring (?:out|up) |"
-                    r"come (?:here|out|back)[,!\s]*)?(?:the\s+|my\s+|your\s+)?clicky(?:\s+(?:come (?:here|out|back)|"
+                    r"come (?:here|out|back)[,!\s]*)?(?:the\s+|my\s+|your\s+)?(?:clicky|roxxe|roxy|roxie|roxi|rocksy)(?:\s+(?:come (?:here|out|back)|"
                     r"appear|show yourself|are you there|wake up))?[\s?!.]*$", re.I)
 
 
 def mentions_clicky(text: str) -> bool:
-    return bool(re.search(r"\bclicky\b", text, re.I))
+    return bool(re.search(r"\b(?:clicky|roxxe|roxy|roxie|roxi|rocksy)\b", text, re.I))
 
 
 def strip_clicky(text: str) -> str:
-    """'Open System Settings with Clicky' -> 'Open System Settings'."""
+    """'Open System Settings with Roxxe' -> 'Open System Settings'."""
     t = text
     for pat in _CLICKY_WORDS:
         t = re.sub(pat, " ", t, flags=re.I)

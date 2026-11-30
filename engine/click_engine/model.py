@@ -2,7 +2,7 @@
 
 The memory (KV cache) is kept between requests: if a new prompt starts the same way as the last one (the
 same instructions and conversation so far), only the new part is processed. That's what makes follow-up
-questions fast, and it's how Click "reads ahead" while you type: the beginning of your message is already
+questions fast, and it's how Roxxe "reads ahead" while you type: the beginning of your message is already
 processed before you press Enter.
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ def _lib_path() -> Path:
               Path(getattr(sys, "_MEIPASS", here)) / "click_engine" / name):
         if p.exists():
             return p
-    raise FileNotFoundError(f"Click Engine core ({name}) isn't built")
+    raise FileNotFoundError(f"Roxxe Engine core ({name}) isn't built")
 
 
 _lib = None
@@ -76,11 +76,11 @@ def physical_cores() -> int:
 
 class Model:
     def __init__(self, path: str, n_ctx: int = 4096, threads: int | None = None, q4: int | None = None):
-        """q4: 0 = run the 8-bit weights as they are; 1 = turn the layers into Click's 4-bit format at load (faster
+        """q4: 0 = run the 8-bit weights as they are; 1 = turn the layers into Roxxe's 4-bit format at load (faster
         writing, nearly the same answers); 3 = the output table too. Default: CLICK_ENGINE_Q4 or 1."""
         g = GGUF(path)
         if g.arch() not in ("qwen2",):
-            raise ValueError(f"Click Engine can't run {g.arch()} models yet")
+            raise ValueError(f"Roxxe Engine can't run {g.arch()} models yet")
         self.name = Path(path).name
         self.n_ctx = n_ctx
         self.n_vocab = len(g.meta["tokenizer.ggml.tokens"])
@@ -111,7 +111,7 @@ class Model:
             lib().ce_q4_open(self.ptr, cache.encode())
         for name, t in g.tensors.items():
             if t.type not in (F32, Q8_0):
-                raise ValueError(f"{name} uses a storage type Click Engine can't run yet")
+                raise ValueError(f"{name} uses a storage type Roxxe Engine can't run yet")
             cols = t.shape[0]
             rows = t.shape[1] if len(t.shape) > 1 else 1
             if name == "token_embd.weight":

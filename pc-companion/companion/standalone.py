@@ -1,4 +1,4 @@
-"""Run Click entirely on this computer (no Raspberry Pi needed).
+"""Run Roxxe entirely on this computer (no Raspberry Pi needed).
 
 The "box" part (chat app, memory, brain) normally lives on the Pi. In standalone mode it runs inside
 this app on 127.0.0.1 only, and pairs itself with this computer's Companion automatically.
@@ -22,7 +22,7 @@ PORT = 47390          # first choice; if something else uses it, the next free p
 
 
 class _LastError(logging.Handler):
-    """Remembers the most recent error from the chat part, so Click can show it on screen."""
+    """Remembers the most recent error from the chat part, so Roxxe can show it on screen."""
 
     def __init__(self):
         super().__init__(logging.ERROR)
@@ -47,7 +47,7 @@ def _port_free(port: int) -> bool:
 
 
 def hub_dir() -> Path:
-    if getattr(sys, "frozen", False):  # inside the built Click.app
+    if getattr(sys, "frozen", False):  # inside the built Roxxe.app
         return Path(sys._MEIPASS) / "pi-hub"  # type: ignore[attr-defined]
     return Path(__file__).resolve().parents[2] / "pi-hub"
 
@@ -96,7 +96,7 @@ class EmbeddedHub:
         os.environ["CLICK_DATA_DIR"] = str(self.data_dir)
         os.environ["CLICK_OLLAMA_URL"] = self.settings["ollama_url"]
         os.environ["CLICK_PC_HOST"] = "127.0.0.1"
-        os.environ["CLICK_STANDALONE"] = "1"  # no Pi box: this computer is Click
+        os.environ["CLICK_STANDALONE"] = "1"  # no Pi box: this computer is Roxxe
         # Same machine: if the link ever drops, the "backup" is simply the same model.
         os.environ["CLICK_FALLBACK_MODEL"] = self.chat_model
         try:
@@ -114,10 +114,10 @@ class EmbeddedHub:
     def _serve(self) -> None:
         import uvicorn
 
-        if not _port_free(self.port):  # e.g. a leftover Click still holding it: use the next free port
+        if not _port_free(self.port):  # e.g. a leftover Roxxe still holding it: use the next free port
             self.port = next((p for p in range(PORT, PORT + 40) if _port_free(p)), PORT)
             log.warning("Chat part using port %s", self.port)
-        # log_config=None: hub errors go to Click's own log file instead of a hidden console
+        # log_config=None: hub errors go to Roxxe's own log file instead of a hidden console
         config = uvicorn.Config(self._app, host="127.0.0.1", port=self.port, log_level="info", log_config=None,
                                 proxy_headers=False)
         self.server = uvicorn.Server(config)
@@ -126,7 +126,7 @@ class EmbeddedHub:
             try:
                 self.server.run()
             except BaseException:  # noqa: BLE001
-                log.exception("Click's chat part stopped")
+                log.exception("Roxxe's chat part stopped")
 
         self.thread = threading.Thread(target=run, name="click-hub", daemon=True)
         self.thread.start()
@@ -134,16 +134,16 @@ class EmbeddedHub:
             if self.server.started or not self.thread.is_alive():
                 break
             time.sleep(0.05)
-        log.info("Embedded Click hub %s at %s", "running" if self.server.started else "NOT running", self.url)
+        log.info("Embedded Roxxe hub %s at %s", "running" if self.server.started else "NOT running", self.url)
 
     def alive(self) -> bool:
         return bool(self.thread and self.thread.is_alive())
 
     def restart(self) -> None:
         """Start the chat part again. After two failed starts, its data from an earlier version is
-        moved aside (kept, not deleted) and it starts fresh, so Click always comes back."""
+        moved aside (kept, not deleted) and it starts fresh, so Roxxe always comes back."""
         self.failures += 1
-        log.warning("Restarting Click's chat part (attempt %s): %s", self.failures, self.last_error)
+        log.warning("Restarting Roxxe's chat part (attempt %s): %s", self.failures, self.last_error)
         if self.failures == 2 and self.data_dir.exists():
             aside = self.data_dir.with_name(f"Hub-old-{int(time.time())}")
             self.data_dir.rename(aside)

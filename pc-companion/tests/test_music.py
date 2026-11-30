@@ -46,7 +46,7 @@ def test_albums_playlists_genres_and_not_in_library():
 
 
 def test_reading_the_library():
-    raw = "\x1e".join(["A\x1fB", "X\x1fY", "Al1\x1fAl2", "Pop\x1fRock", "Mix\x1fClicky Mix"])
+    raw = "\x1e".join(["A\x1fB", "X\x1fY", "Al1\x1fAl2", "Pop\x1fRock", "Mix\x1fRoxxe Mix"])
     idx = music.parse_index(raw)
     assert idx["tracks"] == [("A", "X", "Al1", "Pop"), ("B", "Y", "Al2", "Rock")]
-    assert idx["playlists"] == ["Mix"]  # Click's own queue isn't offered back
+    assert idx["playlists"] == ["Mix"]  # Roxxe's own queue isn't offered back

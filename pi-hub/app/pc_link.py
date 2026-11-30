@@ -102,7 +102,7 @@ class Pairing:
         self.audit.log("pc", "paired", f"Paired with {name} ({host}), fingerprint {fingerprint(cert_pem)[:16]}")
         if self.on_paired:
             self.on_paired()
-        return {"pi_cert_pem": self.identity.cert, "pi_name": "Click"}
+        return {"pi_cert_pem": self.identity.cert, "pi_name": "Roxxe"}
 
     def unpair(self) -> None:
         self.db.set_setting("pc_pairing", None)

@@ -1,4 +1,4 @@
-/* Simple line icons (24x24, drawn for Click). icon("name") returns an <svg> element. */
+/* Simple line icons (24x24, drawn for Roxxe). icon("name") returns an <svg> element. */
 "use strict";
 const ICON_PATHS = {
   "plus": "M12 5v14M5 12h14",

@@ -1,4 +1,4 @@
-// Click Engine on the graphics chip (Metal). Included by clickengine.cpp when it's built with -DCE_METAL as
+// Roxxe Engine on the graphics chip (Metal). Included by clickengine.cpp when it's built with -DCE_METAL as
 // Objective-C++ (macOS only). The whole answer step runs on the GPU in one command buffer: the processor only
 // looks up the input words and reads the scores back. Weights are copied once into the GPU's own memory.
 //

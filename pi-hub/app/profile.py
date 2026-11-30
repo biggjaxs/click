@@ -1,7 +1,7 @@
-"""What Click has learned about how you use your computer (from the companion brain's activity notes).
+"""What Roxxe has learned about how you use your computer (from the companion brain's activity notes).
 
 Only app names, window titles and time spent are used - never keystrokes or screenshots. All of it stays in
-Click's encrypted database on this computer and is deleted after 60 days.
+Roxxe's encrypted database on this computer and is deleted after 60 days.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def routine_ideas(db, days: int = 10) -> list[str]:
     for r in rows:
         h = int(r["hour"])
         part = "morning" if 6 <= h < 11 else "evening" if 17 <= h < 22 else None
-        if not part or float(r["seconds"] or 0) < 60 or r["app"] in ("Finder", "loginwindow", "?", "Click"):
+        if not part or float(r["seconds"] or 0) < 60 or r["app"] in ("Finder", "loginwindow", "?", "Roxxe"):
             continue
         first.setdefault((r["day"], part), (h, r["app"]))
     ideas = []

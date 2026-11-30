@@ -1,4 +1,4 @@
-// Click Engine: runs Qwen2-family language models on the processor, written from scratch for Click.
+// Roxxe Engine: runs Qwen2-family language models on the processor, written from scratch for Roxxe.
 //
 // - Weights stay in the model file and are memory-mapped (instant load, shared with the OS file cache).
 // - 8-bit weights (Q8_0: blocks of 32 values with one scale) multiplied with 8-bit copies of the activations
@@ -27,7 +27,7 @@
 namespace {
 
 constexpr int QK = 32;
-enum { T_F32 = 0, T_F16 = 1, T_Q8_0 = 8, T_CQ4 = 100 };  // CQ4: Click's own 4-bit format (below)
+enum { T_F32 = 0, T_F16 = 1, T_Q8_0 = 8, T_CQ4 = 100 };  // CQ4: Roxxe's own 4-bit format (below)
 
 struct BlockQ8 {  // one block of activations
     float d;
@@ -230,7 +230,7 @@ inline void dot_2x4(const uint8_t* w0, const uint8_t* w1, int nb, const BlockQ8*
     if (nx > 3) { o0[3] = hsum8(a03); o1[3] = hsum8(a13); }
 }
 
-// ---------------- CQ4: Click's 4-bit format ----------------
+// ---------------- CQ4: Roxxe's 4-bit format ----------------
 // Each block of 32 weights is stored as a low value m, a step d and 32 steps q (0..15): weight = m + d*q.
 // One row is laid out as [d for every block][m for every block][the steps, 16 bytes per block], with d and m as
 // half floats: 20 bytes per 32 weights (Q8_0 needs 34), so writing an answer reads ~40% less memory.
@@ -750,7 +750,7 @@ int ce_gpu_enable(CEModel* M, const char* source, char* err, int errlen) {
     return gpu_init(M, source, err, errlen);
 #else
     (void)M; (void)source;
-    snprintf(err, errlen, "this build of Click Engine has no GPU support");
+    snprintf(err, errlen, "this build of Roxxe Engine has no GPU support");
     return -9;
 #endif
 }

@@ -119,7 +119,7 @@ class ScreenService:
     def __init__(self, platform: Platform, settings):
         self.platform = platform
         self.settings = settings
-        self.own_rects = lambda: []  # set by the app: where Click's own windows are
+        self.own_rects = lambda: []  # set by the app: where Roxxe's own windows are
         self.elements = ElementCache()
         self._ocr = None
 
@@ -157,7 +157,7 @@ class ScreenService:
             return Rect(m["left"], m["top"], m["width"], m["height"]), None
         win = self._find_window(None if target == "active_window" else target.split(":", 1)[-1])
         if self._blocked(win):
-            raise ScreenError("That window is on the blocklist (e.g. a password manager or banking page), so Click won't look at it.")
+            raise ScreenError("That window is on the blocklist (e.g. a password manager or banking page), so Roxxe won't look at it.")
         return win.rect, win
 
     def capture_image(self, target: str | None = "full", region=None) -> tuple[Image.Image, Rect, list[str], Window | None]:
@@ -251,7 +251,7 @@ class ScreenService:
         return f"{v}-{h}" if h else ("middle" if v == "middle" else v)
 
     def _layout(self, lines: list, img, rect: Rect, active) -> str:
-        """WHERE things are, so the AI can say 'top-right' and Clicky can point: text by screen area, the
+        """WHERE things are, so the AI can say 'top-right' and Roxxe can point: text by screen area, the
         front window's buttons, the Dock."""
         sx, sy = rect.w / img.width, rect.h / img.height
         areas: dict[str, list[str]] = {}
@@ -312,21 +312,21 @@ class ScreenService:
     def get_ui_elements(self, window: str | None = None, **_) -> dict:
         win = self._find_window(window)
         if self._blocked(win):
-            raise ScreenError("That window is on the blocklist, so Click won't read it.")
+            raise ScreenError("That window is on the blocklist, so Roxxe won't read it.")
         els = self.platform.ui_elements(win)
         return {"window": win.public(), "elements": self._elements_payload(els)}
 
     def find_ui_element(self, query: str, window: str | None = None, deep: bool = True, **_) -> dict:
         """Find something the user asked about. Looks, in order, at: the Dock (apps), the menu bar
         (Wi-Fi, battery, app menus), buttons in open windows, then visible text on screen.
-        Click's own windows (the chat, the orb) are never matched."""
+        Roxxe's own windows (the chat, the orb) are never matched."""
         q = _norm(query)
         own = self.own_rects()
         scored: list[tuple[float, Element]] = []
 
         def add(el: Element, boost: float = 0.0):
             if any(_overlaps(el.rect, r) for r in own):
-                return  # never point at Click's own chat (it contains the user's question!)
+                return  # never point at Roxxe's own chat (it contains the user's question!)
             score = _score(q, _norm(el.name))
             if score >= 0.6:
                 scored.append((min(1.0, score + boost), el))
@@ -338,7 +338,7 @@ class ScreenService:
                     add(el, boost)
             except Exception:  # noqa: BLE001
                 pass
-        # Clicky's built-in Mac map (Apple menu, Wi-Fi, Control Center, Dock, Trash...) works without
+        # Roxxe's built-in Mac map (Apple menu, Wi-Fi, Control Center, Dock, Trash...) works without
         # permissions and instantly; when it knows the thing, skip the slow window-by-window search.
         landmark = self._map_hit(query)
         wins = [] if landmark is not None and not window else \
@@ -350,7 +350,7 @@ class ScreenService:
                 if el.name:
                     add(el, -0.03 * i)
         source = "accessibility"
-        # Clicky's built-in Mac map: knows where the Apple menu, Wi-Fi, Control Center, Dock, Trash... are,
+        # Roxxe's built-in Mac map: knows where the Apple menu, Wi-Fi, Control Center, Dock, Trash... are,
         # even without permissions. A precise Accessibility match still wins.
         best = max((sc for sc, _ in scored), default=0.0)
         if landmark is not None and landmark.window_title == "Menu bar":
@@ -402,7 +402,7 @@ class ScreenService:
             out["permission_problem"] = " ".join(problems)
         return out
 
-    # ---- always up to date: Clicky keeps a fresh list of the Dock and menu bar in the background -----------
+    # ---- always up to date: Roxxe keeps a fresh list of the Dock and menu bar in the background -----------
     def start_index(self, every: float = 4.0) -> None:
         import time as _t
 
@@ -459,7 +459,7 @@ class ScreenService:
             return None
 
     def _map_hit(self, query: str):
-        """Where Clicky's Mac map says `query` is (or None)."""
+        """Where Roxxe's Mac map says `query` is (or None)."""
         from . import macmap
 
         if not macmap.match(query):
@@ -471,7 +471,7 @@ class ScreenService:
                     return None
                 own = self.own_rects()
                 front = next((w for w in self.platform.list_windows()
-                              if w.app not in ("Click", "Python") and not any(_overlaps(w.rect, r) for r in own)), None)
+                              if w.app not in ("Roxxe", "Python") and not any(_overlaps(w.rect, r) for r in own)), None)
                 g = macmap.mac_geometry(front)
             else:
                 g = geo_fn()

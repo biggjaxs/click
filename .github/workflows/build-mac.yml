@@ -1,11 +1,11 @@
-# Builds Click.dmg on GitHub's Macs, runs the tests and a start-up self-test of the finished app,
+# Builds Roxxe.dmg on GitHub's Macs, runs the tests and a start-up self-test of the finished app,
 # then publishes the .dmg as a Release.
 #
-# Which Macs: pushes to main build the INTEL version (the laptop Click is used on now).
+# Which Macs: pushes to main build the INTEL version (the laptop Roxxe is used on now).
 # To build for Apple Silicon (M1-M4) or both, run this workflow by hand (Actions tab ->
-# "Build Click for Mac" -> Run workflow) and pick "apple" or "both". Mac build time is limited on
+# "Build Roxxe for Mac" -> Run workflow) and pick "apple" or "both". Mac build time is limited on
 # GitHub's free plan, so only the needed one is built.
-name: Build Click for Mac
+name: Build Roxxe for Mac
 
 on:
   push:
@@ -66,7 +66,7 @@ jobs:
             pip install --no-binary sqlcipher3 "sqlcipher3>=0.5"
           python -c "from sqlcipher3 import dbapi2; print('sqlcipher ok')"
 
-      - name: Install Click's Python packages
+      - name: Install Roxxe's Python packages
         run: |
           python -m pip install --upgrade pip wheel
           grep -v '^sqlcipher3' pi-hub/requirements.txt > /tmp/hub-reqs.txt
@@ -84,12 +84,12 @@ jobs:
 
       - name: Make the app icon
         run: |
-          QT_QPA_PLATFORM=offscreen python packaging/make_icon.py packaging/Click.iconset
-          iconutil -c icns packaging/Click.iconset -o packaging/Click.icns
+          QT_QPA_PLATFORM=offscreen python packaging/make_icon.py packaging/Roxxe.iconset
+          iconutil -c icns packaging/Roxxe.iconset -o packaging/Roxxe.icns
 
       - name: Build the offline speech engine (whisper.cpp)
         run: |
-          # Talking to Clicky stays on the Mac: whisper.cpp turns speech into text locally.
+          # Talking to Roxxe stays on the Mac: whisper.cpp turns speech into text locally.
           git clone --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp "$RUNNER_TEMP/whisper.cpp"
           extra=""
           if [ "$(uname -m)" = "x86_64" ]; then
@@ -105,7 +105,7 @@ jobs:
           packaging/bin/whisper-cli --help > /dev/null 2>&1 || packaging/bin/whisper-cli -h | head -3
           otool -L packaging/bin/whisper-cli
 
-      - name: Build Click Engine (Click's own AI engine)
+      - name: Build Roxxe Engine (Roxxe's own AI engine)
         run: |
           if [ "$(uname -m)" = "x86_64" ]; then
             # with the graphics-chip (Metal) part: Objective-C++ so it can talk to Metal
@@ -119,47 +119,47 @@ jobs:
             if xcrun -sdk macosx -f metal >/dev/null 2>&1; then
               xcrun -sdk macosx metal -c "$RUNNER_TEMP/k.metal" -o "$RUNNER_TEMP/k.air" && echo "GPU programs compile"
             else
-              echo "no Metal compiler on this Mac: the GPU programs are checked when Click Engine starts"
+              echo "no Metal compiler on this Mac: the GPU programs are checked when Roxxe Engine starts"
             fi
             system_profiler SPDisplaysDataType | grep -E "Chipset|Metal|VRAM" || true
           else
-            echo "Click Engine needs an Intel processor for now (AVX2); skipping on Apple Silicon"
+            echo "Roxxe Engine needs an Intel processor for now (AVX2); skipping on Apple Silicon"
           fi
 
-      - name: Build Click.app
+      - name: Build Roxxe.app
         run: |
-          pyinstaller --noconfirm --distpath dist --workpath build packaging/Click.spec
-          codesign -dvv dist/Click.app 2>&1 | grep -E "Authority|Identifier" || true
+          pyinstaller --noconfirm --distpath dist --workpath build packaging/Roxxe.spec
+          codesign -dvv dist/Roxxe.app 2>&1 | grep -E "Authority|Identifier" || true
 
       - name: Check the bundled speech engine understands speech
         run: |
-          W=$(find dist/Click.app -name whisper-cli -type f | head -1)
+          W=$(find dist/Roxxe.app -name whisper-cli -type f | head -1)
           echo "engine: $W"; test -x "$W"
           curl -sL -o "$RUNNER_TEMP/tiny.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
           "$W" -m "$RUNNER_TEMP/tiny.bin" -f "$RUNNER_TEMP/whisper.cpp/samples/jfk.wav" -nt -np -l en -t 4 | tee heard.txt
           grep -qi "ask not what your country" heard.txt
-          # "Hey Clicky": macOS's own voice says it, the tiny speech model hears it, Click's wake check must catch it
-          say -o "$RUNNER_TEMP/wake.aiff" "Hey Clicky, open Safari."
+          # "Hey Roxxe": macOS's own voice says it, the tiny speech model hears it, Roxxe's wake check must catch it
+          say -o "$RUNNER_TEMP/wake.aiff" "Hey Roxxe, open Safari."
           afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/wake.aiff" "$RUNNER_TEMP/wake.wav"
           "$W" -m "$RUNNER_TEMP/tiny.bin" -f "$RUNNER_TEMP/wake.wav" -nt -np -l en -t 4 | tee wake.txt
           (cd pc-companion && python -c "import sys; from companion.wakeword import heard_wake; from companion.voice import clean_transcript; t = clean_transcript(open('../wake.txt').read()); w, rest = heard_wake(t); print('heard:', t, '->', w, rest); sys.exit(0 if w and 'safari' in rest.lower() else 1)") \
-            || { echo "::error::'Hey Clicky' wasn't recognised from real speech"; exit 1; }
+            || { echo "::error::'Hey Roxxe' wasn't recognised from real speech"; exit 1; }
 
-      - name: Check each Mac can stamp Click with its own signature
+      - name: Check each Mac can stamp Roxxe with its own signature
         run: |
           # No signing key is stored anywhere: every Mac makes its own on first install (selfsign.py).
-          perl -e 'alarm shift; exec @ARGV' 300 dist/Click.app/Contents/MacOS/Click --selftest-sign
+          perl -e 'alarm shift; exec @ARGV' 300 dist/Roxxe.app/Contents/MacOS/Roxxe --selftest-sign
 
       - name: Check nothing needs a newer macOS than 14
         run: |
-          # A library built for macOS 15 would crash Click on macOS 14 (it can't be caught by tests on 15).
+          # A library built for macOS 15 would crash Roxxe on macOS 14 (it can't be caught by tests on 15).
           bad=0
           while IFS= read -r f; do
             v=$(otool -l "$f" 2>/dev/null | awk '/LC_BUILD_VERSION/{b=1} b&&/minos/{print $2; exit} /LC_VERSION_MIN_MACOSX/{m=1} m&&/version/{print $2; exit}')
             if [ -n "$v" ] && [ "$(printf '%s\n14.0\n' "$v" | sort -V | tail -1)" != "14.0" ]; then
               echo "NEEDS macOS $v: $f"; bad=1
             fi
-          done < <(find dist/Click.app -type f \( -name "*.so" -o -name "*.dylib" -o -perm -111 \) | head -4000)
+          done < <(find dist/Roxxe.app -type f \( -name "*.so" -o -name "*.dylib" -o -perm -111 \) | head -4000)
           [ $bad = 0 ] && echo "All binaries run on macOS 14+" || exit 1
 
       - name: Self-test the finished app (start, connect, show the chat page)
@@ -167,27 +167,27 @@ jobs:
           mkdir -p "$HOME/selftest"
           # macOS has no `timeout` command; perl's alarm does the same job
           run() { HOME="$HOME/selftest" QT_QPA_PLATFORM=offscreen perl -e 'alarm shift; exec @ARGV' 240 \
-                    dist/Click.app/Contents/MacOS/Click --selftest --ui 2>&1 | tee -a selftest.log; }
+                    dist/Roxxe.app/Contents/MacOS/Roxxe --selftest --ui 2>&1 | tee -a selftest.log; }
           run
           echo "--- second start over the first run's data (like upgrading) ---" | tee -a selftest.log
           run
           test "$(grep -c 'SELFTEST OK' selftest.log)" -ge 2
           grep -q "SELFTEST UI OK" selftest.log || echo "::warning::chat page didn't display in the headless test"
           grep -q "SELFTEST VOICE OK" selftest.log || { echo "::error::voice isn't fully inside the app"; grep VOICE selftest.log; exit 1; }
-          file dist/Click.app/Contents/MacOS/Click
+          file dist/Roxxe.app/Contents/MacOS/Roxxe
 
-      - name: Click Engine answers inside the finished app (small model)
+      - name: Roxxe Engine answers inside the finished app (small model)
         run: |
           if [ "$(uname -m)" != "x86_64" ]; then echo "Intel only for now"; exit 0; fi
-          grep -q "SELFTEST ENGINE OK" selftest.log || { echo "::error::Click Engine isn't inside the app"; grep ENGINE selftest.log; exit 1; }
+          grep -q "SELFTEST ENGINE OK" selftest.log || { echo "::error::Roxxe Engine isn't inside the app"; grep ENGINE selftest.log; exit 1; }
           mkdir -p "$RUNNER_TEMP/models"
           curl -sL -o "$RUNNER_TEMP/models/qwen2.5-0.5b-instruct-q8_0.gguf" \
             https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q8_0.gguf
-          dist/Click.app/Contents/MacOS/Click --engine-server --port 11436 --models "$RUNNER_TEMP/models" > engine.log 2>&1 &
+          dist/Roxxe.app/Contents/MacOS/Roxxe --engine-server --port 11436 --models "$RUNNER_TEMP/models" > engine.log 2>&1 &
           for i in $(seq 1 60); do curl -s localhost:11436/api/version && break; sleep 1; done
           curl -s localhost:11436/api/tags
           time curl -s localhost:11436/api/chat -d '{"model":"qwen2.5:0.5b","stream":false,"options":{"temperature":0,"num_predict":30},"messages":[{"role":"user","content":"What is the capital of France? One short sentence."}]}' | tee answer.json
-          grep -qi "paris" answer.json || { echo "::error::Click Engine didn't answer correctly"; cat engine.log; exit 1; }
+          grep -qi "paris" answer.json || { echo "::error::Roxxe Engine didn't answer correctly"; cat engine.log; exit 1; }
           curl -s localhost:11436/api/ps   # says whether the graphics chip is used (and why not)
           curl -s localhost:11436/api/chat -d '{"model":"qwen2.5:0.5b","stream":false,"format":{"type":"object","properties":{"city":{"type":"string","enum":["Paris","Rome"]}},"required":["city"]},"options":{"temperature":0},"messages":[{"role":"user","content":"Capital of France as JSON."}]}' | tee shaped.json
           python -c "import json; d=json.load(open('shaped.json')); assert json.loads(d['message']['content'])['city']=='Paris'; print('JSON answer OK')"
@@ -198,29 +198,29 @@ jobs:
           python packaging/ci/fake_ollama.py & sleep 2
           ver=$(python -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)', open('pc-companion/companion/__init__.py').read()).group(1))")
           echo "--- with the welcome showing (first start after an update) ---"
-          python packaging/ci/realstart.py --app dist/Click.app/Contents/MacOS/Click --home "$HOME/selftest" --seconds 60
+          python packaging/ci/realstart.py --app dist/Roxxe.app/Contents/MacOS/Roxxe --home "$HOME/selftest" --seconds 60
           echo "--- normal start, with the companion brain running ---"
-          python packaging/ci/realstart.py --app dist/Click.app/Contents/MacOS/Click --home "$HOME/selftest" --seconds 120 --version "$ver"
-          echo "--- an older Click is still running when a new one opens: the new one must take over ---"
-          HOME="$HOME/selftest" CLICK_CI_REALSTART=1 dist/Click.app/Contents/MacOS/Click > old-copy.log 2>&1 &
+          python packaging/ci/realstart.py --app dist/Roxxe.app/Contents/MacOS/Roxxe --home "$HOME/selftest" --seconds 120 --version "$ver"
+          echo "--- an older Roxxe is still running when a new one opens: the new one must take over ---"
+          HOME="$HOME/selftest" CLICK_CI_REALSTART=1 dist/Roxxe.app/Contents/MacOS/Roxxe > old-copy.log 2>&1 &
           sleep 25
-          python packaging/ci/realstart.py --app dist/Click.app/Contents/MacOS/Click --home "$HOME/selftest" --seconds 60 --version "$ver"
+          python packaging/ci/realstart.py --app dist/Roxxe.app/Contents/MacOS/Roxxe --home "$HOME/selftest" --seconds 60 --version "$ver"
 
       - name: Make the .dmg
         run: |
-          mkdir -p dmg && cp -R dist/Click.app dmg/ && ln -s /Applications dmg/Applications
+          mkdir -p dmg && cp -R dist/Roxxe.app dmg/ && ln -s /Applications dmg/Applications
           # hdiutil sometimes fails with "Resource busy" on GitHub's Macs; retry a few times
           for i in 1 2 3 4 5; do
-            hdiutil create -volname "Click" -srcfolder dmg -ov -format UDZO "Click-${{ matrix.name }}.dmg" && break
+            hdiutil create -volname "Roxxe" -srcfolder dmg -ov -format UDZO "Roxxe-${{ matrix.name }}.dmg" && break
             echo "hdiutil busy, retrying ($i)"; sleep $((i * 5))
           done
-          test -f "Click-${{ matrix.name }}.dmg"
-          ls -lh "Click-${{ matrix.name }}.dmg"
+          test -f "Roxxe-${{ matrix.name }}.dmg"
+          ls -lh "Roxxe-${{ matrix.name }}.dmg"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Click-${{ matrix.name }}
-          path: Click-${{ matrix.name }}.dmg
+          name: Roxxe-${{ matrix.name }}
+          path: Roxxe-${{ matrix.name }}.dmg
           retention-days: 14
 
       - name: Publish as a release
@@ -228,12 +228,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Click for Mac (build ${{ github.run_number }})
+          name: Roxxe for Mac (build ${{ github.run_number }})
           make_latest: true
-          files: Click-${{ matrix.name }}.dmg
+          files: Roxxe-${{ matrix.name }}.dmg
           body: |
-            **Which file:** Intel Mac (Core i5/i7/i9) -> `Click-Intel.dmg`. M1/M2/M3/M4 -> `Click-AppleSilicon.dmg`.
+            **Which file:** Intel Mac (Core i5/i7/i9) -> `Roxxe-Intel.dmg`. M1/M2/M3/M4 -> `Roxxe-AppleSilicon.dmg`.
             Needs macOS 14 (Sonoma) or newer.
 
-            **Install:** open the .dmg, drag Click into Applications, then open Click.
+            **Install:** open the .dmg, drag Roxxe into Applications, then open Roxxe.
             If macOS blocks it: System Settings -> Privacy & Security -> scroll down -> "Open Anyway".

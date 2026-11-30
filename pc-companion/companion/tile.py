@@ -1,8 +1,8 @@
-"""The Click tile: a small floating chat window in the top-right corner of the screen.
+"""The Roxxe tile: a small floating chat window in the top-right corner of the screen.
 
 - Frameless, rounded, stays on top (pin to turn that off), draggable by its header, resizable.
 - Close hides it; bring it back from the menu bar icon or with Cmd+Shift+Space (Ctrl+Shift+Space on Windows).
-- Before Click is ready it shows the setup screen (downloads, permissions); then the chat.
+- Before Roxxe is ready it shows the setup screen (downloads, permissions); then the chat.
 """
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ class Header(QWidget):
         lay.setSpacing(2)
         self.logo = QLabel()
         self.logo.setFixedSize(18, 18)
-        self.name = QLabel("Click")
+        self.name = QLabel("Roxxe")
         self.name.setStyleSheet("font-weight: 600; font-size: 13px;")
         self.status = QLabel("")
         self.status.setStyleSheet("color: #a1a1aa; font-size: 12px; padding-left: 6px;")
@@ -102,7 +102,7 @@ class Header(QWidget):
         self._spin = QTimer(self)
         self._spin.timeout.connect(lambda: self.update(self.logo.geometry().adjusted(-4, -4, 4, 4)))
         self._spin.start(50)
-        self.close_btn = IconButton("close", "Close (Click keeps running in the menu bar)")
+        self.close_btn = IconButton("close", "Close (Roxxe keeps running in the menu bar)")
         self.close_btn.clicked.connect(tile.hide_tile)
         for b in (self.pin, self.browser, self.minimize, self.close_btn):
             lay.addWidget(b)
@@ -166,9 +166,9 @@ class SetupView(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(22, 18, 22, 22)
         lay.setSpacing(10)
-        self.title = QLabel("Setting up Click")
+        self.title = QLabel("Setting up Roxxe")
         self.title.setStyleSheet("font-size: 17px; font-weight: 600;")
-        self.sub = QLabel("This happens once. Click downloads its AI model so everything runs privately on "
+        self.sub = QLabel("This happens once. Roxxe downloads its AI model so everything runs privately on "
                           "this computer.")
         self.sub.setWordWrap(True)
         self.sub.setStyleSheet("color: #8a8a94;")
@@ -192,7 +192,7 @@ class SetupView(QWidget):
         self.perm_box.setSpacing(6)
         lay.addLayout(self.perm_box)
         lay.addStretch()
-        self.cont = QPushButton("Start using Click")
+        self.cont = QPushButton("Start using Roxxe")
         self.cont.setCursor(Qt.PointingHandCursor)
         self.cont.setStyleSheet("QPushButton { background: #6d5dfc; color: white; border: none; border-radius: 9px;"
                                 " padding: 9px 14px; font-weight: 600; } QPushButton:disabled { background: #b9b2fd; }")
@@ -237,7 +237,7 @@ class SetupView(QWidget):
                 item.widget().deleteLater()
         if not rows:
             return
-        head = QLabel("Allow Click on this Mac")
+        head = QLabel("Allow Roxxe on this Mac")
         head.setStyleSheet("font-weight: 600; margin-top: 8px;")
         self.perm_box.addWidget(head)
         for name, why, granted, opener in rows:
@@ -399,7 +399,7 @@ class Tile(QWidget):
         self.url = url
         self.accent = accent
         self.pinned = True
-        self.setWindowTitle("Click")
+        self.setWindowTitle("Roxxe")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setMinimumSize(320, 360)
         self.frame = QWidget(self)
@@ -530,13 +530,13 @@ class Tile(QWidget):
         QDesktopServices.openUrl(QUrl(self.url))
 
     def show_chat(self, url: str | None = None):
-        """Load the chat. Until it answers, show "Starting Click…" and keep retrying (never an error page)."""
+        """Load the chat. Until it answers, show "Starting Roxxe…" and keep retrying (never an error page)."""
         if url:
             self.url = url
         self._want_chat = True
         self._tries = 0
         if self.stack.currentWidget() is not self.web:
-            self.setup.title.setText("Starting Click…")
+            self.setup.title.setText("Starting Roxxe…")
             self.setup.sub.setText("Getting everything ready. This takes a few seconds on the first start.")
             self.setup.set_progress(None, "")
             self.setup.cont.hide()
@@ -557,7 +557,7 @@ class Tile(QWidget):
             self.setup.title.setText("The full chat window can't load yet")
             err = getattr(getattr(self, "hub", None), "last_error", "")
             self.setup.sub.setText(_diagnose(self.url) + (f"\n\nError: {err}" if err else "") + "\n\nYou can still chat: click the orb in the top-right "
-                                   "to open Ask Click. Details: ~/Library/Application Support/ClickCompanion/companion.log")
+                                   "to open Ask Roxxe. Details: ~/Library/Application Support/Roxxe/companion.log")
         QTimer.singleShot(1500, self._load)
 
     def show_setup(self):
@@ -586,9 +586,9 @@ def _diagnose(url: str) -> str:
 
     try:
         httpx.get(url + "/api/status", timeout=3).raise_for_status()
-        msg = "Click's chat part is running, but this window couldn't display it (a web view problem)."
+        msg = "Roxxe's chat part is running, but this window couldn't display it (a web view problem)."
     except Exception as exc:  # noqa: BLE001
-        msg = f"Click's chat part isn't answering ({exc.__class__.__name__}). It restarts itself automatically."
+        msg = f"Roxxe's chat part isn't answering ({exc.__class__.__name__}). It restarts itself automatically."
     logging.getLogger("click.tile").warning("chat window not loading: %s", msg)
     return msg
 

@@ -1,7 +1,7 @@
-"""Ask Click: the native panel that opens when you click the floating orb.
+"""Ask Roxxe: the native panel that opens when you click the floating orb.
 
-Type a question, the answer streams in right there. Approvals ("Click wants to read a file")
-appear as buttons. "Open full chat" opens the bigger chat window. This panel talks to Click's chat
+Type a question, the answer streams in right there. Approvals ("Roxxe wants to read a file")
+appear as buttons. "Open full chat" opens the bigger chat window. This panel talks to Roxxe's chat
 part directly, so it works even if the full chat window can't load.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ GOO_M = 16     # a slim glow around it (less to cover your screen)
 
 
 class _Link(QObject):
-    """WebSocket connection to Click's chat part, on a background thread."""
+    """WebSocket connection to Roxxe's chat part, on a background thread."""
 
     event = Signal(dict)
 
@@ -78,7 +78,7 @@ class QuickAsk(QWidget):
         self.conversation_id = None
         self.answer = ""
         self.busy = False
-        self._bubble = None  # Click's message being written right now
+        self._bubble = None  # Roxxe's message being written right now
         self.link = _Link(url)
         self.link.event.connect(self._on_event)
         self.stop_fn = lambda: None  # set by the app: stops lessons, tasks, music, speech on this computer
@@ -95,7 +95,7 @@ class QuickAsk(QWidget):
         # header: status on the left; small text buttons on the right
         head = QHBoxLayout()
         head.setSpacing(2)
-        self.status = QLabel("Connecting to Click…")
+        self.status = QLabel("Connecting to Roxxe…")
         self.status.setStyleSheet("color: rgba(255,255,255,0.55); font-size: 11.5px;")
         self.new = self._link_btn("New", "Start a new conversation", self._new)
         self.size_btn = self._link_btn("Bigger", "Make this chat bigger or smaller", self.toggle_size)
@@ -139,7 +139,7 @@ class QuickAsk(QWidget):
         chip_row.addStretch()
         # input row: text, mic, and Stop while working
         self.input = QLineEdit()
-        self.input.setPlaceholderText("Ask or tell Clicky anything…")
+        self.input.setPlaceholderText("Ask or tell Roxxe anything…")
         self.input.returnPressed.connect(self._send)
         self._typing = QTimer(self)
         self._typing.setSingleShot(True)
@@ -152,11 +152,11 @@ class QuickAsk(QWidget):
             f" border-radius: 12px; padding: 9px 12px; font-size: 14px; selection-background-color: {accent}; }}"
             f"QLineEdit:focus {{ border-color: {accent}; }}")
         self.mic = MicButton(accent)
-        self.mic.setToolTip("Talk to Clicky (Control + Space)")
+        self.mic.setToolTip("Talk to Roxxe (Control + Space)")
         self.mic.clicked.connect(self.talk.emit)
         self.stop = QPushButton("Stop")
         self.stop.setCursor(Qt.PointingHandCursor)
-        self.stop.setToolTip("Stop whatever Clicky is doing")
+        self.stop.setToolTip("Stop whatever Roxxe is doing")
         self.stop.setStyleSheet("QPushButton { background: rgba(248,113,113,0.18); color: #fecaca; border: 1px solid "
                                 "rgba(248,113,113,0.55); border-radius: 12px; padding: 8px 12px; font-size: 13px; }"
                                 "QPushButton:hover { background: rgba(248,113,113,0.32); }")
@@ -336,7 +336,7 @@ class QuickAsk(QWidget):
         self.input.setFocus()
 
     def stop_all(self):
-        """The Stop button: stop the answer AND whatever Clicky is doing on this computer."""
+        """The Stop button: stop the answer AND whatever Roxxe is doing on this computer."""
         self.link.send({"type": "stop"})
         try:
             self.stop_fn()
@@ -407,7 +407,7 @@ class QuickAsk(QWidget):
             self.input.setPlaceholderText("Listening… just talk")
             self.set_status(note or "Listening…")
         else:
-            self.input.setPlaceholderText("Ask or tell Clicky anything…")
+            self.input.setPlaceholderText("Ask or tell Roxxe anything…")
             if note:
                 self.set_status(note)
 
@@ -455,7 +455,7 @@ class QuickAsk(QWidget):
         if kind == "link":
             if not self.busy:
                 err = getattr(self, "hub_error", lambda: "")()
-                self.set_status("Ready" if ev["ok"] else (f"Problem: {err[:120]}" if err else "Connecting to Click…"))
+                self.set_status("Ready" if ev["ok"] else (f"Problem: {err[:120]}" if err else "Connecting to Roxxe…"))
         elif kind == "conversation":
             self.conversation_id = ev.get("id")
         elif kind == "token" and self.busy:
@@ -468,7 +468,7 @@ class QuickAsk(QWidget):
             self.set_status(ev.get("caption") or "Working…")
         elif kind == "confirm_request":
             self._clear_actions()
-            ask = QLabel(ev.get("title", "Click wants to do something"))
+            ask = QLabel(ev.get("title", "Roxxe wants to do something"))
             ask.setWordWrap(True)
             ask.setStyleSheet("color: #fff; font-size: 12.5px;")
             self.actions.addWidget(ask, 1)
@@ -505,12 +505,12 @@ class QuickAsk(QWidget):
                     self._voice_turn or getattr(self, "speak_enabled", lambda: False)()):
                 from .voice import speak as say_it
 
-                say_it(answer)  # you asked out loud: Clicky answers out loud
+                say_it(answer)  # you asked out loud: Roxxe answers out loud
             self._voice_turn = False
 
 
 class MicButton(QPushButton):
-    """A round microphone button that glows while Clicky is listening."""
+    """A round microphone button that glows while Roxxe is listening."""
 
     def __init__(self, accent: str):
         super().__init__()

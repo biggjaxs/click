@@ -35,7 +35,7 @@ _OWN_PID = os.getpid()
 
 
 def _is_own(element) -> bool:
-    """True if this accessibility element belongs to Click itself."""
+    """True if this accessibility element belongs to Roxxe itself."""
     if AXUIElementGetPid is None or element is None:
         return False
     try:
@@ -46,9 +46,9 @@ def _is_own(element) -> bool:
 
 
 def _attr(element, name):
-    # Asking macOS about Click's OWN windows from a background thread makes macOS close Click instantly
+    # Asking macOS about Roxxe's OWN windows from a background thread makes macOS close Roxxe instantly
     # (AppKit answers those questions on our main thread). Helpers that run in the background
-    # (the pop-up helper, the screen index...) therefore never look at Click's own windows.
+    # (the pop-up helper, the screen index...) therefore never look at Roxxe's own windows.
     if threading.current_thread() is not threading.main_thread() and _is_own(element):
         return None
     err, value = AXUIElementCopyAttributeValue(element, name, None)
@@ -310,7 +310,7 @@ class MacPlatform(Platform):
         ws = NSWorkspace.sharedWorkspace()
         front = ws.frontmostApplication()
         if front is None or front.processIdentifier() == _OWN_PID:
-            return None  # Click itself is in front: nothing to rescue
+            return None  # Roxxe itself is in front: nothing to rescue
         app = AXUIElementCreateApplication(front.processIdentifier())
         win = _attr(app, "AXFocusedWindow")
         if win is None:
@@ -450,7 +450,7 @@ class MacPlatform(Platform):
             log.warning("could not raise the overlay window")
 
     def raise_overlay(self, widget) -> None:
-        """Bring Clicky's layer back to the very front (other apps, full-screen apps and display sleep
+        """Bring Roxxe's layer back to the very front (other apps, full-screen apps and display sleep
         can push it back)."""
         if not _real_display():
             return

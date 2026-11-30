@@ -5,7 +5,7 @@ Measured with tools/evals/bench.py (real models, 4-core test box): asking the sm
 
     kind          what it is                                  how it's answered
     -----------   -----------------------------------------   ------------------------------------------------
-    word_problem  numbers + "how much / how many / each..."   the AI writes the arithmetic, Click's calculator
+    word_problem  numbers + "how much / how many / each..."   the AI writes the arithmetic, Roxxe's calculator
                                                               does it (10/10 vs ~6/10), ~2 s
     reasoning     puzzles, trick questions, "which is ..."    the mid-size model thinks in a few hidden lines,
                                                               then answers (6/8 vs 4/8); may take a few seconds
@@ -122,7 +122,7 @@ _STOP = set("what whats where when which who whos whose does that this those the
 
 
 def evidence(text: str, *sources: str) -> bool:
-    """Is there anything about this personal question in what Click knows (memories, this chat, the screen)?"""
+    """Is there anything about this personal question in what Roxxe knows (memories, this chat, the screen)?"""
     words = {w for w in re.findall(r"[a-z]{4,}", (text or "").lower()) if w not in _STOP}
     if not words:
         return True  # nothing to check against: let the model answer from context

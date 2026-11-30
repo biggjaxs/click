@@ -1,5 +1,5 @@
-"""Training examples for Click's request planner: thousands of everyday ways of asking Click to do things, each
-paired with the exact steps Click should take (labelled by Click's own rules, so every label is correct), plus
+"""Training examples for Roxxe's request planner: thousands of everyday ways of asking Roxxe to do things, each
+paired with the exact steps Roxxe should take (labelled by Roxxe's own rules, so every label is correct), plus
 questions and chat that must NOT turn into actions.
 
     python tools/training/make_dataset.py            # -> tools/training/click_planner.jsonl (chat format)
@@ -91,7 +91,7 @@ def examples(n: int = 3000):
             continue
         p = language.plan(req, language.DialogState())
         if not p:
-            continue  # only requests Click's rules understand for sure: every label is right
+            continue  # only requests Roxxe's rules understand for sure: every label is right
         seen.add(req)
         answer = json.dumps({"steps": p["plan"]}, ensure_ascii=False)
         out.append({"messages": [{"role": "system", "content": system}, {"role": "user", "content": req},

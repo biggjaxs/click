@@ -1,9 +1,9 @@
 """First-run setup, with progress, so nobody needs the Terminal:
 
 1. Make sure Ollama (the engine that runs AI models) is installed and running; install it if not.
-2. Download Click's AI model and its small memory model, showing progress.
+2. Download Roxxe's AI model and its small memory model, showing progress.
 3. Load the model so the first question is fast.
-4. (Mac) Check the permissions Click needs and offer buttons to open the right settings.
+4. (Mac) Check the permissions Roxxe needs and offer buttons to open the right settings.
 """
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ class SetupWorker(QObject):
             self.progress.emit(None, "Installing Ollama…")
             subprocess.run([str(exe), "/SILENT"], check=True)
         else:
-            raise RuntimeError("Install Ollama from https://ollama.com, then reopen Click.")
+            raise RuntimeError("Install Ollama from https://ollama.com, then reopen Roxxe.")
 
     def _start_ollama(self) -> None:
         if sys.platform == "darwin":
@@ -130,20 +130,20 @@ class SetupWorker(QObject):
                 self._install_ollama()
                 version = self._wait_up(90)
             if not version:
-                raise RuntimeError("Ollama didn't start. Open the Ollama app once, then reopen Click.")
+                raise RuntimeError("Ollama didn't start. Open the Ollama app once, then reopen Roxxe.")
             parts = tuple(int(x) for x in version.split("-")[0].split(".")[:3] if x.isdigit())
             if parts and parts < MIN_OLLAMA:
-                raise RuntimeError(f"Ollama {version} is too old. Open Ollama and let it update, then reopen Click.")
+                raise RuntimeError(f"Ollama {version} is too old. Open Ollama and let it update, then reopen Roxxe.")
             self.step.emit("engine", "AI engine (Ollama)", "done")
             installed = self._installed()
             for i, model in enumerate(self.models + [EMBED_MODEL]):
                 key = f"model{i}"
-                label = "Memory model" if model == EMBED_MODEL else f"Click's brain ({model})"
+                label = "Memory model" if model == EMBED_MODEL else f"Roxxe's brain ({model})"
                 if model in installed:
                     self.step.emit(key, label, "done")
                     continue
                 self.step.emit(key, label, "active")
-                self._pull(model, "Downloading " + ("memory model" if model == EMBED_MODEL else "Click's brain"))
+                self._pull(model, "Downloading " + ("memory model" if model == EMBED_MODEL else "Roxxe's brain"))
                 self.step.emit(key, label, "done")
             self.step.emit("warm", "Getting ready", "active")
             self.progress.emit(None, "Loading the model into memory…")
@@ -191,7 +191,7 @@ def run_setup(view, ollama_url: str, models: list[str], on_done) -> QThread:
 
 
 def mac_permission_rows(platform) -> list[tuple[str, str, bool, object]]:
-    """Status of the three macOS permissions Click uses, each with a button to open its settings."""
+    """Status of the three macOS permissions Roxxe uses, each with a button to open its settings."""
     if sys.platform != "darwin":
         return []
 
@@ -200,9 +200,9 @@ def mac_permission_rows(platform) -> list[tuple[str, str, bool, object]]:
 
     problems = " ".join(platform.check_permissions())
     return [
-        ("Screen Recording", "So Click can see your screen when you ask.",
+        ("Screen Recording", "So Roxxe can see your screen when you ask.",
          "Screen Recording" not in problems, opener("Privacy_ScreenCapture")),
-        ("Accessibility", "So Click's cursor can find buttons and click when you approve.",
+        ("Accessibility", "So Roxxe's cursor can find buttons and click when you approve.",
          "Accessibility" not in problems, opener("Privacy_Accessibility")),
         ("Input Monitoring", "For the Ctrl+Alt+Esc stop key.",
          _input_monitoring_ok(), opener("Privacy_ListenEvent")),

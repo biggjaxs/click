@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  Try Click on a Mac WITHOUT a Raspberry Pi.
+#  Try Roxxe on a Mac WITHOUT a Raspberry Pi.
 #  Runs the "box" part (chat app + memory) on this Mac too, at http://127.0.0.1:8080
 #
 #  First run the Companion installer once:
 #      bash ~/Downloads/click/pc-companion/scripts/install-mac.command
-#  Then run this (and again any time you want to start Click):
+#  Then run this (and again any time you want to start Roxxe):
 #      bash ~/Downloads/click/scripts/try-on-mac.command
 #  Stop it with Ctrl+C in this Terminal window.
 #
@@ -47,8 +47,8 @@ step "Downloading the small backup and memory models (first time only)"
 "$OLLAMA" pull all-minilm
 ok
 
-step "Pointing the Click Companion at this Mac"
-SETTINGS="$HOME/Library/Application Support/ClickCompanion/settings.json"
+step "Pointing the Roxxe Companion at this Mac"
+SETTINGS="$HOME/Library/Application Support/Roxxe/settings.json"
 mkdir -p "$(dirname "$SETTINGS")"
 "$PY" - "$SETTINGS" "127.0.0.1:$PORT" <<'PY'
 import json, sys
@@ -58,10 +58,10 @@ data = json.loads(p.read_text()) if p.exists() else {}
 data["pi_host"] = host
 p.write_text(json.dumps(data, indent=2))
 PY
-launchctl kickstart -k "gui/$(id -u)/com.click.companion" 2>/dev/null || true
+launchctl kickstart -k "gui/$(id -u)/com.roxxe.companion" 2>/dev/null || true
 ok
 
-step "Starting Click at http://127.0.0.1:$PORT  (press Ctrl+C here to stop)"
+step "Starting Roxxe at http://127.0.0.1:$PORT  (press Ctrl+C here to stop)"
 mkdir -p "$DATA"
 (sleep 4 && open "http://127.0.0.1:$PORT") &
 cd "$HUB"

@@ -98,8 +98,8 @@ LEARNED_RE = re.compile(r"\b(?:what\s+(?:have\s+you|do\s+you)\s+(?:learned|learn
 
 
 class Reply(str):
-    """A finished answer from Clicky's own quick paths: sent straight to the user, no AI model needed
-    (this is what makes "where is X" / "open X" / "show me Clicky" answer in about a second)."""
+    """A finished answer from Roxxe's own quick paths: sent straight to the user, no AI model needed
+    (this is what makes "where is X" / "open X" / "show me Roxxe" answer in about a second)."""
 
 
 SCREEN_INTENT = re.compile(
@@ -117,7 +117,7 @@ BRIEF_NOTE = ("(Reply in at most two short sentences: this answer shows in a sma
               "\"Open the full chat for more.\")")
 
 
-DETAIL_NOTE = ("(This shows in Click's small chat: explain clearly in up to 8 short lines. Use a short numbered list "
+DETAIL_NOTE = ("(This shows in Roxxe's small chat: explain clearly in up to 8 short lines. Use a short numbered list "
                "for steps and plain words for a beginner. No long introductions.)")
 _DETAIL_RE = re.compile(r"\b(?:explain|how\s+(?:does|do|did|can|would|should|to)|why|what(?:'s|\s+is)\s+the\s+difference|"
                         r"compare|difference\s+between|step[-\s]by[-\s]step|walk\s+me|teach|tell\s+me\s+(?:about|more)|"
@@ -165,18 +165,18 @@ _SMALL_TALK = [
     (r"(?:bye|goodbye|see ya|see you|later|good night|gn|cya)",
      ["Bye! I'm here whenever you need me.", "See you later!"]),
     (r"(?:who are you|what are you|what'?s your name|who made you)",
-     ["I'm Click, your assistant on this Mac. Clicky is my cursor: I can show you where things are, teach you "
+     ["I'm Roxxe, your assistant on this Mac. Roxxe is my cursor: I can show you where things are, teach you "
       "apps step by step, and do things for you."]),
     (r"(?:what can you do|what do you do|help|what are your features)",
      ["I can answer questions, open apps, play music, write notes, set reminders and timers, summarize what you're "
-      "reading, and teach you any app step by step while Clicky points at the buttons. Try "
+      "reading, and teach you any app step by step while Roxxe points at the buttons. Try "
       "“teach me how to make a folder”."]),
 ]
 
 
 def small_talk(text: str) -> str | None:
     """Greetings, thanks, "ok": answered instantly (no AI needed for these). "Good morning" is left for the
-    morning briefing and "hey Clicky" for bringing Clicky out."""
+    morning briefing and "hey Roxxe" for bringing Roxxe out."""
     import random
 
     t = re.sub(r"[\s!.?,~]+$", "", (text or "").strip().lower())
@@ -296,7 +296,7 @@ class Orchestrator:
         try:
             base = cfg.system_prompt_path.read_text()
         except OSError:
-            base = "You are Click, a friendly private AI assistant."
+            base = "You are Roxxe, a friendly private AI assistant."
         name = self.deps.db.get_setting("assistant_name", cfg.assistant_name)
         parts = [base.replace("{name}", name)]
         if backend_source == "pi":
@@ -317,7 +317,7 @@ class Orchestrator:
             return
         try:
             st.live = await self.deps.link.request("system", "state", {}, timeout=4)
-        except Exception:  # noqa: BLE001 - older Clicky or a hiccup: carry on without it
+        except Exception:  # noqa: BLE001 - older Roxxe or a hiccup: carry on without it
             st.live = {}
         self.live = st.live
 
@@ -328,7 +328,7 @@ class Orchestrator:
         if f.get("active"):
             bits.append(f"a focus timer is running ({f.get('minutes_left')} of {f.get('minutes_total')} minutes left)")
         if live.get("recording"):
-            bits.append(f"Clicky is recording a skill called \"{live['recording']}\"")
+            bits.append(f"Roxxe is recording a skill called \"{live['recording']}\"")
         if live.get("lesson"):
             ls = live["lesson"]
             bits.append(f"a lesson \"{ls.get('title')}\" is on step {ls.get('step')} of {ls.get('total')}")
@@ -339,7 +339,7 @@ class Orchestrator:
         if fr.get("app"):
             bits.append(f"the app in front is {fr['app']}" + (f" (\"{fr['title']}\")" if fr.get("title") else ""))
         if live.get("paused"):
-            bits.append("Click is paused")
+            bits.append("Roxxe is paused")
         return "; ".join(bits) or "nothing special"
 
     def _context_block(self, recalled: dict, conv_id: int | None, has_tools: bool, screen: dict | None) -> str:
@@ -542,7 +542,7 @@ class Orchestrator:
             point_note = await self._rescue(rescue_q.group("app"), rescue_q.group("msg"),
                                             [b.strip() for b in rescue_q.group("b").split("|") if b.strip()], send)
         if lesson_q and point_note is None and backend.source == "pc":
-            # a question in the middle of a lesson: if it's "where is ...", Clicky points; otherwise answer it
+            # a question in the middle of a lesson: if it's "where is ...", Roxxe points; otherwise answer it
             # about this step (never start a new task or lesson by accident)
             point_note = await self._direct_point(lesson_q.group("q"), send)
             if point_note is None:
@@ -614,7 +614,7 @@ class Orchestrator:
                                                  preapproved=bool(getattr(state, "routine", False))) \
                 if backend.source == "pc" else None
         if point_note is None and backend.source == "pc" and not self._remembered(text, recalled):
-            point_note = await self._direct_point(text, send)  # (not when it's something Click remembers)
+            point_note = await self._direct_point(text, send)  # (not when it's something Roxxe remembers)
         if point_note is None and state.route == "personal" and not incognito:
             known = " ".join(str(i.get("text") if isinstance(i, dict) else i)
                              for i in recalled.get("core", []) + recalled.get("relevant", []))
@@ -664,30 +664,30 @@ class Orchestrator:
         return {"answer": answer, "source": source, "model": model, "ms": total_ms}
 
     async def _summon_clicky(self, text: str, send) -> str | None:
-        """Clicky (Click's cursor) appears whenever it's mentioned. 'Show me Clicky' / 'hey Clicky' brings it
+        """Roxxe (Roxxe's cursor) appears whenever it's mentioned. 'Show me Roxxe' / 'hey Roxxe' brings it
         to the middle of the screen. Returns a note only for a pure summon (otherwise the request goes on)."""
         deps = self.deps
         if not deps.permissions.enabled("cursor"):
-            await send({"type": "notice", "text": "Clicky (the cursor) is turned off in Permissions."})
+            await send({"type": "notice", "text": "Roxxe (the cursor) is turned off in Permissions."})
             return None
         pure = is_summon(text)
         try:
-            await deps.link.request("cursor", "summon", {"label": "Hi! I'm Clicky." if pure else "Clicky here",
+            await deps.link.request("cursor", "summon", {"label": "Hi! I'm Roxxe." if pure else "Roxxe here",
                                                          "center": pure}, timeout=15)
         except PcError as exc:
-            await send({"type": "notice", "text": f"Clicky couldn't appear: {exc}"})
+            await send({"type": "notice", "text": f"Roxxe couldn't appear: {exc}"})
             return None
         if pure:
             await send({"type": "tool", "name": "ghost_move", "status": "done"})
-            return Reply("Hi, I'm Clicky! I can point at anything on your screen, open apps, play music and write "
-                         "notes. Try \u201cwhere is Wi\u2011Fi?\u201d or \u201copen Notes with Clicky\u201d.")
+            return Reply("Hi, I'm Roxxe! I can point at anything on your screen, open apps, play music and write "
+                         "notes. Try \u201cwhere is Wi\u2011Fi?\u201d or \u201copen Notes with Roxxe\u201d.")
         return None
 
     async def _direct_task(self, text: str, send, conversation_id=None, preapproved: bool = False) -> str | None:
         """Everyday requests to DO things: "open Notes, make a new note and write a paragraph on X",
         "close it", "play Levitating then turn the volume up", "do it again". The language layer turns the
         sentence into steps (pronouns resolved from this conversation); anything it can't read goes to
-        the AI planner; writing is composed by the AI; then Clicky runs every step in one go."""
+        the AI planner; writing is composed by the AI; then Roxxe runs every step in one go."""
         deps = self.deps
         if not (deps.link.connected and deps.permissions.enabled("input_actions")):
             return None
@@ -738,7 +738,7 @@ class Orchestrator:
         return Reply(msg)
 
     async def _guide(self, text: str, send) -> "Reply | None":
-        """A live lesson: Clicky looks at the real screen at every step and points; the user clicks (tutor.py)."""
+        """A live lesson: Roxxe looks at the real screen at every step and points; the user clicks (tutor.py)."""
         from .tutor import Lesson
 
         deps = self.deps
@@ -746,7 +746,7 @@ class Orchestrator:
         if not (found and deps.link.connected and deps.permissions.enabled("cursor")):
             return None
         title, steps = found
-        if not steps:  # a skill you taught Clicky?
+        if not steps:  # a skill you taught Roxxe?
             try:
                 lib = (await deps.link.request("skills", "library", {"op": "find", "query": title},
                                                timeout=15)).get("skill")
@@ -759,7 +759,7 @@ class Orchestrator:
         if not steps and deps.permissions.enabled("web_search"):
             # background knowledge for complex apps; the lesson starts right away and uses it once it's ready
             reference = asyncio.create_task(self._lesson_reference(title, None))
-        await send({"type": "tool", "name": "click", "status": "running", "caption": f"{title}: follow Clicky"})
+        await send({"type": "tool", "name": "click", "status": "running", "caption": f"{title}: follow Roxxe"})
         self.lesson_active = True
         backend = deps.pc_backend
 
@@ -776,7 +776,7 @@ class Orchestrator:
                 levels[lesson.app_name] = levels.get(lesson.app_name, 0) + 1  # one more thing learned in this app
                 deps.db.set_setting("skill_levels", levels)
         except PcError as exc:
-            written = f"(Clicky couldn't show it on screen: {exc})"
+            written = f"(Roxxe couldn't show it on screen: {exc})"
             await send({"type": "token", "text": written})
         finally:
             self.lesson_active = False
@@ -806,7 +806,7 @@ class Orchestrator:
         return None
 
     def _learned_line(self) -> str:
-        """What Click has learned about their computer use (cached for 10 minutes)."""
+        """What Roxxe has learned about their computer use (cached for 10 minutes)."""
         cached = getattr(self, "_learned", None)
         if cached and time.time() - cached[0] < 600:
             return cached[1]
@@ -963,7 +963,7 @@ class Orchestrator:
         return Reply(direct) if direct else buddy.context_for(hits)
 
     async def summarize_call(self, payload: dict) -> str | None:
-        """A call the user asked Clicky to summarize: key points, decisions, to-dos. Saved to a chat and to memory.
+        """A call the user asked Roxxe to summarize: key points, decisions, to-dos. Saved to a chat and to memory.
         Long calls are summarized in parts first (each part fits what the model can read at once)."""
         deps = self.deps
         words = str(payload.get("transcript", "")).split()
@@ -1094,7 +1094,7 @@ class Orchestrator:
         await send({"type": "tool", "name": "click", "status": "done"})
         tail = (f" I'm pointing at **{button}**: that's the one to press." if pointed
                 else (f" Press **{button}**." if button in buttons else ""))
-        return Reply((explanation or "That message is from the app, not from Click.") + tail)
+        return Reply((explanation or "That message is from the app, not from Roxxe.") + tail)
 
     async def _lesson_reference(self, title: str, send) -> str:
         """For apps the small AI doesn't know well (Blender, Photoshop, Excel...): read a real tutorial first."""
@@ -1172,7 +1172,7 @@ class Orchestrator:
 
     @staticmethod
     def _remembered(text: str, recalled: dict) -> bool:
-        """'where's my wifi password?' when Click remembers where it is: answer from memory, don't search the screen."""
+        """'where's my wifi password?' when Roxxe remembers where it is: answer from memory, don't search the screen."""
         if not re.search(r"\bmy\b|\bi\b", text or "", re.I):
             return False
         words = {w for w in re.findall(r"[a-z]{4,}", (text or "").lower()) if w not in ("where", "what", "which", "that",
@@ -1311,7 +1311,7 @@ class Orchestrator:
         return rows[0]["content"] if rows else ""
 
     async def _solve_word_problem(self, text: str, send) -> "Reply | None":
-        """The AI writes the arithmetic; Click's calculator works it out (small models slip on arithmetic)."""
+        """The AI writes the arithmetic; Roxxe's calculator works it out (small models slip on arithmetic)."""
         msgs = [{"role": "system", "content": think.PAL_PROMPT}, {"role": "user", "content": text}]
         await send({"type": "tool", "name": "think", "status": "running", "caption": "Working it out\u2026"})
         out = []
@@ -1347,7 +1347,7 @@ class Orchestrator:
         return Reply(answer) if answer else None
 
     async def _direct_point(self, text: str, send) -> str | None:
-        """'Show me where X is' / 'open X': find X ourselves and move Click's cursor there (and for
+        """'Show me where X is' / 'open X': find X ourselves and move Roxxe's cursor there (and for
         'open', click it after the user's OK). Reliable and fast; doesn't depend on a small model
         choosing tools. Returns a note for the model, or None if this isn't such a request."""
         deps = self.deps
@@ -1376,9 +1376,9 @@ class Orchestrator:
                 return None  # e.g. "where is the weather today?" - a normal question, answer it normally
             hint = found.get("permission_problem") or ""
             if hint:
-                await send({"type": "notice", "text": "Clicky can't see your screen's buttons yet. " + hint})
+                await send({"type": "notice", "text": "Roxxe can't see your screen's buttons yet. " + hint})
             if hint:
-                return Reply(f"I couldn't find \u201c{target}\u201d because Clicky can't see your screen yet. {hint}")
+                return Reply(f"I couldn't find \u201c{target}\u201d because Roxxe can't see your screen yet. {hint}")
             return Reply(f"I couldn't find \u201c{target}\u201d on your screen right now. If it's an app, try "
                          f"\u201copen {target}\u201d.")
         await send({"type": "tool", "name": "find_ui_element", "status": "done"})
@@ -1407,10 +1407,10 @@ class Orchestrator:
                 await send({"type": "tool", "name": "click", "status": "failed", "error": str(exc)})
                 return Reply(f"I pointed at {name} but didn't click it: {exc}")
         return Reply(note or (f"Here's {name}" + (f" in the {where}" if where in ("Dock", "Menu bar", "Desktop")
-                                                      else "") + ". Clicky is pointing at it."))
+                                                      else "") + ". Roxxe is pointing at it."))
 
     # ---- answering while you type -----------------------------------------------------------------------
-    # As you type a plain question, Click quietly works out the answer for what you've typed so far. If you
+    # As you type a plain question, Roxxe quietly works out the answer for what you've typed so far. If you
     # press Enter on exactly that, the answer is already there (or already half done). Nothing is ever DONE
     # on your computer before you press Enter: guesses only cover questions, never actions.
     @staticmethod
@@ -1505,7 +1505,7 @@ class Orchestrator:
         return Reply(sp["answer"]) if sp["answer"].strip() else None
 
     async def warm_instructions(self) -> None:
-        """When the computer connects: have both models read Click's standing instructions once, so the first
+        """When the computer connects: have both models read Roxxe's standing instructions once, so the first
         question doesn't wait for that (it's the slow part on processor-only Macs)."""
         if getattr(self, "_warmed_at", 0) and time.time() - self._warmed_at < 600:
             return
@@ -1641,10 +1641,10 @@ class Orchestrator:
                         model = ev.get("model", model)
             except (PcError, BackendUnavailable) as exc:
                 if source == "pc" and os.environ.get("CLICK_STANDALONE"):
-                    # No Pi box: the computer IS Click, so there's no backup to switch to.
-                    await send({"type": "error", "message": "Click's AI engine is taking too long to answer. "
+                    # No Pi box: the computer IS Roxxe, so there's no backup to switch to.
+                    await send({"type": "error", "message": "Roxxe's AI engine is taking too long to answer. "
                                 "It may still be starting up: try again in a moment. If it keeps happening, "
-                                "choose Check Clicky\u2026 in the menu bar."})
+                                "choose Check Roxxe\u2026 in the menu bar."})
                     answer_parts.append("(Sorry, the AI engine didn't answer in time. Please try again.)")
                     break
                 if source == "pc":

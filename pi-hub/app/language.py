@@ -1,7 +1,7 @@
-"""Clicky's language understanding: turn everyday English into a short plan of steps.
+"""Roxxe's language understanding: turn everyday English into a short plan of steps.
 
 How it works (the same idea big assistants use, done locally and instantly):
-1. Rewrite: drop polite wrappers ("can you…", "could you please…", "for me", "have Clicky…").
+1. Rewrite: drop polite wrappers ("can you…", "could you please…", "for me", "have Roxxe…").
 2. Resolve references from the conversation so far: "it", "that", "there", "again", "the same song".
 3. Split one request into single steps: "open Notes, make a new note and write X" -> 3 clauses.
 4. Read each clause (open / close / write / type / play / pause / search / settings …) and merge them
@@ -45,7 +45,7 @@ _POLITE_LEAD = re.compile(
     r"(?:please|pls|plz|kindly|just|quickly|go ahead and|let's|lets)\s+|"
     r"i(?:'d| would)? (?:like|love|want|need) (?:you )?to\s+|i want you to\s+|i need you to\s+|"
     r"(?:help me|try to|try and|be able to|i'd like to|i wanna|i want to|i need to)\s+|"
-    r"(?:click|clicky)[,!:\s]+)+", re.I)
+    r"(?:click|clicky|roxxe|roxy|roxie|roxi|rocksy)[,!:\s]+)+", re.I)
 _POLITE_TAIL = re.compile(r"(?<!\bsaying)(?<!\bsays)(?<!\bwith)(?<!\bsay)(?:[,\s]+(?:for me|please|pls|plz|thanks|thank you|thx|ty|right now|now|real quick|quickly|"
                           r"a bit|a little(?: bit)?|a tad|asap|rn|"
                           r"if you can|if you could|on my (?:mac|computer|laptop|screen)|okay|ok))+[\s?.!]*$", re.I)
@@ -315,7 +315,7 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
         return [{"skill": "open_file", "query": f"~/{name}" if name != "Applications" else "/Applications"}]
     # how people describe a message: "shoot sarah a text saying...", "tell john I'm on my way", "let mom know...",
     # "ask mike if he wants pizza", "reply to sarah saying ok", "imessage jen see you soon"
-    _not_me = r"(?!(?:me|us|you|yourself|clicky|click|a|an|the|some|another)\b)"
+    _not_me = r"(?!(?:me|us|you|yourself|clicky|click|roxxe|roxy|roxie|roxi|rocksy|a|an|the|some|another)\b)"
     m = re.match(r"^(?:hit up|hit|holler at|ping|message|text)\s+" + _not_me + r"(?P<to>(?:my\s+)?[A-Za-z][\w'-]*)\s+"
                  r"(?:and\s+)?(?:tell (?:him|her|them)|say|saying|let (?:him|her|them) know)\s+(?:that\s+)?(?P<x>.{2,})$", c, re.I)
     if m:
@@ -440,7 +440,7 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
     if re.match(r"^(?:move|put|send|throw)\s+(?:this|the|that|my)?\s*(?:window|app)?\s*(?:over\s+)?to\s+(?:the\s+)?"
                 r"(?:other|second|next|left|right|external|big)\s+(?:screen|monitor|display)$", low):
         return [{"skill": "move_window"}]
-    # undo the last thing Click did
+    # undo the last thing Roxxe did
     if re.match(r"^(?:undo|undo (?:that|it|this|the last (?:thing|one|step))|take (?:that|it) back|put (?:it|that|things?) back|"
                 r"change (?:it|that) back|revert (?:that|it)?|reverse (?:that|it)|go back to how it was|"
                 r"(?:how (?:do|can) i |can (?:you|i) |please )?(?:get|bring) (?:it|that|that thing|this|them|those) back|"
@@ -536,7 +536,7 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
 
 
 def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
-    """One step (or None if this clause isn't something Clicky can do)."""
+    """One step (or None if this clause isn't something Roxxe can do)."""
     c = re.sub(r"^(?:and\s+)?(?:also|then|plus|after that)[,\s]+", "", c.strip(), flags=re.I)
     for pat, rep in _DESIRES:  # "...and also put on some lofi": the second part is a request of its own
         if re.match(pat, c, re.I):
@@ -705,7 +705,7 @@ def nice_app(name: str) -> str:
     return _APP_NAMES.get(n.lower(), " ".join(w[:1].upper() + w[1:] if w.islower() else w for w in n.split()))
 
 
-_SHORTCUTS = [  # (what people say, the keys, what Clicky says it's doing)
+_SHORTCUTS = [  # (what people say, the keys, what Roxxe says it's doing)
     (r"^(?:open\s+)?(?:a\s+)?new\s+tab$", "cmd+t", "New tab"),
     (r"^(?:open\s+)?(?:a\s+)?new\s+window$", "cmd+n", "New window"),
     (r"^close\s+(?:this|the|that)\s+tab$", "cmd+w", "Close this tab"),
@@ -998,7 +998,7 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
     if not t:
         return None
     # a routine keeps your own words (the clean-up below fixes typos and splits "and", which a routine mustn't)
-    plain = re.sub(r"^(?:(?:hey|ok|okay|yo)[,\s]+)?(?:clicky?[,:!\s]+)?(?:(?:can|could|would) you\s+|please\s+)?", "",
+    plain = re.sub(r"^(?:(?:hey|ok|okay|yo)[,\s]+)?(?:(?:clicky?|roxxe|roxy|roxie|roxi|rocksy)[,:!\s]+)?(?:(?:can|could|would) you\s+|please\s+)?", "",
                    text.strip().rstrip("?.! "), flags=re.I)
     r = _routine(plain)
     if r:
@@ -1085,7 +1085,7 @@ _CANT_UNDO = {"send_message", "email_draft", "empty_trash", "screenshot", "routi
 
 
 def _correction(text: str, st: DialogState, now=None) -> dict | None:
-    """A correction of the last thing Click did: undo it (when that's possible) and do what was meant."""
+    """A correction of the last thing Roxxe did: undo it (when that's possible) and do what was meant."""
     if not st.last_plan:
         return None
     m = _CORRECTION.match((text or "").strip().rstrip(".!"))
@@ -1186,7 +1186,7 @@ def looks_like_command(text: str) -> bool:
         return False
     if re.match(r"^(?:(?:can|could|would|will) (?:you|u) |please )?(?:help me|teach me|show me how|explain|describe|"
                 r"give me (?:ideas|advice|tips)|i need (?:help|advice|ideas))\b", t) or \
-            re.match(r"^(?:(?:hey|ok|okay)[,\s]+)?(?:clicky?[,\s]+)?(?:(?:can|could|would|will) (?:you|u) |please )?help me\s+"
+            re.match(r"^(?:(?:hey|ok|okay)[,\s]+)?(?:(?:clicky?|roxxe|roxy|roxie|roxi|rocksy)[,\s]+)?(?:(?:can|could|would|will) (?:you|u) |please )?help me\s+"
                      r"(?:with|on|understand|learn|figure out|think|study|write|plan|decide)\b", (text or "").strip().lower()):
         return False  # asking for help or an explanation: answered in the chat
     if re.match(r"^(?:(?:can|could|would|will)\s+(?:you|u)\s+|please\s+|(?:hey|ok|okay)\s+)*(?:recommend|suggest|"
@@ -1200,9 +1200,9 @@ def looks_like_command(text: str) -> bool:
     from .intents import point_target
 
     if re.search(r"\bwhere\b|\bpoint\b", t) or point_target(text):
-        return False  # "show me where X is": Clicky points; no planning needed
+        return False  # "show me where X is": Roxxe points; no planning needed
     if re.match(r"^(?:open|show|find|go to)\s", t) and not re.search(r"\b(?:and|then)\b|,", t):
-        return False  # a single "open X" that isn't an app: Clicky looks for it on screen instead
+        return False  # a single "open X" that isn't an app: Roxxe looks for it on screen instead
     asked = bool(re.search(r"\b(?:can|could|would|will)\s+you\b|\bplease\b|\bi\s+(?:want|need|'d like)\b|\blet'?s\b",
                            text, re.I))
     doing = rf"^(?:{VERBS}|get|fire up|pull up|load|shut|bring|do|cancel|end|kill|set|change|turn|remove|delete|" \

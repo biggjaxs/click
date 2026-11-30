@@ -1,4 +1,4 @@
-"""Turn a fine-tuned Qwen2 model (Hugging Face safetensors) into a GGUF model file that Ollama and Click Engine run.
+"""Turn a fine-tuned Qwen2 model (Hugging Face safetensors) into a GGUF model file that Ollama and Roxxe Engine run.
 
 It uses the ORIGINAL model's GGUF file as a template: the header (settings, word list, chat format) is copied
 exactly, and each weight table is replaced with the fine-tuned values, stored the same way (8-bit Q8_0 blocks for

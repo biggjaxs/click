@@ -1,6 +1,6 @@
 # PC Companion
 
-A background (tray / menu bar) app for Windows and Mac. It lends Click your computer's power and,
+A background (tray / menu bar) app for Windows and Mac. It lends Roxxe your computer's power and,
 with permission, its screen, files and mouse.
 
 ## What it does
@@ -13,11 +13,11 @@ with permission, its screen, files and mouse.
   - OCR (RapidOCR, local).
   - Window list and the accessibility tree (Windows UI Automation / macOS Accessibility).
 - **Files:** approved folders only, read-only by default.
-- **Ghost cursor:** a transparent, click-through overlay per monitor that draws Click's own pointer,
+- **Ghost cursor:** a transparent, click-through overlay per monitor that draws Roxxe's own pointer,
   labels and highlights.
   - Real clicks, typing, keys and scrolling only after a popup next to the target.
   - **Ctrl+Alt+Esc** stops everything.
-- **Tray icon:** status, Pause everything, Pair with Click…, Settings (permissions, folders,
+- **Tray icon:** status, Pause everything, Pair with Roxxe…, Settings (permissions, folders,
   blocklist, models).
 
 ## Install
@@ -40,8 +40,8 @@ start when you log in.
 
 (Windows: `.venv\Scripts\python.exe -m companion`)
 
-Settings and logs live in `%APPDATA%\ClickCompanion` (Windows) or
-`~/Library/Application Support/ClickCompanion` (Mac): `settings.json`, `companion.log`, and `tls/`
+Settings and logs live in `%APPDATA%\Roxxe` (Windows) or
+`~/Library/Application Support/Roxxe` (Mac): `settings.json`, `companion.log`, and `tls/`
 for the pairing certificates.
 
 ## Tests

@@ -123,7 +123,7 @@ class Inference:
         return m if m in inst or m.removesuffix(":latest") in inst or f"{m}:latest" in inst else None
 
     def planner_model(self) -> str | None:
-        """A model trained for Click's requests (tools/training), if one was added and it's installed."""
+        """A model trained for Roxxe's requests (tools/training), if one was added and it's installed."""
         p = self.settings.get("planner_model") or ""
         inst = getattr(self, "_installed", set())
         return p if p and (p in inst or f"{p}:latest" in inst) else None
@@ -168,7 +168,7 @@ class Inference:
             (self.planner_model() or self.smart_model() or self.models["chat"]) if role == "planner" else
             (self.medium_model() or self.models["chat"]) if role in ("medium", "reason") else self.models["chat"])
         engine = getattr(self, "engine", None)
-        base = engine.url if engine is not None and engine.serves(model) else self.url  # Click Engine or Ollama
+        base = engine.url if engine is not None and engine.serves(model) else self.url  # Roxxe Engine or Ollama
         body = {"model": model, "messages": payload.get("messages", []), "stream": True, "keep_alive": KEEP_ALIVE,
                 # the SAME memory size and thread count every time: Ollama reloads the model (and forgets everything it
                 # had already read) whenever these change, which cost many seconds per question

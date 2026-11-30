@@ -1,4 +1,4 @@
-"""Entry point for the packaged Click app (Click.app / Click.exe)."""
+"""Entry point for the packaged Roxxe app (Roxxe.app / Roxxe.exe)."""
 import sys
 
 from companion.app import main

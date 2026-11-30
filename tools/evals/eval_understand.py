@@ -1,4 +1,4 @@
-"""Understanding test: messy everyday requests through Click's real pipeline (rules first, then the AI planner for
+"""Understanding test: messy everyday requests through Roxxe's real pipeline (rules first, then the AI planner for
 what the rules don't cover; questions must NOT become actions). Needs Ollama with the given model.
 
     python tools/evals/eval_understand.py qwen2.5:1.5b

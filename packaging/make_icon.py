@@ -1,11 +1,11 @@
-"""Draw Click's app icon (violet rounded square with a white cursor) as PNGs for an .iconset."""
+"""Draw Roxxe's app icon (violet rounded square with a white cursor) as PNGs for an .iconset."""
 import sys
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QLinearGradient, QPainter, QPainterPath
 
-out = Path(sys.argv[1] if len(sys.argv) > 1 else "Click.iconset")
+out = Path(sys.argv[1] if len(sys.argv) > 1 else "Roxxe.iconset")
 out.mkdir(parents=True, exist_ok=True)
 app = QGuiApplication(sys.argv)
 

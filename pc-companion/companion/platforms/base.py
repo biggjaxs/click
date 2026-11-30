@@ -109,10 +109,10 @@ class Platform:
         widget.raise_()
 
     def configure_overlay(self, widget, click_through: bool = True) -> None:
-        """Make a Click window float above all apps (and full-screen apps); optionally let clicks pass through."""
+        """Make a Roxxe window float above all apps (and full-screen apps); optionally let clicks pass through."""
 
     def exclude_from_capture(self, widget) -> None:
-        """Hide Click's own overlay windows from screenshots."""
+        """Hide Roxxe's own overlay windows from screenshots."""
 
     def check_permissions(self) -> list[str]:
         """Return human-readable problems (e.g. missing macOS permissions)."""

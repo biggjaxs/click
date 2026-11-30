@@ -1,7 +1,7 @@
-# Click Pi Hub settings. Environment variables (CLICK_*) override these.
-# After changing this file restart Click:  sudo systemctl restart click-hub
+# Roxxe Pi Hub settings. Environment variables (CLICK_*) override these.
+# After changing this file restart Roxxe:  sudo systemctl restart click-hub
 
-assistant_name: Click
+assistant_name: Roxxe
 # Small backup model on the Pi, used when your computer is off (must fit in the Pi's RAM).
 fallback_model: gemma3:1b
 # Tiny model that turns text into vectors for memory search (runs on the Pi).

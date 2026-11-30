@@ -1,5 +1,5 @@
-# PyInstaller recipe for Click.app (macOS). Built by .github/workflows/build-mac.yml:
-#   pyinstaller --noconfirm packaging/Click.spec
+# PyInstaller recipe for Roxxe.app (macOS). Built by .github/workflows/build-mac.yml:
+#   pyinstaller --noconfirm packaging/Roxxe.spec
 # The app contains everything: the chat tile, the "box" part (hub) and the computer part (companion).
 import os
 import sys
@@ -16,13 +16,13 @@ ENGINE = ROOT / "engine"
 datas = [
     (str(HUB / "app" / "static"), "app/static"),
     (str(HUB / "config"), "config"),
-    (str(Path(SPECPATH) / "entitlements.plist"), "."),  # used when each Mac stamps Click with its own signature
+    (str(Path(SPECPATH) / "entitlements.plist"), "."),  # used when each Mac stamps Roxxe with its own signature
 ]
 binaries = []
 _whisper = Path(SPECPATH) / "bin" / "whisper-cli"  # offline speech engine, built by the workflow
 if _whisper.exists():
     binaries.append((str(_whisper), "bin"))
-_engine_core = ENGINE / "click_engine" / "libclickengine.dylib"  # Click's own AI engine (built by the workflow)
+_engine_core = ENGINE / "click_engine" / "libclickengine.dylib"  # Roxxe's own AI engine (built by the workflow)
 if _engine_core.exists():
     binaries.append((str(_engine_core), "click_engine"))
 hiddenimports = (
@@ -77,35 +77,35 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 exe = EXE(
-    pyz, a.scripts, [], exclude_binaries=True, name="Click", debug=False, strip=False, upx=False,
+    pyz, a.scripts, [], exclude_binaries=True, name="Roxxe", debug=False, strip=False, upx=False,
     console=False, argv_emulation=False, target_arch=None,
-    codesign_identity=None,  # signed here only temporarily; each Mac stamps Click with its own key (selfsign.py)
+    codesign_identity=None,  # signed here only temporarily; each Mac stamps Roxxe with its own key (selfsign.py)
     entitlements_file=str(Path(SPECPATH) / "entitlements.plist"),
 )
-coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="Click")
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="Roxxe")
 import re as _re
 
 _VERSION = _re.search(r'__version__ = "([^"]+)"',
                       (Path(SPECPATH).parent / "pc-companion" / "companion" / "__init__.py").read_text()).group(1)
 app = BUNDLE(
     coll,
-    name="Click.app",
-    icon=str(Path(SPECPATH) / "Click.icns"),
-    bundle_identifier="app.click.assistant",
+    name="Roxxe.app",
+    icon=str(Path(SPECPATH) / "Roxxe.icns"),
+    bundle_identifier="app.roxxe.assistant",
     info_plist={
-        "CFBundleName": "Click",
-        "CFBundleDisplayName": "Click",
-        # the real version, so macOS always knows which copy of Click is the newest
+        "CFBundleName": "Roxxe",
+        "CFBundleDisplayName": "Roxxe",
+        # the real version, so macOS always knows which copy of Roxxe is the newest
         "CFBundleShortVersionString": _VERSION,
         "CFBundleVersion": f"{_VERSION}.{os.environ.get('GITHUB_RUN_NUMBER', '0')}",
         "LSUIElement": True,                       # lives in the menu bar, no Dock icon
         "LSMinimumSystemVersion": "14.0",
         "NSHighResolutionCapable": True,
         "NSRequiresAquaSystemAppearance": False,   # follows light/dark mode
-        "NSAppleEventsUsageDescription": "Click opens apps and makes notes, reminders and emails when you ask.",
-        "NSMicrophoneUsageDescription": "So you can talk to Clicky. Your voice is turned into text on this Mac "
+        "NSAppleEventsUsageDescription": "Roxxe opens apps and makes notes, reminders and emails when you ask.",
+        "NSMicrophoneUsageDescription": "So you can talk to Roxxe. Your voice is turned into text on this Mac "
                                         "and is never sent anywhere.",
-        "NSLocalNetworkUsageDescription": "Click connects to your Click box (Raspberry Pi) on your home network.",
+        "NSLocalNetworkUsageDescription": "Roxxe connects to your Roxxe box (Raspberry Pi) on your home network.",
         "NSBonjourServices": ["_click._tcp"],
     },
 )

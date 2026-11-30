@@ -1,5 +1,5 @@
 """Screen memory, the computer buddy's eyes (off unless you turn it on). When what's in front of you changes (another
-page, document or app; checked every 15 seconds), a short note goes to Click's encrypted memory on this computer:
+page, document or app; checked every 15 seconds), a short note goes to Roxxe's encrypted memory on this computer:
 the app, the window or page title, the web address in a browser, and a little of the visible text. Then you can ask
 "how much were those headphones on Amazon?" or "what was I doing Thursday at 3?". Blocked apps (banks, password
 managers...) and anything while paused are skipped; card numbers and passwords are cut out before saving
@@ -29,7 +29,7 @@ class ScreenMemory:
         if app.paused or not app.settings.get("screen_memory", False):
             return None
         w = app.platform.active_window()
-        if not w or w.app in ("Click", "Python", "loginwindow", "ScreenSaverEngine"):
+        if not w or w.app in ("Roxxe", "Python", "loginwindow", "ScreenSaverEngine"):
             return None
         from .safety import is_blocked
 

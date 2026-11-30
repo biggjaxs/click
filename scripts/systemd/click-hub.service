@@ -1,6 +1,6 @@
-# Click Pi Hub - installed by scripts/install-pi.sh (placeholders filled in there)
+# Roxxe Pi Hub - installed by scripts/install-pi.sh (placeholders filled in there)
 [Unit]
-Description=Click Pi Hub (chat app, memory, orchestrator)
+Description=Roxxe Pi Hub (chat app, memory, orchestrator)
 After=network-online.target ollama.service avahi-daemon.service
 Wants=network-online.target
 

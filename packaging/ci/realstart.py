@@ -1,13 +1,13 @@
 """Build check: start Click the way a person does (not the quick self-test) and make sure the chat really works.
 
-It starts Click on top of the data left by earlier runs (like an update), waits until the companion brain
+It starts Roxxe on top of the data left by earlier runs (like an update), waits until the companion brain
 and every background helper are running, and keeps checking that:
   - the chat part (hub) answers,
   - the hub is connected to the computer part (otherwise the header says "Starting..." and nothing answers),
   - a question gets an answer.
-Prints a timeline and the end of Click's log, and exits 1 if anything is wrong.
+Prints a timeline and the end of Roxxe's log, and exits 1 if anything is wrong.
 
-    python realstart.py --app dist/Click.app/Contents/MacOS/Click --home "$HOME/realstart" --version 1.23.1
+    python realstart.py --app dist/Roxxe.app/Contents/MacOS/Roxxe --home "$HOME/realstart" --version 1.23.1
 """
 from __future__ import annotations
 
@@ -27,8 +27,8 @@ import httpx
 
 def settings_dir(home: Path) -> Path:
     if sys.platform == "darwin":
-        return home / "Library" / "Application Support" / "ClickCompanion"
-    return home / ".config" / "ClickCompanion"
+        return home / "Library" / "Application Support" / "Roxxe"
+    return home / ".config" / "Roxxe"
 
 
 async def ask(url: str, text: str, wait: float = 40) -> str:
@@ -54,7 +54,7 @@ async def ask(url: str, text: str, wait: float = 40) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--app", required=True, help="command to start Click (split on spaces)")
+    ap.add_argument("--app", required=True, help="command to start Roxxe (split on spaces)")
     ap.add_argument("--home", required=True)
     ap.add_argument("--version", default="")
     ap.add_argument("--seconds", type=int, default=110)
@@ -90,9 +90,9 @@ def main() -> int:
             time.sleep(5)
             t = int(time.time() - t0)
             if p.poll() is not None:
-                problems.append(f"Click quit by itself (exit code {p.returncode}) after {t} s")
+                problems.append(f"Roxxe quit by itself (exit code {p.returncode}) after {t} s")
                 break
-            m = re.findall(r"Embedded Click hub (?:running|NOT running) at (http://[\d.:]+)", log_text())
+            m = re.findall(r"Embedded Roxxe hub (?:running|NOT running) at (http://[\d.:]+)", log_text())
             url = m[-1] if m else url
             if not url:
                 print(f"{t:4d}s  hub not started yet")
@@ -135,10 +135,10 @@ def main() -> int:
             except Exception:  # noqa: BLE001
                 pass
     if sys.platform == "darwin":
-        left = subprocess.run(["pgrep", "-f", "Click.app/Contents/MacOS/Click"], capture_output=True, text=True).stdout.split()
+        left = subprocess.run(["pgrep", "-f", "Roxxe.app/Contents/MacOS/Roxxe"], capture_output=True, text=True).stdout.split()
         if left:
-            problems.append(f"other Click copies still running after the test: {left}")
-    print("---- end of Click's log ----")
+            problems.append(f"other Roxxe copies still running after the test: {left}")
+    print("---- end of Roxxe's log ----")
     lines = [ln for ln in log_text().splitlines() if "zeroconf" not in ln and "No route to host" not in ln
              and "uvicorn.access" not in ln and "httpx: HTTP Request" not in ln]
     print("\n".join(lines[-150:]))
@@ -149,7 +149,7 @@ def main() -> int:
                 print(f"---- {name} ----")
                 print(f.read_text(errors="replace")[-12000:])
         for folder in (Path.home() / "Library/Logs/DiagnosticReports", home / "Library/Logs/DiagnosticReports"):
-            reports = sorted(folder.glob("Click*"), key=lambda q: q.stat().st_mtime)[-1:] if folder.exists() else []
+            reports = sorted(folder.glob("Roxxe*"), key=lambda q: q.stat().st_mtime)[-1:] if folder.exists() else []
             for r in reports:
                 if r.stat().st_mtime < t0:
                     continue

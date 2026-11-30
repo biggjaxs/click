@@ -16,7 +16,7 @@ when, and to judge moments where help is welcome:
 How it stays polite: a few offers a day at most (about one an hour; battery-almost-empty and meeting reminders
 always come through), never during a call or focus time, and it learns from you: offers you ignore or turn down
 get rarer and then stop. A minute-by-minute
-summary (app + title) goes to Click's encrypted memory so the chat knows you better over time.
+summary (app + title) goes to Roxxe's encrypted memory so the chat knows you better over time.
 """
 from __future__ import annotations
 
@@ -255,7 +255,7 @@ class Brain:
             return None
         w = app.platform.active_window()
         name, title = (w.app or "", w.title or "") if w else ("", "")
-        if name in ("Click", "Python", "loginwindow", "ScreenSaverEngine"):
+        if name in ("Roxxe", "Python", "loginwindow", "ScreenSaverEngine"):
             return None
         from .safety import is_blocked
 

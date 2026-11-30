@@ -1,2 +1,2 @@
-"""Click Companion: lends your computer's power, screen and mouse to the Click box (with permission)."""
-__version__ = "1.30.0"
+"""Roxxe Companion: lends your computer's power, screen and mouse to the Roxxe box (with permission)."""
+__version__ = "1.31.0"

@@ -1,11 +1,11 @@
-"""Skills: real things Click can do on the computer, reliably, with one OK from the user.
+"""Skills: real things Roxxe can do on the computer, reliably, with one OK from the user.
 
 A task is a short plan of steps, e.g. "open Notes and type today's date":
     [{"skill": "open_app", "app": "Notes"}, {"skill": "new_note", "text": "Tuesday 25 November 2026, 3:41 PM"}]
 
-The user sees ONE confirmation listing every step; then Click's cursor goes to each place and the
+The user sees ONE confirmation listing every step; then Roxxe's cursor goes to each place and the
 step runs. On macOS the steps use the official app automation (AppleScript), which is far more
-reliable than clicking pixels. The first time, macOS asks "Click wants to control Notes/Music":
+reliable than clicking pixels. The first time, macOS asks "Roxxe wants to control Notes/Music":
 that's expected, click OK.
 """
 from __future__ import annotations
@@ -124,8 +124,8 @@ def _osascript(script: str, timeout: int = 30) -> str:
     if r.returncode != 0:
         err = r.stderr.strip()
         if "-1743" in err or "Not authorized" in err:
-            raise SkillError("macOS hasn't allowed Click to control that app yet. Open System Settings > "
-                             "Privacy & Security > Automation and turn on the app under Click, then try again.")
+            raise SkillError("macOS hasn't allowed Roxxe to control that app yet. Open System Settings > "
+                             "Privacy & Security > Automation and turn on the app under Roxxe, then try again.")
         raise SkillError(err or "The app didn't respond.")
     return r.stdout.strip()
 
@@ -209,7 +209,7 @@ def describe(step: dict) -> str:
     if k == "dark_mode":
         return "Turn on dark mode" if step.get("on") else "Turn on light mode"
     if k == "undo":
-        return "Undo the last thing Click did"
+        return "Undo the last thing Roxxe did"
     if k == "sleep":
         return "Put the Mac to sleep"
     if k == "routine":
@@ -346,7 +346,7 @@ class Skills:
     async def undo(self, step: dict) -> str:
         stack = self.__dict__.setdefault("undo_stack", [])
         if not stack or time.time() - stack[-1]["at"] > 300:
-            # Click hasn't done anything lately: "undo" means the app you're in (Command+Z)
+            # Roxxe hasn't done anything lately: "undo" means the app you're in (Command+Z)
             await self.keys({"keys": "cmd+z", "what": "Undo"})
             return "pressed Command+Z (undo) in the app in front"
         group = stack.pop()
@@ -480,7 +480,7 @@ class Skills:
     # ---- doing a saved skill for you ----------------------------------------------------------------------------
     async def replay(self, payload: dict) -> dict:
         """Do a recorded skill: open each app and click each named button (one OK for the whole thing).
-        Where you typed when recording, Clicky stops and lets you type."""
+        Where you typed when recording, Roxxe stops and lets you type."""
         skill = payload.get("skill") or {}
         steps = (skill.get("steps") or [])[:30]
         if not steps:
@@ -593,7 +593,7 @@ return out"""),
 
     # ---- guided lessons: "show me how to send an email" ---------------------------------------------------------
     async def guide(self, payload: dict) -> dict:
-        """Walk the user through a task: Clicky goes to each button with the step written beside it, says it out
+        """Walk the user through a task: Roxxe goes to each button with the step written beside it, says it out
         loud, and waits for them to click it. They can say (or type) "next", "repeat", "go back", "stop", or ask
         a question about the step at any time. Nothing is clicked FOR them (except opening the app)."""
         import threading
@@ -686,8 +686,8 @@ return out"""),
 
     # ---- helpers ------------------------------------------------------------------------------------------
     async def _point(self, query: str, label: str, fallback_center: bool = True) -> bool:
-        """Clicky glides to the thing (its Dock icon, its window, a menu bar icon...). Returns False if it
-        couldn't be found (then Clicky waits by the front window with the label, never in the middle of
+        """Roxxe glides to the thing (its Dock icon, its window, a menu bar icon...). Returns False if it
+        couldn't be found (then Roxxe waits by the front window with the label, never in the middle of
         nowhere)."""
         try:
             found = await asyncio.to_thread(self.app.screen.find_ui_element, query, None, False)
@@ -860,8 +860,8 @@ return out"""),
         if r.returncode != 0:
             err = r.stderr.strip()
             if "-1743" in err or "Not authorized" in err:
-                raise SkillError("macOS hasn't let Click control that app yet. Open System Settings > Privacy & "
-                                 "Security > Automation, turn it on under Click, then try again.")
+                raise SkillError("macOS hasn't let Roxxe control that app yet. Open System Settings > Privacy & "
+                                 "Security > Automation, turn it on under Roxxe, then try again.")
             raise SkillError(err.split("execution error:")[-1].strip()[:200] or "The app didn't respond.")
         return r.stdout.strip()
 
@@ -939,7 +939,7 @@ end run""", handle, text)
         return f"sent a message to {to}"
 
     async def email_draft(self, step: dict) -> str:
-        """Opens a ready-to-send email in Mail. YOU press Send (Click never sends email by itself)."""
+        """Opens a ready-to-send email in Mail. YOU press Send (Roxxe never sends email by itself)."""
         if sys.platform != "darwin":
             raise SkillError("Mail is Mac-only for now.")
         to = step.get("to", "")
@@ -1222,7 +1222,7 @@ end run""", step.get("text", ""), *parts)
 
     async def _play_spotify(self, step: dict) -> str:
         """Spotify: open its search for what was asked and press Play on the top result (Spotify doesn't let other
-        apps search and play directly). If pressing Play doesn't work, Clicky points at it."""
+        apps search and play directly). If pressing Play doesn't work, Roxxe points at it."""
         import urllib.parse
 
         what = step.get("query") or ""
@@ -1281,7 +1281,7 @@ return "no"'''
     async def new_note(self, step: dict) -> str:
         """A new note in Apple Notes with an optional title and text. The words are handed to Notes as
         data (never pasted into the script), so any quotes, symbols or long paragraphs work. If Notes
-        won't take it, Clicky makes a new note and pastes the text in instead."""
+        won't take it, Roxxe makes a new note and pastes the text in instead."""
         if sys.platform != "darwin":
             raise SkillError("Notes is Mac-only.")
         import html
@@ -1316,8 +1316,8 @@ end run"""
             if r.returncode != 0:
                 err = r.stderr.strip()
                 if "-1743" in err or "Not authorized" in err:
-                    raise SkillError("macOS hasn't let Click control Notes yet. Open System Settings > Privacy & "
-                                     "Security > Automation, turn on Notes under Click, then try again.")
+                    raise SkillError("macOS hasn't let Roxxe control Notes yet. Open System Settings > Privacy & "
+                                     "Security > Automation, turn on Notes under Roxxe, then try again.")
                 raise SkillError(err or "Notes didn't respond.")
         except (SkillError, subprocess.TimeoutExpired) as exc:
             if "Automation" in str(exc):

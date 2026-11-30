@@ -1,4 +1,4 @@
-/* Click — clean, quiet, one accent colour. */
+/* Roxxe — clean, quiet, one accent colour. */
 :root {
   --accent: #6d5dfc;
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -170,7 +170,7 @@ pre:hover .copy-btn { opacity: 1; }
 .notice { font-size: 13px; color: var(--muted); margin: 2px 0 6px; display: flex; gap: 7px; align-items: flex-start; }
 .notice svg { margin-top: 3px; color: var(--faint); }
 
-/* steps: what Click did, quietly */
+/* steps: what Roxxe did, quietly */
 .steps { display: flex; flex-direction: column; gap: 3px; margin: 0 0 8px; }
 .step { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .step .spin { width: 12px; height: 12px; border: 1.75px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; flex: none; margin: 0 2px; }

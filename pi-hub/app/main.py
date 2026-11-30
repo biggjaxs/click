@@ -1,4 +1,4 @@
-"""Click Pi Hub: FastAPI app serving the chat UI, REST API and WebSocket."""
+"""Roxxe Pi Hub: FastAPI app serving the chat UI, REST API and WebSocket."""
 from __future__ import annotations
 
 import asyncio
@@ -37,14 +37,14 @@ logging.basicConfig(level=os.environ.get("CLICK_LOG_LEVEL", "INFO"),
 log = logging.getLogger("click")
 
 DEFAULT_SETTINGS = {
-    "assistant_name": "Click",
+    "assistant_name": "Roxxe",
     "theme": "system",            # system | light | dark
     "accent_color": "#6d5dfc",    # violet
     "chat_style": "bubbles",      # bubbles | minimal
     "font_size": "medium",        # small | medium | large
     "cursor_color": "#6d5dfc",
     "cursor_style": "arrow",      # arrow | dot | ring
-    "cursor_label": "Clicky",
+    "cursor_label": "Roxxe",
     "screenshot_history": False,
     "watch_interval_s": 30,
 }
@@ -68,6 +68,8 @@ class Services:
         self.pc_backend = PcBackend(self.link)
         self.memory = Memory(self.db, self.audit, self.pi_backend.embed)
         self.images = ImageService(cfg, self.db, self.audit, self.link, self.permissions)
+        if self.db.get_setting("assistant_name", None) in ("Click", "Clicky"):
+            self.db.set_setting("assistant_name", "Roxxe")  # the app was renamed: Click is now Roxxe
         self.orchestrator = Orchestrator(self)
         self.sockets: set[WebSocket] = set()
         self.socket_locks: dict[WebSocket, asyncio.Lock] = {}
@@ -107,7 +109,7 @@ class Services:
         }
 
     async def narrate(self, text: str) -> None:
-        """Show what Click is doing as a caption next to its cursor on the computer."""
+        """Show what Roxxe is doing as a caption next to its cursor on the computer."""
         try:
             await self.link.send_event("cursor", "narrate", {"text": text})
         except Exception:  # noqa: BLE001 - narration is best-effort
@@ -204,7 +206,7 @@ _STOP_RE = re.compile(r"^(?:ok(?:ay)?[, ]+)?(?:stop|stop it|stop that|stop every
 
 def _lesson_cmd(text: str) -> str | None:
     t = re.sub(r"[^a-z ]", "", text.lower()).strip()
-    t = re.sub(r"^(?:ok(?:ay)?|alright|clicky)\s+", "", t)
+    t = re.sub(r"^(?:ok(?:ay)?|alright|clicky|roxxe|roxy|roxie|roxi|rocksy)\s+", "", t)
     if re.fullmatch(r"(?:next|next step|done|got it|i did it|did it|ok next|continue|keep going|move on|whats next)"
                     r"(?: please)?", t):
         return "next"
@@ -307,7 +309,7 @@ async def lifespan(app: FastAPI):
     s.audit.listeners.append(lambda e: asyncio.get_event_loop().create_task(s._broadcast({"type": "activity", "entry": e})))
     s.link.start()
     loops = [asyncio.create_task(watch_loop(s)), asyncio.create_task(consolidation_loop(s))]
-    log.info("Click Pi Hub started (encrypted memory: %s)", s.db.encrypted)
+    log.info("Roxxe Pi Hub started (encrypted memory: %s)", s.db.encrypted)
     yield
     for t in loops:
         t.cancel()
@@ -315,7 +317,7 @@ async def lifespan(app: FastAPI):
     s.db.close()
 
 
-app = FastAPI(title="Click", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="Roxxe", lifespan=lifespan, docs_url=None, redoc_url=None)
 STATIC = APP_DIR / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -363,7 +365,7 @@ async def favicon():
 
 @app.get("/manifest.json")
 async def manifest():
-    return JSONResponse({"name": "Click", "short_name": "Click", "start_url": "/", "display": "standalone",
+    return JSONResponse({"name": "Roxxe", "short_name": "Roxxe", "start_url": "/", "display": "standalone",
                          "background_color": "#111114", "theme_color": "#7c3aed",
                          "icons": [{"src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml"}]})
 
@@ -430,7 +432,7 @@ async def put_settings(body: dict):
             current[k] = v
     s.db.set_setting("ui_settings", current)
     if "assistant_name" in body:
-        s.db.set_setting("assistant_name", str(body["assistant_name"])[:40] or "Click")
+        s.db.set_setting("assistant_name", str(body["assistant_name"])[:40] or "Roxxe")
     await s.push_settings_to_pc()
     await s._broadcast(s.status())
     return s.settings()

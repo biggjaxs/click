@@ -1,12 +1,12 @@
-"""'Hey Clicky': talk to Clicky without pressing anything. Off unless you turn it on in the menu bar.
+"""'Hey Roxxe': talk to Roxxe without pressing anything. Off unless you turn it on in the menu bar.
 
 How it works, all on this Mac:
 - the microphone level is watched; when someone speaks a short phrase (under ~3 seconds), that bit of sound is
   turned into text with a tiny offline speech model (whisper tiny, ~75 MB, downloaded once);
-- if the words start with "Hey Clicky" (or "OK Clicky", "Clicky"), Clicky listens: "Hey Clicky, open Safari" in one
-  breath just does it; "Hey Clicky" alone starts listening for your question;
-- the sound is never saved or sent anywhere, and nothing is kept unless it was "Hey Clicky".
-It pauses while Clicky is already listening or speaking.
+- if the words start with "Hey Roxxe" (or "OK Roxxe", "Roxxe"), Roxxe listens: "Hey Roxxe, open Safari" in one
+  breath just does it; "Hey Roxxe" alone starts listening for your question;
+- the sound is never saved or sent anywhere, and nothing is kept unless it was "Hey Roxxe".
+It pauses while Roxxe is already listening or speaking.
 """
 from __future__ import annotations
 
@@ -23,12 +23,12 @@ log = logging.getLogger("click.wakeword")
 
 TINY_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin"
 TINY_NAME = "ggml-tiny.en.bin"
-WAKE = re.compile(r"^\W*(?:(?:hey|hi|hay|okay|ok|yo|hello)\W+)?(?:clicky|clickey|clicki|clickie|klicky|klicki|quicky|quickie|cliquey|clicke|click\s+e|"
+WAKE = re.compile(r"^\W*(?:(?:hey|hi|hay|okay|ok|yo|hello)\W+)?(?:roxxe|roxy|roxie|roxi|rocksy|roxey|rocks\s+e|rox\s+e|clicky|clickey|clicki|clickie|klicky|klicki|quicky|quickie|cliquey|clicke|click\s+e|"
                   r"click\s+ee)\b\W*(?P<rest>.*)$", re.I)
 
 
 def heard_wake(text: str) -> tuple[bool, str]:
-    """(was it "Hey Clicky", whatever came after it)."""
+    """(was it "Hey Roxxe", whatever came after it)."""
     m = WAKE.match((text or "").strip())
     if not m:
         return False, ""
@@ -137,6 +137,6 @@ class WakeWord:
             return
         log.info("wake word heard")
         if len(rest.split()) >= 2:
-            self.app.bridge.heard.emit(rest, "")  # "Hey Clicky, open Safari": do it
+            self.app.bridge.heard.emit(rest, "")  # "Hey Roxxe, open Safari": do it
         else:
-            self.app.bridge.wake.emit()  # "Hey Clicky": listen for the question
+            self.app.bridge.wake.emit()  # "Hey Roxxe": listen for the question

@@ -1,4 +1,4 @@
-# Click roadmap and design notes
+# Roxxe roadmap and design notes
 
 Ideas and answers from planning conversations, kept for future versions.
 Status: **Built** = in the app now, **Next** = planned soon, **Later** = good idea, not scheduled.
@@ -9,7 +9,7 @@ Status: **Built** = in the app now, **Next** = planned soon, **Later** = good id
 
 **Answer: partly possible.**
 
-- **Built:** with a Click box (Pi), chats, memories and settings live only on the box. The computer
+- **Built:** with a Roxxe box (Pi), chats, memories and settings live only on the box. The computer
   holds them just for the length of one answer.
 - **Unavoidable:** to think, the computer must load the AI model (2–6 GB) into its own RAM and use
   its processor. That is the "power" being borrowed.
@@ -19,8 +19,8 @@ Status: **Built** = in the app now, **Next** = planned soon, **Later** = good id
 - **Never overload.**
   - **Built:** a model that leaves room for the computer's own work (chosen by RAM tier).
   - **Built:** the model is freed from RAM after 10 idle minutes.
-  - **Built:** Click never uses all processor cores (it leaves 2 free).
-  - **Next:** a "Click is using X GB" indicator.
+  - **Built:** Roxxe never uses all processor cores (it leaves 2 free).
+  - **Next:** a "Roxxe is using X GB" indicator.
 
 ## 2. Start working while the user is still typing
 
@@ -43,7 +43,7 @@ can do the slow preparation:
 - **One cable: probably yes.**
   - The Pi 5's USB-C port can take power and carry data (USB "gadget" mode: the Pi appears to the
     laptop as a network adapter).
-  - No video is needed, because Click shows in the tile on the computer's screen.
+  - No video is needed, because Roxxe shows in the tile on the computer's screen.
   - **To test:** the laptop's USB-C port must supply enough power (15 W+), and the Pi 5 may
     limit its own USB peripherals on lower power.
 
@@ -68,9 +68,9 @@ can do the slow preparation:
 - Expect it to be slower and a bit less smart than on 16 GB, but usable.
 - Add an "8 GB mode" tier and test it on a real 8 GB Mac.
 
-## 6. Can Click's cursor really click?
+## 6. Can Roxxe's cursor really click?
 
-**Built.** After you press **Allow** on the popup next to the target, Click really clicks, types,
+**Built.** After you press **Allow** on the popup next to the target, Roxxe really clicks, types,
 presses keys or scrolls, then puts your mouse back. High-risk actions ask every time.
 **Ctrl+Alt+Esc**, or moving your own mouse, stops it.
 - **Needs:** the macOS Accessibility permission.
@@ -78,8 +78,8 @@ presses keys or scrolls, then puts your mouse back. High-risk actions ask every 
 
 ## 7. Plugged into a laptop, can the box control the screen?
 
-- **Built (recommended):** the box tells the Click app on the laptop what to do, and the app moves
-  Click's cursor and clicks. The app can also see the screen, so it knows where to click.
+- **Built (recommended):** the box tells the Roxxe app on the laptop what to do, and the app moves
+  Roxxe's cursor and clicks. The app can also see the screen, so it knows where to click.
 - **Later (alternative):** a Pi can pretend to be a USB mouse and keyboard (HID gadget) with no app
   installed. But it would be blind (it can't see the screen) and harder to keep safe, so this is
   only for special cases.
@@ -117,7 +117,7 @@ presses keys or scrolls, then puts your mouse back. High-risk actions ask every 
 
 ## 10. Easier downloads and updates (top priority)
 
-See `docs/UPDATES.md` for the chosen approach once decided. Goal: download Click **once**, then
+See `docs/UPDATES.md` for the chosen approach once decided. Goal: download Roxxe **once**, then
 every new version arrives by itself.
 
 ---
@@ -132,32 +132,32 @@ every new version arrives by itself.
 ## Built in version 1.2
 - **Floating liquid bubble** in the top-right. Click it to open or close the chat. It swirls while
   thinking and turns red while using the mouse.
-- **Reliable start:** "Starting Click…" with automatic retries instead of an error page. The chat
+- **Reliable start:** "Starting Roxxe…" with automatic retries instead of an error page. The chat
   part restarts itself if it stops.
-- **Reopening works:** opening Click while it's running brings it back. Start-up errors are shown
+- **Reopening works:** opening Roxxe while it's running brings it back. Start-up errors are shown
   in plain words.
 - **Smoother UI motion:** messages glide in and the active step shimmers.
 - **Bubble ideas for later:** react to voice volume; change colour by mood; snap to screen edges.
 
 ## Next version (1.3) - top items
-1. **Built-in engine (no Ollama).** Bundle llama.cpp's server in Click.app (Metal on Apple Silicon,
+1. **Built-in engine (no Ollama).** Bundle llama.cpp's server in Roxxe.app (Metal on Apple Silicon,
    CPU on Intel). Download the Qwen3-VL model files (GGUF + vision projector) with our own progress
    bar. Switch `inference.py` to its OpenAI-style API (streaming, tools, images), and use an
    embedding model for memory search. Stop the engine after 10 idle minutes. The Pi box keeps
    Ollama. About 1-2 sessions; tool calling and images may need tuning.
 2. **Official app.** Apple Developer Program ($99/year): signed and notarized builds, no "Open
    Anyway", permissions survive updates. Then self-updating (download once).
-3. **Own brain ("click-brain").** Fine-tune Qwen3-VL on Click's own examples (voice, tool use,
+3. **Own brain ("click-brain").** Fine-tune Qwen3-VL on Roxxe's own examples (voice, tool use,
    cursor explanations), roughly $10-100 on a rented GPU. Training from scratch isn't realistic.
 4. **Fully native look (later).** Rebuild the chat in SwiftUI once features settle. Today the
    bubble and windows are native and only the chat inside is web technology (like Slack or the
    ChatGPT/Claude desktop apps).
-5. **Name check** before going public (e.g. "Clicky" is an existing analytics product).
+5. **Name check** before going public (e.g. "Roxxe" is an existing analytics product).
 
 ## MAIN GOAL: portable box (unplug, move to the next computer, plug in, it works)
 **Built:**
 - Memory, chats, personality and settings live on the Pi (encrypted).
-- The Mac app can use a box (menu bar: "Use a Click box", one-time 6-digit pairing).
+- The Mac app can use a box (menu bar: "Use a Roxxe box", one-time 6-digit pairing).
 - Encrypted, paired-only connection.
 
 **To build** (needs a real Pi to test; about 1-2 sessions):
@@ -168,32 +168,32 @@ every new version arrives by itself.
    port supplies enough power (15 W+).
 3. **Automatic switching.** Box plugged in: use the box's brain link and memory. Unplugged: local
    mode or "Plug in your box" (decision pending).
-4. **Installer on the box.** The box also appears as a small USB drive with Click.dmg/.exe, so a new
-   computer installs Click from the box in ~30 seconds.
+4. **Installer on the box.** The box also appears as a small USB drive with Roxxe.dmg/.exe, so a new
+   computer installs Roxxe from the box in ~30 seconds.
 5. **Leave nothing behind.** On unplug, clear chat caches and session data on that computer.
    Optionally delete the model file too (re-copied from the box next time).
-- **Not avoidable:** each computer needs the Click app once (it's what sees the screen and moves
+- **Not avoidable:** each computer needs the Roxxe app once (it's what sees the screen and moves
   the cursor). The HID mouse/keyboard alternative would be blind.
 
 ### Portable box: the exact plug-in experience we're aiming for
 1. Plug the box into any computer (one USB-C cable: power + data).
-2. **First time on that computer only:** a drive called "Click" appears; double-click "Install
-   Click". This is the only manual step; macOS and Windows block anything from auto-installing
+2. **First time on that computer only:** a drive called "Roxxe" appears; double-click "Install
+   Roxxe". This is the only manual step; macOS and Windows block anything from auto-installing
    from USB (anti-virus rule, no way around it).
 3. The orb appears at once (top-right) with a progress ring while it sets up in the background.
    The engine and the right-sized brain copy **from the box's storage over the cable** (no
    internet; ~1-2 min for a 2-3 GB brain at USB 2 speeds). Memories, chats, settings and images
    already live on the box, so nothing else needs to move.
 4. The computer asks once for Screen Recording + Accessibility (OS rule: each computer approves
-   once). Click guides you.
-5. Your same Click is ready: same memory, same personality.
-- **Next times on that computer:** plug in and the orb appears automatically (Click auto-starts
+   once). Roxxe guides you.
+5. Your same Roxxe is ready: same memory, same personality.
+- **Next times on that computer:** plug in and the orb appears automatically (Roxxe auto-starts
   when it detects the box).
 - **Unplug:** the orb shows "Box unplugged"; personal data is cleared from that computer.
 
 **Box storage (1 TB NVMe SSD on a Pi 5 M.2 HAT, ~$60-90):**
 - memories, chats, images
-- Click installers for Mac (Intel + Apple Silicon) and Windows
+- Roxxe installers for Mac (Intel + Apple Silicon) and Windows
 - several brain sizes (the box picks per computer: small for 8 GB laptops, bigger for desktops)
 - engine binaries and image models
 
@@ -202,11 +202,11 @@ storage drive plus a network link, an "install from box" bootstrap, a model-serv
 Pi, auto-start on box detection, and wipe-on-unplug.
 
 ## Built in version 1.5
-- **Fixed:** "chat part isn't answering". A leftover setting made Click look for a Raspberry Pi box
+- **Fixed:** "chat part isn't answering". A leftover setting made Roxxe look for a Raspberry Pi box
   instead of running on the Mac. Now it only uses a box after a real Pi pairing (regression test
   added).
-- Opening Click opens the chat. Reopening it brings the chat back.
-- A cursor tutorial plays on every start. Click's cursor rests (docked) beside the orb when idle.
+- Opening Roxxe opens the chat. Reopening it brings the chat back.
+- A cursor tutorial plays on every start. Roxxe's cursor rests (docked) beside the orb when idle.
 - Orb: calm grey "paused" state. It sits a layer above the cursor overlay, so it no longer flickers.
 - The header shows the real status and how much memory the AI is using (roadmap item).
 
@@ -218,18 +218,18 @@ Pi, auto-start on box detection, and wipe-on-unplug.
   - Answers default to 1-3 sentences and are capped.
   - The model stays loaded for 30 minutes and warms up at launch.
   - **Read-ahead while typing:** the conversation is pre-read, so Enter only adds the last words.
-- **Pointing that always works:** "show me / where is / point to / find X" is handled directly. Click
+- **Pointing that always works:** "show me / where is / point to / find X" is handled directly. Roxxe
   finds X (accessibility, menu bar, or on-screen text), moves its cursor there, then explains.
   It no longer depends on the small model deciding to use a tool.
 - **Menu bar items** (Wi-Fi, battery, sound, app menus) can be found and pointed at.
-- **First-launch welcome:** Meet Click, the cursor demo, permissions, setup with progress, then
-  ready. Later launches are quiet: the orb, the docked cursor and Ask Click.
+- **First-launch welcome:** Meet Roxxe, the cursor demo, permissions, setup with progress, then
+  ready. Later launches are quiet: the orb, the docked cursor and Ask Roxxe.
 - **The full chat is dark glass** like the orb, with a live mini-orb in its header.
 
 ## Built in version 1.7
 - **Pointing finds the real thing.** Find checks the Dock (apps) first, then the menu bar, window
-  buttons, then on-screen text. It never matches Click's own windows, which are also kept out of
-  Click's screenshots. (Fixes "it pointed at my question in the chat".) An app not in the Dock gets
+  buttons, then on-screen text. It never matches Roxxe's own windows, which are also kept out of
+  Roxxe's screenshots. (Fixes "it pointed at my question in the chat".) An app not in the Dock gets
   the Apple menu (System Settings) or Spotlight, with an explanation.
 - **"Open X"** finds X, points at it, and clicks it after your OK.
 - After every answer the cursor glides back to the orb and fades away.
@@ -237,7 +237,7 @@ Pi, auto-start on box detection, and wipe-on-unplug.
 - The full chat is liquid glass: drifting light, a flowing violet/cyan edge, and an orb send button.
 
 ## Built in version 1.8
-- **Skills: Click really does things,** with one OK for the whole task (the popup lists every
+- **Skills: Roxxe really does things,** with one OK for the whole task (the popup lists every
   step) and the cursor moving to each spot:
   - "open X" opens the app; the cursor goes to its Dock icon first.
   - "open Music and play X" / "play X": finds the song in your library and plays it; otherwise
@@ -245,7 +245,7 @@ Pi, auto-start on box detection, and wipe-on-unplug.
   - "open Notes and type today's date and time" / "make a note saying ...": creates and shows the
     note, with the real date and time filled in.
   - "open TextEdit and type ..." / "type ...": types into the app.
-  - First use: macOS asks "Click wants to control Notes/Music". Click OK (Privacy & Security >
+  - First use: macOS asks "Roxxe wants to control Notes/Music". Click OK (Privacy & Security >
     Automation).
 - **"Where is X" works for the whole screen:**
   - desktop icons (Finder's desktop), up to 14 open windows, the Dock, the menu bar, then OCR

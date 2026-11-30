@@ -1,6 +1,6 @@
 """First-launch welcome: a short guided introduction, like a regular app.
 
-1. Meet Click        (animated orb)
+1. Meet Roxxe        (animated orb)
 2. Your own cursor   (live demo)
 3. Permissions       (Mac only; buttons open the right settings)
 4. Getting ready     (downloads with progress; runs in the background from the first page)
@@ -90,7 +90,7 @@ class Onboarding(QWidget):
     def __init__(self, accent: str, setup_view, permission_rows_fn):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Window)
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setWindowTitle("Welcome to Click")
+        self.setWindowTitle("Welcome to Roxxe")
         self.accent = accent
         self.permission_rows_fn = permission_rows_fn
         self.setup_done = False
@@ -119,18 +119,18 @@ class Onboarding(QWidget):
         outer.addLayout(nav)
 
         # 1 welcome
-        p1 = self._page("Meet Click", "Your private AI that lives right here on your computer. It can see your "
+        p1 = self._page("Meet Roxxe", "Your private AI that lives right here on your computer. It can see your "
                         "screen when you ask, point things out with its own cursor, and remember what matters to you.")
         p1.layout().insertWidget(0, Orb(170, accent), 0, Qt.AlignHCenter)
         # 2 cursor
-        p2 = self._page("Meet Clicky, Click's own cursor", "When you ask where something is, Clicky glides "
-                        "over and points at it. Say \u201copen Notes with Clicky\u201d and Clicky does it for you. Just say what you want, even several things at once. It asks before it clicks, until you "
+        p2 = self._page("Meet Roxxe, Roxxe's own cursor", "When you ask where something is, Roxxe glides "
+                        "over and points at it. Say \u201copen Notes with Roxxe\u201d and Roxxe does it for you. Just say what you want, even several things at once. It asks before it clicks, until you "
                         "choose Always allow (risky things like deleting always ask). Press Control + Option + Esc any time to stop everything.")
         demo = _button("Show me", False, accent)
         demo.clicked.connect(self.show_cursor.emit)
         p2.layout().addWidget(demo, 0, Qt.AlignLeft)
         # 3 permissions
-        self.p3 = self._page("A few permissions", "So Click can see your screen and point at things. Turn on "
+        self.p3 = self._page("A few permissions", "So Roxxe can see your screen and point at things. Turn on "
                              "Click in each list, then come back here.")
         self.perm_box = QVBoxLayout()
         self.p3.layout().addLayout(self.perm_box)
@@ -147,9 +147,9 @@ class Onboarding(QWidget):
         p5 = self._page("You're all set", "")
         tips = QLabel("<p style='line-height:150%'>"
                       "<b>Ask anything:</b> click the orb in the top-right corner.<br>"
-                      "<b>Open or hide Click:</b> Cmd + Shift + Space.<br>"
-                      "<b>Show me where…:</b> Clicky points with its own cursor.<br>"
-                      "<b>Show me how to…:</b> Clicky walks you through it, step by step.<br>"
+                      "<b>Open or hide Roxxe:</b> Cmd + Shift + Space.<br>"
+                      "<b>Show me where…:</b> Roxxe points with its own cursor.<br>"
+                      "<b>Show me how to…:</b> Roxxe walks you through it, step by step.<br>"
                       "<b>Just say it:</b> open apps or files, write notes, text someone, email, "
                       "set reminders, change the volume or dark mode, play music.<br>"
                       "<b>Stop everything:</b> Control + Option + Esc.</p>")
@@ -217,7 +217,7 @@ class Onboarding(QWidget):
         self.stack.setCurrentIndex(i)
         if i == 1 and not getattr(self, "_demoed", False):
             self._demoed = True
-            self.show_cursor.emit()  # Clicky shows itself right away on this page
+            self.show_cursor.emit()  # Roxxe shows itself right away on this page
         if i == 2:
             self._fill_permissions()
         self.dots.setText("  ".join(f"<span style='color:{self.accent if k == i else 'rgba(255,255,255,0.25)'};"
@@ -227,7 +227,7 @@ class Onboarding(QWidget):
     def _update_buttons(self):
         i = self.stack.currentIndex()
         self.back.setVisible(i > 0)
-        labels = {0: "Get started", 3: "Continue", 4: "Start using Click"}
+        labels = {0: "Get started", 3: "Continue", 4: "Start using Roxxe"}
         self.next.setText(labels.get(i, "Next"))
         self.next.setEnabled(not (i == 3 and not self.setup_done))
 

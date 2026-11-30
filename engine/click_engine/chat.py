@@ -1,9 +1,9 @@
 """Conversations in the model's own format, tool calls, and answers forced into an exact shape (JSON).
 
-- render(): turns Click's messages (system / user / assistant / tool, plus tool definitions) into the text the
+- render(): turns Roxxe's messages (system / user / assistant / tool, plus tool definitions) into the text the
   Qwen models were trained on.
 - split_tool_calls(): finds <tool_call>{...}</tool_call> in what the model wrote and returns them like Ollama.
-- JsonShape: when Click asks for a JSON answer matching a schema (lessons, plans, commands), every word the
+- JsonShape: when Roxxe asks for a JSON answer matching a schema (lessons, plans, commands), every word the
   model is allowed to write must keep the answer valid. So the answer always parses, with only the allowed
   fields and choices: the model can't invent a button name that isn't in the list.
 """

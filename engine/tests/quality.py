@@ -1,4 +1,4 @@
-"""How close Click's 4-bit format stays to the 8-bit original: both read the same texts word by word and we
+"""How close Roxxe's 4-bit format stays to the 8-bit original: both read the same texts word by word and we
 compare their next-word choices (top-1 agreement) and how different their probabilities are (KL)."""
 import sys
 

@@ -1,8 +1,8 @@
-"""Teach Clicky once: record what you click, save it as a skill, replay it as a lesson or do it for you.
+"""Teach Roxxe once: record what you click, save it as a skill, replay it as a lesson or do it for you.
 
-While recording, Clicky notes each app you switch to and each button/menu you click (by its NAME, so it still
+While recording, Roxxe notes each app you switch to and each button/menu you click (by its NAME, so it still
 works if windows move). It does NOT record what you type (privacy): where you typed into a box, the replay
-asks you to type there. Skills are saved as small files in Click's settings folder and can be exported to
+asks you to type there. Skills are saved as small files in Roxxe's settings folder and can be exported to
 share or imported from someone else.
 """
 from __future__ import annotations
@@ -119,7 +119,7 @@ class Recorder:
             time.sleep(0.05)
             try:
                 w = plat.active_window()
-                if w and w.app not in ("Click", "Python") and w.app != last_app:
+                if w and w.app not in ("Roxxe", "Python") and w.app != last_app:
                     last_app = w.app
                     self.steps.append({"app": w.app, "say": f"Open {w.app}."})
                 down = Quartz.CGEventSourceButtonState(Quartz.kCGEventSourceStateCombinedSessionState, 0)

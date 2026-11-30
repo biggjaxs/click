@@ -12,7 +12,7 @@ import httpx
 
 from .memory import looks_sensitive
 
-USER_AGENT = "Mozilla/5.0 (X11; Linux aarch64) Click/1.0"
+USER_AGENT = "Mozilla/5.0 (X11; Linux aarch64) Roxxe/1.0"
 
 
 def scrub_query(query: str) -> str:

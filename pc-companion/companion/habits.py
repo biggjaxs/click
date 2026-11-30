@@ -12,7 +12,7 @@ from collections import Counter
 
 SESSION_GAP = 90 * 60   # this long without switching apps = a new sitting
 FIRST_MIN = 30 * 60     # the apps opened in the first half hour of a sitting
-SKIP = {"Finder", "Roxxe", "Click", "System Settings", "loginwindow", "Python", "ScreenSaverEngine"}
+SKIP = {"Finder", "Roxxe", "Roxxe", "System Settings", "loginwindow", "Python", "ScreenSaverEngine"}
 
 
 class Habits:

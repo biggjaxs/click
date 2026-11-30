@@ -74,15 +74,15 @@ TOOL_SCHEMAS: dict[str, dict] = {s["function"]["name"]: s for s in [
         {"path": {"type": "string"}, "new_name": {"type": "string"}}, ["path", "new_name"]),
     _fn("move_file", "Move a file to another approved folder (asks the user every time).",
         {"path": {"type": "string"}, "destination_folder": {"type": "string"}}, ["path", "destination_folder"]),
-    _fn("ghost_move", "Glide Click's own visible cursor to an element to SHOW the user where it is (no click). "
+    _fn("ghost_move", "Glide Roxxe's own visible cursor to an element to SHOW the user where it is (no click). "
         "Always include a label explaining what it is.",
         {**_TARGET, "label": {"type": "string", "description": "Bubble text, e.g. 'This is the Export button - click it to save a PDF'"}}),
     _fn("ghost_highlight", "Draw a box around an area. With inspect=true, zoom into it and describe it.",
         {"element_id": _TARGET["element_id"],
          "region": {"type": "array", "items": {"type": "integer"}, "description": "[x, y, width, height]"},
          "label": {"type": "string"}, "inspect": {"type": "boolean"}, "question": {"type": "string"}}),
-    _fn("ghost_inspect", "Report which UI element is under Click's cursor.", {}),
-    _fn("ghost_hide", "Hide Click's cursor.", {}),
+    _fn("ghost_inspect", "Report which UI element is under Roxxe's cursor.", {}),
+    _fn("ghost_hide", "Hide Roxxe's cursor.", {}),
     _fn("teach_step", "Teach mode: point at the next button with an instruction and wait for the user to click it.",
         {**_TARGET, "instruction": {"type": "string"}}, ["instruction"]),
     _fn("click", "Really click (asks the user first on screen).",
@@ -92,7 +92,7 @@ TOOL_SCHEMAS: dict[str, dict] = {s["function"]["name"]: s for s in [
         {"text": {"type": "string"}}, ["text"]),
     _fn("press_keys", "Press a keyboard shortcut like 'ctrl+s' or 'cmd+shift+n' (asks first).",
         {"keys": {"type": "string"}}, ["keys"]),
-    _fn("scroll", "Scroll at Click's cursor position (asks first).",
+    _fn("scroll", "Scroll at Roxxe's cursor position (asks first).",
         {"direction": {"type": "string", "enum": ["up", "down", "left", "right"]}, "amount": {"type": "integer"}},
         ["direction"]),
     _fn("remember", "Save a fact about the user when they ask you to remember something.",
@@ -161,7 +161,7 @@ _WANT = {
                       r"tap (?:on|the)|type (?:in|this|that|my|it|out))\b", re.I),
     "files": re.compile(r"\b(files?|folders?|my documents|downloads folder|desktop|pdf|spreadsheet|rename (?:the|my|this)|"
                         r"move (?:the|my|this) (?:file|folder))\b", re.I),
-    # asking Click to remember/forget something (not "an easy way to remember names", "i always forget my keys")
+    # asking Roxxe to remember/forget something (not "an easy way to remember names", "i always forget my keys")
     "memory": re.compile(r"^(?:(?:please|can you|could you|hey|ok)\s+)*(?:remember|forget|don'?t\s+forget|note\s+that)\b|"
                          r"\b(?:remember|save|note|memorize)\s+(?:it|this|that)\s*[.!]*$|"
                          r"\b(?:you\s+should\s+remember|keep\s+in\s+mind|my\s+name\s+is|call\s+me\s+\w+|about\s+me)\b",
@@ -183,7 +183,7 @@ def select_tools(deps, text: str) -> list[dict]:
     from .intents import is_summon
 
     if is_summon(text or ""):
-        return []  # "show me Clicky": Clicky already appeared; nothing to look up
+        return []  # "show me Roxxe": Roxxe already appeared; nothing to look up
     wanted: set[str] = set()
     for group, rx in _WANT.items():
         if rx.search(text or ""):
@@ -239,7 +239,7 @@ async def execute_tool(ctx: ToolContext, name: str, args: dict) -> str:
     # ---- ask in chat before looking at private things ------------------------------------
     if name in ASK_EVERY_TIME:
         detail = json.dumps(args, ensure_ascii=False)
-        decision = await deps.broker.ask(ctx.send, f"Click wants to {_FRIENDLY[name]}", detail, allow_task=False)
+        decision = await deps.broker.ask(ctx.send, f"Roxxe wants to {_FRIENDLY[name]}", detail, allow_task=False)
         audit.log("permission", f"{name}:{decision}", detail)
         if decision == "deny":
             return "The user said no. Do not try again unless they ask."
@@ -249,7 +249,7 @@ async def execute_tool(ctx: ToolContext, name: str, args: dict) -> str:
         watch = scope == "screen" and perms.enabled("watch_mode")
         if scope not in ctx.allowed_for_task and not explicit and not watch:
             detail = json.dumps(args, ensure_ascii=False) if args else ""
-            decision = await deps.broker.ask(ctx.send, f"Click wants to {_FRIENDLY[name]}", detail, allow_task=True)
+            decision = await deps.broker.ask(ctx.send, f"Roxxe wants to {_FRIENDLY[name]}", detail, allow_task=True)
             audit.log("permission", f"{name}:{decision}", detail)
             if decision == "deny":
                 return "The user said no. Do not try again unless they ask."

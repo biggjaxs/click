@@ -1,4 +1,4 @@
-"""Clicky's language understanding: polite phrasing, several steps at once, 'it' / 'that' / 'again'."""
+"""Roxxe's language understanding: polite phrasing, several steps at once, 'it' / 'that' / 'again'."""
 from app.language import DialogState, looks_like_command, plan, remember, validate_llm_plan
 
 

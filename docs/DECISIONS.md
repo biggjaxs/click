@@ -10,12 +10,12 @@ A running log of key choices and why. Newest at the bottom.
 | PC | Windows and Mac (Linux later). Specs detected automatically at install |
 | Network | Same home network as the PC (Wi-Fi or Ethernet) |
 | Folders | Documents, Downloads, Desktop, Pictures, but only after asking permission |
-| Name / look | **Click**. Colour and look are customisable |
+| Name / look | **Roxxe**. Colour and look are customisable |
 | Online | Web search allowed. No cloud AI models. Memory never leaves the box |
 | Terminal level | Beginner: every command spelled out |
 
-## D1. Project name is "Click", not "PiMind"
-The build prompt says to use PiMind unless given another name. The assistant is named Click, so
+## D1. Project name is "Roxxe", not "PiMind"
+The build prompt says to use PiMind unless given another name. The assistant is named Roxxe, so
 the code, hostname (`click.local`), service (`click-hub`) and mDNS type (`_click._tcp`) all use it.
 
 ## D2. Pi 5 with 4 GB instead of 8 GB
@@ -72,16 +72,16 @@ development; Linux support is future work.
   `/var/lib/click` and gets only the right to use port 80.
 
 ## D9. Encryption at rest: SQLCipher, key derived from your password
-The installer derives a 256-bit key from the Click password with scrypt and stores it in
+The installer derives a 256-bit key from the Roxxe password with scrypt and stores it in
 `/etc/click/db.key` (root-only). systemd passes it to the service as a private credential.
 **Trade-off:** the key sits on the same SD card, so a thief with the whole card could unlock it if
-they also got root-level access to the files. We chose this so Click restarts by itself after a
+they also got root-level access to the files. We chose this so Roxxe restarts by itself after a
 power cut. Stronger option (future): type the password in the browser after every reboot.
 Generated images and uploads are files in `/var/lib/click` (owner-only permissions), not inside
 the encrypted database.
 
 ## D10. Chat login
-The chat needs the Click password (the same one), so other people on your Wi-Fi can't read your
+The chat needs the Roxxe password (the same one), so other people on your Wi-Fi can't read your
 memories. Sessions last 30 days, failed logins are rate-limited, and the cookie is HttpOnly and
 SameSite=Strict. The pairing endpoint stays open, because it's protected by the 6-digit code.
 
@@ -107,10 +107,10 @@ added behind it later. AMD GPUs aren't used for images yet (NVIDIA CUDA and Appl
 - **Screen tools:**
   - Run without asking when your message is clearly about the screen ("what's on my screen?",
     "where is…").
-  - Otherwise Click asks in the chat (Allow once / for this chat / Deny).
+  - Otherwise Roxxe asks in the chat (Allow once / for this chat / Deny).
   - Watch mode counts as standing permission and shows an indicator.
 - **File reads:** always ask in the chat, with an "allow for this chat" option.
-- **File changes:** a separate permission (off by default), and Click asks every time.
+- **File changes:** a separate permission (off by default), and Roxxe asks every time.
 - **Clicks, typing, keys, scroll:** a popup next to the target on the PC (Allow once / for this
   task / Deny), which denies after 60 s.
 - **High-risk actions:** words like send, buy, pay, delete or settings, or keys like Enter, Alt+F4,
@@ -121,7 +121,7 @@ added behind it later. AMD GPUs aren't used for images yet (NVIDIA CUDA and Appl
 ## D15. Companion packaging
 The installers use `uv` to get Python 3.12 and install into `pc-companion/.venv`, with a startup
 shortcut (Windows) or LaunchAgent (Mac). A single PyInstaller .exe/.app is future work. **Mac
-note:** permissions are granted to `python3.12`, not to an app named "Click", until we ship a
+note:** permissions are granted to `python3.12`, not to an app named "Roxxe", until we ship a
 signed .app.
 
 ## D16. Closing the browser doesn't stop an answer
@@ -160,26 +160,26 @@ Models stay loaded for 60 minutes (`keep_alive`) and are warmed up at start.
 - `find_ui_element` falls back to on-screen text (OCR boxes) when the accessibility tree has
   nothing, so pointing works in web pages and apps with poor accessibility. Missing macOS
   permissions are reported in plain words.
-- The menu bar item "Show me Click's cursor" runs a demo, which also plays once after setup.
+- The menu bar item "Show me Roxxe's cursor" runs a demo, which also plays once after setup.
 
 ## D21. The tile and standalone mode
 - The chat is a floating, frameless window (Qt WebEngine showing the same chat app in a compact
   layout).
 - With no Pi, the "box" part runs inside the app on 127.0.0.1 and pairs itself automatically.
   Memory is encrypted with SQLCipher. The key is in a private file (owner-only) in the app's settings folder; the Keychain was dropped because it can freeze waiting for an unlock prompt.
-- With a Pi, the tile shows the box's chat instead ("Use a Click box" in the menu bar).
+- With a Pi, the tile shows the box's chat instead ("Use a Roxxe box" in the menu bar).
 - WebEngine needs macOS 14+.
 
-## D22. Click.dmg built by GitHub
-GitHub's Mac runners build Click.app with PyInstaller on every push to `main`. The build runs the
-tests and a start-up self-test of the finished app (hub up and linked), then publishes Click.dmg
+## D22. Roxxe.dmg built by GitHub
+GitHub's Mac runners build Roxxe.app with PyInstaller on every push to `main`. The build runs the
+tests and a start-up self-test of the finished app (hub up and linked), then publishes Roxxe.dmg
 as a Release. The app is ad-hoc signed, not notarized (that needs a paid Apple Developer account,
 $99/year), so the first open needs "Open Anyway" once. First-run setup installs Ollama and
 downloads models with a progress bar, so no Terminal is needed. Windows packaging is future work;
 the Windows installer script still works.
 
 ## D23. Design
-Neutral palette, one accent colour (#6d5dfc), simple line icons drawn for Click, and no emojis.
+Neutral palette, one accent colour (#6d5dfc), simple line icons drawn for Roxxe, and no emojis.
 Tool activity shows as quiet step lines with timings instead of coloured chips. Status lives in
 one small pill.
 
@@ -188,7 +188,7 @@ The first Mac build was Apple-Silicon-only, and the user's laptop is an Intel Co
 now builds a native Intel version (`macos-15-intel` runner) by default. The Apple Silicon build
 runs on request, to save GitHub's limited free Mac build time.
 
-On Intel Macs Ollama runs on the processor only, so Click:
+On Intel Macs Ollama runs on the processor only, so Roxxe:
 - uses `qwen3-vl:2b-instruct`
 - uses a 4096-token context
 - answers screen questions from OCR text without attaching a screenshot (images are slow to

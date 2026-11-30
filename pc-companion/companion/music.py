@@ -4,7 +4,7 @@ The chat part sends what the person meant ("song Blinding Lights by The Weeknd",
 "playlist workout", or just "drake"). Here it's matched against the real library, forgiving spelling and
 "the"/"&"/featuring differences, and then:
   - a song plays that exact song,
-  - an artist plays ONLY that artist's songs (shuffled), as a queue called "Clicky Mix",
+  - an artist plays ONLY that artist's songs (shuffled), as a queue called "Roxxe Mix",
   - an album plays that album in order, a playlist plays that playlist, a genre plays that genre,
   - not in the library: Apple's public music search finds it and it's opened in Apple Music.
 """
@@ -65,8 +65,8 @@ on run argv
             play library playlist 1
             return "your library"
         end if
-        if not (exists user playlist "Clicky Mix") then make new user playlist with properties {name:"Clicky Mix"}
-        set p to user playlist "Clicky Mix"
+        if not (exists user playlist "Roxxe Mix") then make new user playlist with properties {name:"Roxxe Mix"}
+        set p to user playlist "Roxxe Mix"
         delete every track of p
         if how is "artist" then
             set ts to (every track of library playlist 1 whose artist contains v)
@@ -200,7 +200,7 @@ def parse_index(raw: str) -> dict:
     n = len(cols[0])
     tracks = [(cols[0][i], cols[1][i] if i < len(cols[1]) else "", cols[2][i] if i < len(cols[2]) else "",
                cols[3][i] if i < len(cols[3]) else "") for i in range(n)]
-    return {"tracks": tracks, "playlists": [p for p in cols[4] if p and p != "Clicky Mix"], "at": time.time()}
+    return {"tracks": tracks, "playlists": [p for p in cols[4] if p and p != "Roxxe Mix"], "at": time.time()}
 
 
 def catalog_search(term: str, entity: str = "song", want: str = "", by: str = "") -> dict | None:

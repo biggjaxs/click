@@ -128,7 +128,7 @@ class CompanionServer:
                     self._restart.clear()
             except OSError as exc:
                 log.error("Could not listen on port %s: %s", self.settings["port"], exc)
-                self.app.notify(f"Click Companion can't use port {self.settings['port']}: {exc}")
+                self.app.notify(f"Roxxe Companion can't use port {self.settings['port']}: {exc}")
                 await asyncio.sleep(10)
 
     def restart_tls(self) -> None:
@@ -228,7 +228,7 @@ class CompanionServer:
             if key == ("inference", "chat"):
                 async def emit(chunk):
                     await self.send(reply(msg, chunk, type="stream_chunk"))
-                app.busy = getattr(app, "busy", 0) + 1  # the bubble swirls while Click is thinking
+                app.busy = getattr(app, "busy", 0) + 1  # the bubble swirls while Roxxe is thinking
                 try:
                     await self.send(reply(msg, await app.inference.chat(msg["payload"], emit)))
                 finally:
@@ -247,9 +247,9 @@ class CompanionServer:
                 return
             perm, handler, blocking = route
             if app.paused and key not in (("cursor", "hide"), ("system", "state")):
-                raise PermissionError("Click is paused on this computer.")
+                raise PermissionError("Roxxe is paused on this computer.")
             if perm and not self.settings["permissions"].get(perm, True):
-                raise PermissionError(f"This computer has '{perm}' turned off in the Click Companion settings.")
+                raise PermissionError(f"This computer has '{perm}' turned off in the Roxxe Companion settings.")
             fn = getattr(app, handler)
             payload = msg["payload"]
             result = await asyncio.to_thread(fn, payload) if blocking else await fn(payload)
@@ -264,7 +264,7 @@ class CompanionServer:
     async def _image(self, msg: dict) -> None:
         app = self.app
         if app.paused:
-            raise PermissionError("Click is paused on this computer.")
+            raise PermissionError("Roxxe is paused on this computer.")
         loop = asyncio.get_running_loop()
 
         def progress(p: dict):

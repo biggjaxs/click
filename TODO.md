@@ -1,7 +1,30 @@
-# Click: what it can't do yet (to fix later)
+# Roxxe: what it can't do yet (to fix later)
 
 Written after v1.26 (build-53), updated for v1.30. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
+
+## v1.31: Click is now Roxxe, and it looks out for you on its own
+
+- **Renamed** everything you see (app, cursor, "Hey Roxxe", Roxxe.app, Roxxe-Intel.dmg, app.roxxe.assistant). The data
+  folder moves from ClickCompanion to Roxxe on first start; an old running Click is closed and Roxxe offers to move
+  the old app to the Trash. macOS asks for Accessibility / Screen Recording / Microphone again once (new app).
+  Internal names (Python packages, CLICK_* settings, the repo) stay: nobody sees them and renaming them risks breaks.
+- **Proactive brain** (pc-companion/companion/brain.py, habits.py): battery care (plugged in at 100% for hours),
+  tidy Downloads/desktop, quit unused apps when memory is low, big trash on a full disk, start-of-day app habits
+  -> a shortcut, flipping between two apps -> "want me to move that for you?", Night Shift late at night done on
+  its own (says so; "undo that"). A few offers a day (about one an hour); battery/meeting always get through.
+- **New actions**: tidy folders (nothing deleted, undoable), quit unused apps, move a window to the other screen,
+  move information between apps (Mail -> spreadsheet, page -> note...), research into a spreadsheet, this Mac's
+  details in answers about the computer, skill level per app from finished lessons.
+- **First word**: every model and way of thinking reads its instructions at start-up, so first words come in
+  0.5-0.8 s after a fresh start on the test box; everyday words like "tonight" no longer pull in web tools.
+
+Still to do / not checked on the real Mac:
+- Battery care can't flip the charging switch itself (macOS has no command for it on Intel Macs): it opens the
+  setting and points at it. Real 80% charge limits exist only on Apple Silicon.
+- Cross-app copying reads what's visible in the window (long lists that need scrolling are only partly read).
+- Research prices come from search-result snippets, not the shops' pages.
+- Workflow marketplace (#18) still needs an online service; workflows can be exported/imported as files.
 
 ## v1.30: smarter brain, computer buddy (measured with tools/evals/bench.py, 4-core test box)
 
@@ -9,7 +32,7 @@ Before -> after: complete answer under 2 s 19/28 -> 22/28 (median 1.4 s, first w
 31/33; follow-ups 7/10 -> 8/10 questions + 7/7 actions; memory 2/6 -> 6/6 (instant); commands still 90/90.
 
 What changed: every message is sorted by how much thinking it needs (pi-hub/app/think.py): word problems go through
-Click's calculator (the AI only writes the arithmetic), puzzles get a few hidden lines of thinking on the 3B model,
+Roxxe's calculator (the AI only writes the arithmetic), puzzles get a few hidden lines of thinking on the 3B model,
 facts use the 3B model (24/24 vs 22/24), everyday answers are short and complete. Invented actions are blocked
 (every AI-planned step must match words in the request). Corrections ("no, I meant Safari") undo and redo.
 Computer buddy memory (pi-hub/app/buddy.py): prices, sites, files, time machine, "where did I leave off", daily
@@ -17,16 +40,16 @@ summaries kept for good. Call summaries (pc-companion/companion/calls.py) and pe
 
 Still to do / not checked on the real Mac:
 - **Speed**: the remaining slow answers are 25-30 word explanations (~12 words/s here). Next: faster writing
-  (Click Engine on the Radeon, if the "Check everything" report shows it works) - not shorter answers.
+  (Roxxe Engine on the Radeon, if the "Check everything" report shows it works) - not shorter answers.
 - **3B model** downloads in the background on first start (1.9 GB); until then facts/puzzles use the small model.
-- **Still wrong sometimes**: "closest planet to the sun" (the 3B model also says Venus with Click's context),
+- **Still wrong sometimes**: "closest planet to the sun" (the 3B model also says Venus with Roxxe's context),
   "Monday is two days after which day", "what else did J.K. Rowling write". Idea: a small fact check for one-line
   facts, or a fine-tuned model (tools/training).
 - **Answers from call summaries take 6-8 s** (the 3B model reads the whole summary).
 - **Call summaries hear the microphone only**: both sides on speakers, only your side with headphones. Next: the
   other side through ScreenCaptureKit system audio (macOS 13+), which needs testing on the real Mac. Speakers are
   not named in the transcript, so "who will do what" can be wrong.
-- **Web addresses**: macOS asks once per browser "Click wants to control Safari" (Automation); if declined, notes
+- **Web addresses**: macOS asks once per browser "Roxxe wants to control Safari" (Automation); if declined, notes
   have the page title but no address.
 - **Orb tucking, the buddy question and the call question** were tested off-screen only.
 - **Not built (from the 20 ideas)**: automatic workflow discovery from repeated actions (#8, #17), a shared
@@ -40,18 +63,18 @@ Still to do / not checked on the real Mac:
   routines are understood. The understanding bench (`tools/evals/eval_understand.py`, 90 messy requests through
   the real pipeline) passes 40/40, 30/30 held out, and 20/20 on a fresh set (it was 16/20 before tuning).
 - **Training the small model** (`tools/training/train_click_planner.ipynb`, free Colab GPU, ~30 min) is ready
-  but hasn't been run on the real data yet. It produces `click-planner.gguf` (Click's own converter,
-  `engine/click_engine/to_gguf.py`, tested: Ollama and Click Engine both run it), added with menu bar >
+  but hasn't been run on the real data yet. It produces `click-planner.gguf` (Roxxe's own converter,
+  `engine/click_engine/to_gguf.py`, tested: Ollama and Roxxe Engine both run it), added with menu bar >
   "Use a trained model...". Not yet measured: whether the trained model beats the rules + base model.
 - **Collect the user's real misunderstood phrases** and turn each one into a test (and training data).
 
-## Lessons (Clicky teaching)
+## Lessons (Roxxe teaching)
 
 - **Never tested on the real Mac yet.** All lesson tests use simulated screens built from real app menus.
   GitHub's Macs can't grant Accessibility / Screen Recording, so real button reading and the "you finished the
   step" detection (window list, typing length) need checking on the user's laptop.
 - **Picture-only buttons** (icons with no name or tooltip, e.g. parts of Blender, games) can't be found by
-  name. Clicky points at the area of the window instead. Fix idea: run the vision model on a crop of the window
+  name. Roxxe points at the area of the window instead. Fix idea: run the vision model on a crop of the window
   only when needed (slow on Intel: ~10-30 s), or match icons against a small icon library.
 - **Apps that don't share their menus/buttons with macOS** (Blender, some games, some web/Electron apps) are
   taught step by step from on-screen text (OCR) with the fast model: no plan, so long tasks are less reliable.
@@ -68,7 +91,7 @@ Still to do / not checked on the real Mac:
 ## Music
 
 - **Never tested against the real Music app** (AppleScript can't run here). "Check everything" (menu bar)
-  now counts the library, so the report shows whether Click can read it.
+  now counts the library, so the report shows whether Roxxe can read it.
 - **Songs not in the library**: opened in Apple Music; pressing Play for the user is best effort (Accessibility)
   and full songs need an Apple Music subscription.
 - **Spotify** (v1.29): "play X on spotify" opens Spotify's search for X and presses Play (best effort through
@@ -92,9 +115,9 @@ Still to do / not checked on the real Mac:
   "I couldn't finish that".
 
 - **Smart mode answers are slower to finish** (7B writes ~7-9 words/s on the i9 vs ~25 for the small model).
-- **Click Engine (our own, written from scratch) is in beta**: off by default (menu bar > Use Click Engine).
+- **Roxxe Engine (our own, written from scratch) is in beta**: off by default (menu bar > Use Roxxe Engine).
   v1.29, measured on the 4-core test box with the 1.5B model:
-  - Click's own 4-bit format (CQ4: a low value and a step per 32 weights, fitted by least squares) for the
+  - Roxxe's own 4-bit format (CQ4: a low value and a step per 32 weights, fitted by least squares) for the
     layers: writing 14 -> ~18-20 words/s (Ollama ~22 here), same top word as 8-bit 92% of the time (perplexity
     +5%, similar to the usual 4-bit formats). Converted once at first load (~7 s) and saved next to the model.
   - The thread pool now really sleeps when idle: with two models loaded, writing was 6 words/s, now 18.
@@ -106,23 +129,23 @@ Still to do / not checked on the real Mac:
     and the GPU and only uses the GPU if the answers match and it's faster. "Check everything" reports what
     happened. Expect fixes after the first report from the real MacBook.
   Still to do: faster prompt reading (~65 vs ~150 tokens/s here; Ollama uses this box's AVX-512, which the
-  2018 i9 doesn't have, so the real gap there is smaller), the 7B smart model and pictures in Click Engine,
+  2018 i9 doesn't have, so the real gap there is smaller), the 7B smart model and pictures in Roxxe Engine,
   Apple Silicon (NEON) math, stopping a read-ahead as soon as a real question arrives.
 - Ollama can't use AMD graphics chips on Intel Macs, so with Ollama everything stays on the processor.
 
 ## Companion (v1.29)
 
-- **"Hey Clicky"** (menu bar, off by default): offline wake word with the tiny speech model; checked in CI with
+- **"Hey Roxxe"** (menu bar, off by default): offline wake word with the tiny speech model; checked in CI with
   macOS's own voice. Not tried with the real microphone yet (background noise, accents).
 - **Routines**: "every morning at 8 open mail", plus ideas learned from which app is opened first most mornings
   or evenings ("suggest a routine"). They run once a day, up to an hour late if the Mac was asleep.
-- **Undo**: "undo that" reverses the last thing Click did (volume, brightness, dark mode, wifi, opened apps,
+- **Undo**: "undo that" reverses the last thing Roxxe did (volume, brightness, dark mode, wifi, opened apps,
   music...) and says what can't be undone (sent messages, emptied trash).
 
 ## Pictures and video games
 
 - **Teaching video games / understanding pictures** isn't done. Needs a vision model: on Ollama now
-  (qwen3-vl 2B, slow on Intel: tens of seconds per screenshot), later in Click Engine. Idea: a "coach" mode that
+  (qwen3-vl 2B, slow on Intel: tens of seconds per screenshot), later in Roxxe Engine. Idea: a "coach" mode that
   looks at a screenshot only when asked or when the screen changes a lot, and points at what it found.
 
 ## Other
@@ -143,6 +166,6 @@ Need Ollama running locally with `qwen2.5:1.5b` (and `qwen2.5:7b` for Smart mode
 | `python tools/evals/eval_lang.py qwen2.5:7b` | messy requests the rules don't cover (planner) |
 | `python tools/evals/eval_understand.py qwen2.5:1.5b` (`HELD_OUT=1` / `FRESH=1`) | 90 everyday requests, full pipeline |
 | `python tools/evals/bench.py all --label NAME` | speed (first word + complete), intelligence, context, memory; saved to results/ |
-| `python engine/tests/bench.py MODEL.gguf` / `engine/tests/quality.py MODEL.gguf` | Click Engine speed / 4-bit quality |
+| `python engine/tests/bench.py MODEL.gguf` / `engine/tests/quality.py MODEL.gguf` | Roxxe Engine speed / 4-bit quality |
 
 Results at v1.26: 11/11, 10/12, 17/17, both full lessons OK, language 16/18 (smart) vs 9/18 (fast).

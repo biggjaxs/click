@@ -50,7 +50,7 @@ def test_forget_deletes_fact_and_history(memory):
 
 def test_recall_core_and_relevant(memory):
     run(memory.add_fact("User's name is Jaxon", "identity", 1.0))
-    run(memory.add_fact("User is building a Raspberry Pi assistant called Click", "projects"))
+    run(memory.add_fact("User is building a Raspberry Pi assistant called Roxxe", "projects"))
     run(memory.add_fact("User likes pizza", "preferences"))
     res = run(memory.recall("how is my raspberry pi assistant project going", 500))
     assert "User's name is Jaxon" in res["core"]

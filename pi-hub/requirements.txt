@@ -1,4 +1,4 @@
-# Click Pi Hub (Python 3.11+). Licences noted for each.
+# Roxxe Pi Hub (Python 3.11+). Licences noted for each.
 fastapi>=0.110          # MIT
 uvicorn[standard]>=0.29 # BSD-3
 python-multipart>=0.0.9 # Apache-2.0

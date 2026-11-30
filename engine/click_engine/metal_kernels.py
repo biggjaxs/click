@@ -1,4 +1,4 @@
-"""Click Engine's graphics-chip (GPU) programs, in Metal (Apple's GPU language). They are compiled on the Mac when
+"""Roxxe Engine's graphics-chip (GPU) programs, in Metal (Apple's GPU language). They are compiled on the Mac when
 the engine starts, so one app works on any Mac GPU (Intel, AMD Radeon, Apple). Same math as csrc/clickengine.cpp.
 
 Every kernel is launched as whole threadgroups and checks its own bounds (works on every Metal GPU).
@@ -29,7 +29,7 @@ kernel void rmsnorm(device const float* x [[buffer(0)]], device const float* w [
     for (int i = (int)tid; i < n; i += 256) o[i] = xr[i] * sc * w[i];
 }
 
-// y[t][r] = row r of W (Click 4-bit: [d halfs][m halfs][16 bytes per 32 weights]) . x[t] (+ bias)
+// y[t][r] = row r of W (Roxxe 4-bit: [d halfs][m halfs][16 bytes per 32 weights]) . x[t] (+ bias)
 // One threadgroup (64) per (row, 8 tokens).
 kernel void mm_cq4(device const uchar* w [[buffer(0)]], device const float* x [[buffer(1)]],
                    device float* y [[buffer(2)]], device const float* bias [[buffer(3)]],

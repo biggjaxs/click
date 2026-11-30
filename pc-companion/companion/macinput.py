@@ -1,7 +1,7 @@
 """Typing and key presses on macOS that are safe from any thread.
 
 Why this exists: on new macOS versions, keyboard libraries that look up the keyboard layout
-(TSMGetInputSourceProperty) from a background thread make macOS kill the whole app instantly. Click's
+(TSMGetInputSourceProperty) from a background thread make macOS kill the whole app instantly. Roxxe's
 actions run in a background thread, so it must never do that. Here we post keyboard events directly
 with Quartz (CGEvent): text is sent as Unicode characters (no layout lookup), long text is pasted,
 and shortcuts use fixed key codes.

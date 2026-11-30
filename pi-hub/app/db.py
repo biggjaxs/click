@@ -118,7 +118,7 @@ SCHEMA = [
         created_at REAL NOT NULL
     );
     """,
-    # v3: how the user uses their computer (app + window title + time), so Click learns them over time
+    # v3: how the user uses their computer (app + window title + time), so Roxxe learns them over time
     """
     CREATE TABLE IF NOT EXISTS activity (
         id INTEGER PRIMARY KEY,

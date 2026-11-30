@@ -90,10 +90,10 @@ def test_routines_run_once_a_day_when_due():
 def test_hey_clicky_is_recognised():
     from companion.wakeword import heard_wake
 
-    assert heard_wake("Hey Clicky.") == (True, "")
-    assert heard_wake("Hey, Clicky, open Safari please.") == (True, "open Safari please")
+    assert heard_wake("Hey Roxxe.") == (True, "")
+    assert heard_wake("Hey, Roxxe, open Safari please.") == (True, "open Safari please")
     assert heard_wake("OK clicky what's the weather") == (True, "what's the weather")
-    assert heard_wake("Clicky") == (True, "")
+    assert heard_wake("Roxxe") == (True, "")
     assert heard_wake("I clicked the button")[0] is False
     assert heard_wake("hey quick question")[0] is False
 

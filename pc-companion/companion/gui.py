@@ -1,4 +1,4 @@
-"""Everything you see on the computer: Click's ghost cursor, highlights, indicators, confirmation
+"""Everything you see on the computer: Roxxe's ghost cursor, highlights, indicators, confirmation
 popups, the tray icon and the settings window. Runs on the Qt (GUI) thread.
 
 The ghost cursor is a transparent, always-on-top, click-through window per monitor that draws its
@@ -62,7 +62,7 @@ def match_screens(qgeoms: list[tuple[int, int, int, int, float]], mons: list[dic
 
 
 def _pop() -> None:
-    """A soft, quiet "pop" when Clicky lands on something (macOS system sound; silent elsewhere)."""
+    """A soft, quiet "pop" when Roxxe lands on something (macOS system sound; silent elsewhere)."""
     if sys.platform != "darwin":
         return
     try:
@@ -97,27 +97,27 @@ class Bridge(QObject):
     ghostHide = Signal()
     confirmRequest = Signal(object)
     indicator = Signal(str, bool)       # capture | watch | control | paused
-    narrate = Signal(str)               # caption explaining what Click is doing right now
+    narrate = Signal(str)               # caption explaining what Roxxe is doing right now
     toggleTile = Signal()
     ghostRest = Signal()
     ghostSummon = Signal(str, bool)
     styleChanged = Signal()
     statusChanged = Signal()
     notify = Signal(str)
-    wake = Signal()  # "Hey Clicky" was heard
+    wake = Signal()  # "Hey Roxxe" was heard
     checkDone = Signal(object)  # Check everything finished: (report lines, report file)
     callOffer = Signal(str)     # a call started (the app's name): ask whether to summarize it
     callSummary = Signal(str)   # the finished call summary, to show
     autoAction = Signal(object) # the brain did a small safe thing on its own: {"kind", "plan", "say"}
     heard = Signal(str, str)            # voice: (what you said, error)
     voiceLevel = Signal(float)          # how loud you're talking (0..1), for the mic button
-    voiceStatus = Signal(str)           # e.g. "Downloading Clicky's voice... 40%"
+    voiceStatus = Signal(str)           # e.g. "Downloading Roxxe's voice... 40%"
     rescueOffer = Signal(dict)          # a troubling pop-up appeared: offer help
     companionOffer = Signal(dict)       # the companion brain thinks it can help right now
 
 
 GLASS = QColor(22, 22, 26, 235)   # dark translucent card used for captions and status
-SCALE = 1.5                       # Click's pointer is 1.5x a normal cursor so it's easy to spot
+SCALE = 1.5                       # Roxxe's pointer is 1.5x a normal cursor so it's easy to spot
 
 
 # --------------------------------------------------------------------------------------------------
@@ -133,7 +133,7 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
         self.setGeometry(smap.screen.geometry())
-        self.setWindowTitle("Click overlay")
+        self.setWindowTitle("Roxxe overlay")
 
     def _font(self, size: float, bold: bool = False) -> QFont:
         f = QFont()
@@ -194,7 +194,7 @@ class Overlay(QWidget):
             if text:
                 self._card(p, pt, text, color, smart=True)
         elif primary and c.caption_text() and not c.any_pointer_visible():
-            # nothing to point at yet: show the caption bottom-centre so you always see what Click is doing
+            # nothing to point at yet: show the caption bottom-centre so you always see what Roxxe is doing
             self._card(p, None, c.caption_text(), color)
         p.end()
 
@@ -240,7 +240,7 @@ class Overlay(QWidget):
         p.drawText(r, Qt.AlignCenter, text)
 
     def _avoid(self) -> list:
-        """Click's own windows (chat, Ask box, orb) in this layer's coordinates: never draw over them."""
+        """Roxxe's own windows (chat, Ask box, orb) in this layer's coordinates: never draw over them."""
         out = []
         try:
             me = self.geometry().topLeft()
@@ -252,7 +252,7 @@ class Overlay(QWidget):
 
     def _card(self, p: QPainter, at: QPointF | None, text: str, color: QColor, smart: bool = False):
         """Dark caption card with an accent bar. at=None -> bottom centre of this screen. smart=True: `at` is
-        the pointer; the card goes beside it wherever it's fully on screen and clear of Click's own windows."""
+        the pointer; the card goes beside it wherever it's fully on screen and clear of Roxxe's own windows."""
         f = self._font(12)
         p.setFont(f)
         fm = QFontMetrics(f)
@@ -309,7 +309,7 @@ class Overlay(QWidget):
 
 
 class GhostController(QObject):
-    """Owns Click's cursor position (in screen coordinates) and animates it across monitors."""
+    """Owns Roxxe's cursor position (in screen coordinates) and animates it across monitors."""
 
     def __init__(self, bridge: Bridge, settings, platform):
         super().__init__()
@@ -324,8 +324,8 @@ class GhostController(QObject):
         self.arrived_at = 0.0
         self.highlights: list[dict] = []
         self.flags = {"capture": 0.0, "watch": False, "control": False, "paused": False}
-        self.avoid_fn = lambda: []        # set by the app: Click's own windows (Qt global rects)
-        self.own_windows_fn = lambda: []  # set by the app: the windows themselves, to fade out of Clicky's way
+        self.avoid_fn = lambda: []        # set by the app: Roxxe's own windows (Qt global rects)
+        self.own_windows_fn = lambda: []  # set by the app: the windows themselves, to fade out of Roxxe's way
         self._faded: list = []
         self._anim = None
         self._ticks = 0
@@ -361,21 +361,21 @@ class GhostController(QObject):
         return QPointF(x, y)
 
     def clear_spot(self, x: float, y: float) -> tuple[float, float]:
-        """A spot near (x, y) that isn't on top of Click's own windows (for hellos and resting)."""
+        """A spot near (x, y) that isn't on top of Roxxe's own windows (for hellos and resting)."""
         try:
             rects = self.avoid_fn()
             pt = self.qt_point(x, y)
             for g in rects:
                 if g.adjusted(-40, -40, 40, 40).contains(pt.toPoint()):
-                    left = min(r.left() for r in rects) - 200  # just left of Click's windows
+                    left = min(r.left() for r in rects) - 200  # just left of Roxxe's windows
                     return x - (pt.x() - left), y
         except Exception:  # noqa: BLE001
             pass
         return x, y
 
     def _clear_way(self, x: float, y: float):
-        """If Clicky needs to point at something under the chat or the Ask box, fade that window out of the
-        way until Clicky is done (it comes back by itself)."""
+        """If Roxxe needs to point at something under the chat or the Ask box, fade that window out of the
+        way until Roxxe is done (it comes back by itself)."""
         self._restore_faded()
         try:
             pt = self.qt_point(x, y)
@@ -411,7 +411,7 @@ class GhostController(QObject):
         self._faded = []
 
     def _screens_changed(self):
-        """A screen was plugged in, removed or changed resolution (or the Mac woke up): redraw Clicky's
+        """A screen was plugged in, removed or changed resolution (or the Mac woke up): redraw Roxxe's
         layer to fit, a moment later when macOS has settled."""
         QTimer.singleShot(800, self.rebuild)
         app = QApplication.instance()
@@ -455,24 +455,24 @@ class GhostController(QObject):
     def active_pills(self) -> list[tuple[str, str]]:
         pills = []
         if self.flags["paused"]:
-            pills.append(("Click is paused", "#94a3b8"))
+            pills.append(("Roxxe is paused", "#94a3b8"))
         if self.flags["control"]:
-            pills.append(("Click is using your mouse  ·  Ctrl+Alt+Esc to stop", "#ef4444"))
+            pills.append(("Roxxe is using your mouse  ·  Ctrl+Alt+Esc to stop", "#ef4444"))
         if self.flags["watch"]:
-            pills.append(("Click is watching your screen", "#ef4444"))
+            pills.append(("Roxxe is watching your screen", "#ef4444"))
         if self.flags.get("recording"):
             pills.append(("Recording a skill · say “stop recording” when done", "#ef4444"))
         fu = self.flags.get("focus_until", 0)
         if fu and time.time() < fu:
             pills.append((f"Focus · {max(1, int((fu - time.time() + 59) // 60))} min left", "#22c55e"))
         if time.time() < self.flags["capture"]:
-            pills.append(("Click looked at your screen", self.style["color"]))
+            pills.append(("Roxxe looked at your screen", self.style["color"]))
         return pills
 
     # ---- slots -------------------------------------------------------------------------------------
     def set_home(self, x: float, y: float):
         self.home = (x, y)
-        pass  # the cursor appears from here when Click points at something
+        pass  # the cursor appears from here when Roxxe points at something
 
     def dock(self):
         """Park the cursor beside the orb, faded, so it's always on screen but out of the way."""
@@ -491,7 +491,7 @@ class GhostController(QObject):
         self.docked = False
         if not self.overlays:
             self.rebuild()
-        for o in self.overlays:  # make sure Clicky's layer is visible and in front before it moves
+        for o in self.overlays:  # make sure Roxxe's layer is visible and in front before it moves
             try:
                 self.platform.raise_overlay(o)
             except Exception:  # noqa: BLE001
@@ -562,7 +562,7 @@ class GhostController(QObject):
         return (m.left + m.width / 2, m.top + m.height / 2) if m else (400.0, 300.0)
 
     def summon(self, label: str, center: bool = True):
-        """Clicky appears: glides out from the orb to the middle of the screen (or just beside the orb)."""
+        """Roxxe appears: glides out from the orb to the middle of the screen (or just beside the orb)."""
         if center:
             x, y = self.primary_center()
         else:
@@ -571,23 +571,23 @@ class GhostController(QObject):
         self.move_to(x, y, label)
 
     def hello(self):
-        """A short 'hi' every time Click starts, so you always know Clicky is there."""
+        """A short 'hi' every time Roxxe starts, so you always know Roxxe is there."""
         if not self.overlays:
             return
         hx, hy = self.home or self.primary_center()
         x, y = self.clear_spot(hx - 220, hy + 160)
-        QTimer.singleShot(0, lambda: self.move_to(x, y, "Hi, I'm Clicky! Ask me where things are."))
+        QTimer.singleShot(0, lambda: self.move_to(x, y, "Hi, I'm Roxxe! Ask me where things are."))
         QTimer.singleShot(3200, self.rest)
 
     def demo(self):
-        """"Show me Click's cursor": a short tour so you can check it works, without the AI."""
+        """"Show me Roxxe's cursor": a short tour so you can check it works, without the AI."""
         mons = [o.smap for o in self.overlays]
         if not mons:
             return
         m = next((o.smap for o in self.overlays if o.smap.screen == QApplication.primaryScreen()), mons[0])
         cx, cy = m.left + m.width / 2, m.top + m.height / 2
         steps = [
-            (0, lambda: self.move_to(cx, cy, "Hi! This is Click's cursor. It never takes over your own mouse.")),
+            (0, lambda: self.move_to(cx, cy, "Hi! This is Roxxe's cursor. It never takes over your own mouse.")),
             (2600, lambda: self.highlight(cx - 180, cy + 90, 360, 120, "I can highlight areas")),
             (2700, lambda: self.move_to(cx + 150, cy + 150, "...and point at buttons, explaining what they do")),
             (5600, lambda: self.move_to(m.left + 120, m.top + 30, "I'll always tell you what I'm doing")),
@@ -625,10 +625,10 @@ class GhostController(QObject):
                     self._vanish_after_anim = False
                     self.visible = False
                     self.docked = False
-                    self._restore_faded()  # Clicky's gone: bring the chat back
+                    self._restore_faded()  # Roxxe's gone: bring the chat back
         elif self.visible and time.time() - getattr(self, "last_active", 0) > self.IDLE_HIDE_S \
                 and not self._waiting_for_ok() and not getattr(self, "hold", False):
-            self.rest()  # safety net: Clicky never stays parked on screen doing nothing
+            self.rest()  # safety net: Roxxe never stays parked on screen doing nothing
         self.repaint_all()
 
     IDLE_HIDE_S = 7.0
@@ -660,7 +660,7 @@ class ConfirmPopup(QWidget):
         card = QWidget(self)
         card.setObjectName("card")
         lay = QVBoxLayout(card)
-        name = controller.style.get("label") or "Clicky"
+        name = controller.style.get("label") or "Roxxe"
         title = QLabel(f"{name} wants to: {req.title}")
         title.setObjectName("title")
         title.setWordWrap(True)
@@ -682,7 +682,7 @@ class ConfirmPopup(QWidget):
         row.addWidget(allow)
         if not req.high_risk:
             always = QPushButton("Always allow")
-            always.setToolTip("Clicky stops asking for everyday actions. Risky ones (deleting, sending, "
+            always.setToolTip("Roxxe stops asking for everyday actions. Risky ones (deleting, sending, "
                               "paying) still ask. Change it in the menu bar menu.")
             always.clicked.connect(lambda: self.finish("always"))
             row.addWidget(always)
@@ -759,7 +759,7 @@ class SettingsDialog(QDialog):
         super().__init__()
         self.app_ctl = app_ctl
         s = app_ctl.settings
-        self.setWindowTitle("Click Companion settings")
+        self.setWindowTitle("Roxxe Companion settings")
         self.resize(560, 480)
         tabs = QTabWidget()
 
@@ -773,11 +773,11 @@ class SettingsDialog(QDialog):
         form.addRow("Vision model:", QLabel(models["vision"]))
         form.addRow("Images:", QLabel(models["image_quality"] if models["image_enabled"] else "off"))
         paired = bool(s["pi_cert_pem"])
-        form.addRow("Click box:", QLabel(("Paired · " + s["pi_host"]) if paired else "Not paired yet"))
+        form.addRow("Roxxe box:", QLabel(("Paired · " + s["pi_host"]) if paired else "Not paired yet"))
         self.pi_host = QLineEdit(s["pi_host"])
-        form.addRow("Click box address:", self.pi_host)
+        form.addRow("Roxxe box address:", self.pi_host)
         btns = QHBoxLayout()
-        pair = QPushButton("Pair with Click…")
+        pair = QPushButton("Pair with Roxxe…")
         pair.clicked.connect(lambda: (self.accept(), app_ctl.pair()))
         btns.addWidget(pair)
         if paired:
@@ -791,10 +791,10 @@ class SettingsDialog(QDialog):
         # Permissions
         perm = QWidget()
         pl = QVBoxLayout(perm)
-        pl.addWidget(QLabel("This computer refuses these even if the Click box asks:"))
-        labels = {"screen": "Let Click look at the screen", "cursor": "Show Click's own cursor",
-                  "actions": "Let Click click and type (asks every time)", "files": "Let Click read approved folders",
-                  "file_write": "Let Click rename/move files (asks every time)", "image": "Let Click make images on this GPU"}
+        pl.addWidget(QLabel("This computer refuses these even if the Roxxe box asks:"))
+        labels = {"screen": "Let Roxxe look at the screen", "cursor": "Show Roxxe's own cursor",
+                  "actions": "Let Roxxe click and type (asks every time)", "files": "Let Roxxe read approved folders",
+                  "file_write": "Let Roxxe rename/move files (asks every time)", "image": "Let Roxxe make images on this GPU"}
         self.perm_boxes = {}
         for k, text in labels.items():
             cb = QCheckBox(text)
@@ -807,7 +807,7 @@ class SettingsDialog(QDialog):
         # Folders
         fol = QWidget()
         fl = QVBoxLayout(fol)
-        fl.addWidget(QLabel("Click can only read files inside these folders (and asks before each look):"))
+        fl.addWidget(QLabel("Roxxe can only read files inside these folders (and asks before each look):"))
         self.folders = QListWidget()
         self.folders.addItems(s["approved_folders"])
         fl.addWidget(self.folders)
@@ -824,7 +824,7 @@ class SettingsDialog(QDialog):
         # Blocklist
         bl = QWidget()
         bll = QVBoxLayout(bl)
-        bll.addWidget(QLabel("Click never looks at or acts in windows matching these words\n"
+        bll.addWidget(QLabel("Roxxe never looks at or acts in windows matching these words\n"
                              "(they're blacked out in screenshots):"))
         self.block = QListWidget()
         self.block.addItems(s["blocklist"])
@@ -871,7 +871,7 @@ class SettingsDialog(QDialog):
         lay.addWidget(box)
 
     def _add_folder(self):
-        d = QFileDialog.getExistingDirectory(self, "Choose a folder Click may read")
+        d = QFileDialog.getExistingDirectory(self, "Choose a folder Roxxe may read")
         if d:
             self.folders.addItem(d)
 
@@ -881,7 +881,7 @@ class SettingsDialog(QDialog):
             self.block.addItem(text.strip())
 
     def _unpair(self):
-        if QMessageBox.question(self, "Unpair", "Unpair from the Click box?") == QMessageBox.Yes:
+        if QMessageBox.question(self, "Unpair", "Unpair from the Roxxe box?") == QMessageBox.Yes:
             self.app_ctl.unpair()
             self.accept()
 
@@ -904,31 +904,31 @@ class Tray(QObject):
         self.app_ctl = app_ctl
         color = app_ctl.settings["cursor"]["color"]
         self.icon = QSystemTrayIcon(make_icon(color))
-        self.icon.setToolTip("Click")
+        self.icon.setToolTip("Roxxe")
         self.icon.activated.connect(self._activated)
         menu = QMenu()
         from . import __version__
 
-        self.version_action = QAction(f"Click version {__version__}")
+        self.version_action = QAction(f"Roxxe version {__version__}")
         self.version_action.setEnabled(False)
         menu.addAction(self.version_action)
         self.status_action = QAction("Starting…")
         self.status_action.setEnabled(False)
         menu.addAction(self.status_action)
         menu.addSeparator()
-        show = QAction("Show Click")
+        show = QAction("Show Roxxe")
         show.triggered.connect(lambda: app_ctl.tile and app_ctl.tile.show_tile())
         menu.addAction(show)
-        demo = QAction("Show me Clicky (tutorial)")
+        demo = QAction("Show me Roxxe (tutorial)")
         demo.triggered.connect(app_ctl.ghost.demo)
         menu.addAction(demo)
-        check = QAction("Check Clicky…")
+        check = QAction("Check Roxxe…")
         check.triggered.connect(app_ctl.check_clicky)
         menu.addAction(check)
         everything = QAction("Check everything (report to send)…")
         everything.triggered.connect(app_ctl.check_everything)
         menu.addAction(everything)
-        self.auto_action = QAction("Let Clicky act without asking")
+        self.auto_action = QAction("Let Roxxe act without asking")
         self.auto_action.setCheckable(True)
         self.auto_action.setChecked(bool(app_ctl.settings.get("auto_approve", False)))
         self.auto_action.toggled.connect(lambda on: app_ctl.settings.set("auto_approve", bool(on)))
@@ -939,7 +939,7 @@ class Tray(QObject):
         self.rescue_action.setChecked(bool(app_ctl.settings.get("rescue_mode", True)))
         self.rescue_action.toggled.connect(lambda on: app_ctl.settings.set("rescue_mode", bool(on)))
         menu.addAction(self.rescue_action)
-        self.suggest_action = QAction("Helpful suggestions (Clicky offers help on its own)")
+        self.suggest_action = QAction("Helpful suggestions (Roxxe offers help on its own)")
         self.suggest_action.setCheckable(True)
         self.suggest_action.setChecked(app_ctl.settings.get("suggestions", "normal") != "off")
         self.suggest_action.toggled.connect(lambda on: app_ctl.settings.set("suggestions", "normal" if on else "off"))
@@ -975,7 +975,7 @@ class Tray(QObject):
         imp = QAction("Import skills…")
         imp.triggered.connect(app_ctl.import_skills)
         menu.addAction(imp)
-        talk = QAction("Talk to Clicky (Control + Space)")
+        talk = QAction("Talk to Roxxe (Control + Space)")
         talk.triggered.connect(app_ctl.talk)
         menu.addAction(talk)
         self.speak_action = QAction("Read answers aloud")
@@ -996,12 +996,12 @@ class Tray(QObject):
         trained = QAction("Use a trained model\u2026")
         trained.triggered.connect(app_ctl.add_trained_model)
         menu.addAction(trained)
-        self.wake_action = QAction("Listen for \u201cHey Clicky\u201d (offline)")
+        self.wake_action = QAction("Listen for \u201cHey Roxxe\u201d (offline)")
         self.wake_action.setCheckable(True)
         self.wake_action.setChecked(bool(app_ctl.settings.get("wake_word", False)))
         self.wake_action.toggled.connect(lambda on: app_ctl.set_wake_word(bool(on)))
         menu.addAction(self.wake_action)
-        self.engine_action = QAction("Use Click Engine (beta: Click's own AI engine)")
+        self.engine_action = QAction("Use Roxxe Engine (beta: Roxxe's own AI engine)")
         self.engine_action.setCheckable(True)
         self.engine_action.setChecked(bool(app_ctl.settings.get("click_engine", False)))
         self.engine_action.toggled.connect(lambda on: app_ctl.set_click_engine(bool(on)))
@@ -1013,17 +1013,17 @@ class Tray(QObject):
         self.pause_action = QAction("Pause everything")
         self.pause_action.triggered.connect(app_ctl.toggle_pause)
         menu.addAction(self.pause_action)
-        pair = QAction("Use a Click box (Raspberry Pi)…")
+        pair = QAction("Use a Roxxe box (Raspberry Pi)…")
         pair.triggered.connect(app_ctl.pair)
         menu.addAction(pair)
-        local = QAction("Run Click on this computer")
+        local = QAction("Run Roxxe on this computer")
         local.triggered.connect(app_ctl.use_this_computer)
         menu.addAction(local)
         settings = QAction("Settings…")
         settings.triggered.connect(app_ctl.open_settings)
         menu.addAction(settings)
         menu.addSeparator()
-        quit_action = QAction("Quit Click")
+        quit_action = QAction("Quit Roxxe")
         quit_action.triggered.connect(app_ctl.quit)
         menu.addAction(quit_action)
         self.menu = menu
@@ -1049,11 +1049,11 @@ class Tray(QObject):
         if ctl.paused:
             status = "Paused"
         elif ctl.server.pi_connected:
-            status = "Running on this computer" if ctl.mode == "standalone" else "Connected to your Click box"
+            status = "Running on this computer" if ctl.mode == "standalone" else "Connected to your Roxxe box"
         elif ctl.mode == "box":
-            status = "Waiting for your Click box…"
+            status = "Waiting for your Roxxe box…"
         else:
             status = "Starting…"
         self.status_action.setText(status)
         self.pause_action.setText("Resume everything" if ctl.paused else "Pause everything")
-        self.icon.setToolTip(f"Click: {status}")
+        self.icon.setToolTip(f"Roxxe: {status}")

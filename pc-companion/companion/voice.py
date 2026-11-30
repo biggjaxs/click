@@ -1,8 +1,8 @@
-"""Talking with Clicky, all on this computer.
+"""Talking with Roxxe, all on this computer.
 
-- Clicky speaks with the Mac's own offline voice (`say`).
+- Roxxe speaks with the Mac's own offline voice (`say`).
 - You speak: the microphone is recorded to a short file (sounddevice), and whisper.cpp (an offline speech-to-text engine
-  bundled inside Click) turns it into text. Nothing is sent anywhere. The speech model (about 140 MB) is
+  bundled inside Roxxe) turns it into text. Nothing is sent anywhere. The speech model (about 140 MB) is
   downloaded once, the first time you use voice.
 Recording stops by itself when you stop talking (or after 20 seconds).
 """
@@ -27,9 +27,9 @@ _say: subprocess.Popen | None = None
 _say_lock = threading.Lock()
 
 
-# ---- Clicky speaking --------------------------------------------------------------------------------------------
+# ---- Roxxe speaking --------------------------------------------------------------------------------------------
 def speak(text: str, wait: bool = False, rate: int = 190) -> None:
-    """Say something out loud (replacing whatever Clicky was saying)."""
+    """Say something out loud (replacing whatever Roxxe was saying)."""
     global _say
     import re
 
@@ -65,7 +65,7 @@ def speaking() -> bool:
 
 # ---- the speech engine ----------------------------------------------------------------------------------------
 def engine_path() -> Path | None:
-    """whisper-cli bundled inside Click.app (or on PATH while developing)."""
+    """whisper-cli bundled inside Roxxe.app (or on PATH while developing)."""
     cands = []
     if getattr(sys, "frozen", False):
         base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
@@ -161,7 +161,7 @@ class Voice:
                     elif not heard and time.time() - start > 7:
                         break  # nothing said
         except sd.PortAudioError as exc:
-            raise RuntimeError("couldn't use the microphone (is Click allowed? System Settings > Privacy & Security "
+            raise RuntimeError("couldn't use the microphone (is Roxxe allowed? System Settings > Privacy & Security "
                                f"> Microphone): {exc}") from exc
         finally:
             self.recording = False
@@ -200,7 +200,7 @@ def lesson_command(text: str) -> str | None:
     import re
 
     t = re.sub(r"[^a-z ]", "", text.lower()).strip()
-    t = re.sub(r"^(?:ok(?:ay)?|alright|um+|uh+|clicky|hey clicky)\s+", "", t).strip()
+    t = re.sub(r"^(?:ok(?:ay)?|alright|um+|uh+|clicky|hey clicky|roxxe|roxy|roxie|roxi|rocksy|hey (?:roxxe|roxy|roxie|roxi|rocksy))\s+", "", t).strip()
     if re.fullmatch(r"(?:next|next step|skip|skip it|done|got it|i did it|continue|go on|keep going|move on|"
                     r"ok next|whats next|im done|finished)(?: please)?", t):
         return "next"

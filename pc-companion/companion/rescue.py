@@ -1,7 +1,7 @@
-"""Rescue mode: when an error or a confusing pop-up appears, Clicky offers to help.
+"""Rescue mode: when an error or a confusing pop-up appears, Roxxe offers to help.
 
 A light check every few seconds looks at the window in front. If it's a pop-up that looks like trouble
-("couldn't", "failed", "not responding", "are you sure you want to delete"...), Clicky appears beside it and
+("couldn't", "failed", "not responding", "are you sure you want to delete"...), Roxxe appears beside it and
 offers to explain it and point at the right button. It offers once per pop-up, never reads password dialogs,
 respects the blocklist and pause, and can be turned off in the menu bar menu.
 """
@@ -51,7 +51,7 @@ class Watcher:
         if app.paused or not app.settings.get("rescue_mode", True):
             return None
         d = app.platform.front_dialog()
-        if not d or not needs_help(d) or d.get("app") in ("Click", "Python"):
+        if not d or not needs_help(d) or d.get("app") in ("Roxxe", "Python"):
             return None
         from .safety import is_blocked
 
@@ -64,7 +64,7 @@ class Watcher:
         return d
 
     def _loop(self) -> None:
-        time.sleep(15)  # let Click finish starting
+        time.sleep(15)  # let Roxxe finish starting
         while not self._stop.is_set():
             try:
                 d = self.check_once()

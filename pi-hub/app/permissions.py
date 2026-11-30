@@ -24,7 +24,7 @@ PERMISSIONS: dict[str, tuple[bool, str, str]] = {
     "watch_mode": (False, "Watch mode", "Take a snapshot every 30 s to keep context. Shows an indicator."),
     "file_access": (True, "File access", "Read files in approved folders (asks first)."),
     "file_write": (False, "File changes", "Rename or move files. Asks every time."),
-    "cursor": (True, "Ghost cursor", "Click's own pointer can point and highlight."),
+    "cursor": (True, "Ghost cursor", "Roxxe's own pointer can point and highlight."),
     "input_actions": (True, "Mouse & keyboard actions", "Real clicks and typing. Asks before each one."),
 }
 

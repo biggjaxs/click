@@ -1,4 +1,4 @@
-"""Run requests through Click's REAL pipeline with real AI models, for the benches in this folder.
+"""Run requests through Roxxe's REAL pipeline with real AI models, for the benches in this folder.
 
 The hub (pi-hub: rules, planner, memory, routing, prompts) and the companion's model settings (pc-companion
 inference.py: which model for which role, memory size, threads) are the real code. Only the network link between
@@ -83,7 +83,7 @@ class _Link:
         return {"connected": True, "capabilities": self.capabilities, "last_error": ""}
 
 
-class Click:
+class Roxxe:
     def __init__(self, chat="qwen2.5:1.5b", smart=None, planner=None, fast=True, medium="qwen2.5:3b"):
         os.environ.setdefault("CLICK_DATA_DIR", tempfile.mkdtemp(prefix="clickbench-"))
         os.environ.setdefault("CLICK_DB_KEY", "cd" * 32)

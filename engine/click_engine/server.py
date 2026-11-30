@@ -1,13 +1,13 @@
-"""Click Engine server: speaks the same small HTTP language as Ollama, so Click can switch engines without
+"""Roxxe Engine server: speaks the same small HTTP language as Ollama, so Roxxe can switch engines without
 losing anything (streaming answers, tool calls, JSON-shaped answers, warm-up, model downloads).
 
-    python -m click_engine.server --port 11435 --models ~/Library/Application\\ Support/ClickCompanion/models
+    python -m click_engine.server --port 11435 --models ~/Library/Application\\ Support/Roxxe/models
 
 Endpoints: GET /api/version, /api/tags, /api/ps; POST /api/chat, /api/generate, /api/pull.
 
 Speed features:
 - the model's memory of the conversation is reused between requests (only new words are processed);
-- a request with num_predict=1 (what Click sends while you're still typing) just reads the text ahead of time,
+- a request with num_predict=1 (what Roxxe sends while you're still typing) just reads the text ahead of time,
   so when you press Enter only the last few words are left;
 - answers stream word by word as they're written.
 """
@@ -29,7 +29,7 @@ from .chat import JsonShape, render, split_tool_calls
 log = logging.getLogger("click.engine")
 VERSION = "click-engine-0.1"
 
-# the models Click Engine knows how to get (open-weights Qwen models, 8-bit files)
+# the models Roxxe Engine knows how to get (open-weights Qwen models, 8-bit files)
 CATALOG = {
     "qwen2.5:1.5b": ("qwen2.5-1.5b-instruct-q8_0.gguf",
                      "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q8_0.gguf"),
@@ -411,7 +411,7 @@ def make_handler(engine: Engine):
                      "click_4bit": bool(getattr(m, "q4", 0))} for n, m in engine.loaded.items() if n != "draft"],
                     "click_speed": {k: round(float(np.median(v)), 1) for k, v in engine.speed.items() if v}})
             if self.path in ("/", ""):
-                return self._json(200, {"status": "Click Engine is running"})
+                return self._json(200, {"status": "Roxxe Engine is running"})
             return self._json(404, {"error": "not found"})
 
         def do_POST(self):
@@ -437,7 +437,7 @@ def make_handler(engine: Engine):
         def _chat(self, body: dict, messages: list[dict], generate_api: bool = False):
             name = body.get("model", "")
             if any(m.get("images") for m in messages):
-                return self._json(400, {"error": "Click Engine can't look at pictures yet"})
+                return self._json(400, {"error": "Roxxe Engine can't look at pictures yet"})
             try:
                 m = engine.model(name)
             except KeyError:
@@ -484,7 +484,7 @@ def make_handler(engine: Engine):
         def _pull(self, body: dict):
             name = canonical(body.get("model") or body.get("name") or "")
             if name not in CATALOG:
-                return self._json(404, {"error": f"Click Engine doesn't have '{name}'"})
+                return self._json(404, {"error": f"Roxxe Engine doesn't have '{name}'"})
             fname, url = CATALOG[name]
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
@@ -508,7 +508,7 @@ def serve(port: int, models_dir: Path, threads: int | None = None) -> None:
     engine = Engine(models_dir, threads=threads)
     srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(engine))
     srv.daemon_threads = True
-    log.info("Click Engine listening on 127.0.0.1:%s (models in %s)", port, models_dir)
+    log.info("Roxxe Engine listening on 127.0.0.1:%s (models in %s)", port, models_dir)
     srv.serve_forever()
 
 
@@ -517,7 +517,7 @@ def main(argv=None) -> None:
     ap.add_argument("--port", type=int, default=11435)
     ap.add_argument("--models", default=os.path.expanduser("~/.click/models"))
     ap.add_argument("--threads", type=int, default=0)
-    ap.add_argument("--parent", type=int, default=0, help="quit when this process (Click) is gone")
+    ap.add_argument("--parent", type=int, default=0, help="quit when this process (Roxxe) is gone")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
     if a.parent:
@@ -527,7 +527,7 @@ def main(argv=None) -> None:
                 try:
                     os.kill(a.parent, 0)
                 except OSError:
-                    os._exit(0)  # Click quit (or crashed): don't stay behind
+                    os._exit(0)  # Roxxe quit (or crashed): don't stay behind
         threading.Thread(target=watch, daemon=True).start()
     serve(a.port, Path(a.models), a.threads or None)
 

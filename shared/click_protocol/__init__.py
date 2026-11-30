@@ -1,4 +1,4 @@
-"""Click Pi <-> PC protocol: message envelope, constants and TLS helpers.
+"""Roxxe Pi <-> PC protocol: message envelope, constants and TLS helpers.
 
 Both the Pi Hub and the PC Companion import this package, so the two sides always agree
 on the message format. See ../schema/message.schema.json for the JSON schema.
@@ -20,7 +20,7 @@ SERVICES = {"inference", "image", "screen", "cursor", "files", "system", "skills
 
 
 class ProtocolError(ValueError):
-    """Raised when a message does not follow the Click protocol."""
+    """Raised when a message does not follow the Roxxe protocol."""
 
 
 def now_iso() -> str:

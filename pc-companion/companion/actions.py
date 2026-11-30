@@ -3,7 +3,7 @@
 - Look-only tools (move, point, highlight, inspect, teach) need only the cursor permission.
 - Real actions (click, type, keys, scroll) show a popup near the target first. High-risk actions
   always ask, with no "allow for this task" option.
-- If you move your real mouse during an action, or press the kill switch (Ctrl+Alt+Esc), Click
+- If you move your real mouse during an action, or press the kill switch (Ctrl+Alt+Esc), Roxxe
   stops immediately and lets go.
 """
 from __future__ import annotations
@@ -110,7 +110,7 @@ class Actions:
     def _check_window(self, x: float, y: float) -> None:
         w = self.platform.window_at(x, y)
         if w and is_blocked(w.title, w.app, self.settings["blocklist"]):
-            raise ActionError("That's in a blocklisted app (password manager, banking or payment), so Click won't act there.")
+            raise ActionError("That's in a blocklisted app (password manager, banking or payment), so Roxxe won't act there.")
 
     # ---- look-only tools ---------------------------------------------------------------------------
     async def move(self, a: dict) -> dict:
@@ -140,7 +140,7 @@ class Actions:
 
     async def inspect(self, a: dict) -> dict:
         if not self.ghost.visible:
-            return {"status": "Click's cursor is hidden. Move it first with ghost_move."}
+            return {"status": "Roxxe's cursor is hidden. Move it first with ghost_move."}
         el = await asyncio.to_thread(self.platform.element_at, self.ghost.x, self.ghost.y)
         if not el:
             return {"at": [int(self.ghost.x), int(self.ghost.y)], "element": None}
@@ -203,7 +203,7 @@ class Actions:
         if not high and kind in self.task_allow.get(task, set()):
             return
         if not high and self.settings.get("auto_approve", False):
-            # "Always allow": Clicky acts without asking for everyday actions (risky ones still ask)
+            # "Always allow": Roxxe acts without asking for everyday actions (risky ones still ask)
             self.bridge.narrate.emit(title)
             return
         req = ConfirmRequest(title=title, detail=detail, x=x, y=y, high_risk=high)
@@ -232,7 +232,7 @@ class Actions:
         self.bridge.ghostMove.emit(x, y, a.get("description") or (f"Click '{name}'" if name else "Click here"))
         await asyncio.sleep(0.7)
         label = a.get("description") or (f"Click '{name}'" if name else f"Click at ({int(x)}, {int(y)})")
-        what = ("Double-click" if a.get("double") else "Right-click" if a.get("button") == "right" else "Click")
+        what = ("Double-click" if a.get("double") else "Right-click" if a.get("button") == "right" else "Roxxe")
         await self._confirm("click", label, f"{what} at the purple cursor.", x, y, a)
         await asyncio.sleep(0.25)  # let the popup close before clicking under it
         from pynput.mouse import Button
@@ -242,7 +242,7 @@ class Actions:
             self.mouse.position = (x, y)
             time.sleep(0.04)
             if self._user_moved((x, y)) or self.killed.is_set():
-                raise Stopped("You moved your mouse, so Click stopped and let go.")
+                raise Stopped("You moved your mouse, so Roxxe stopped and let go.")
             self.mouse.click(Button.right if a.get("button") == "right" else Button.left, 2 if a.get("double") else 1)
             time.sleep(0.05)
         finally:
@@ -255,18 +255,18 @@ class Actions:
         if not text:
             raise ActionError("Nothing to type.")
         if looks_like_secret(text):
-            raise ActionError("That looks like a card number. Click never types card numbers or passwords.")
+            raise ActionError("That looks like a card number. Roxxe never types card numbers or passwords.")
         if await asyncio.to_thread(self.platform.focused_is_sensitive):
-            raise ActionError("The focused field is a password or code field. Click never types into those.")
+            raise ActionError("The focused field is a password or code field. Roxxe never types into those.")
         aw = self.platform.active_window()
         if aw and is_blocked(aw.title, aw.app, self.settings["blocklist"]):
-            raise ActionError("The active window is blocklisted, so Click won't type there.")
+            raise ActionError("The active window is blocklisted, so Roxxe won't type there.")
         preview = text if len(text) <= 160 else text[:157] + "…"
         x, y = (self.ghost.x, self.ghost.y) if self.ghost.visible else (aw.rect.center if aw else (100, 100))
         if not confirmed:  # a skill task was already approved as a whole
             await self._confirm("type", "Type text", preview, x, y, a)
         if await asyncio.to_thread(self.platform.focused_is_sensitive):
-            raise ActionError("The focus moved to a password field, so Click stopped.")
+            raise ActionError("The focus moved to a password field, so Roxxe stopped.")
         start = self._guard_start()
         if sys.platform == "darwin":  # crash-safe typing from this background thread (see macinput.py)
             from . import macinput
@@ -296,7 +296,7 @@ class Actions:
             a = {**a, "risk": "high"}
         aw = self.platform.active_window()
         if aw and is_blocked(aw.title, aw.app, self.settings["blocklist"]):
-            raise ActionError("The active window is blocklisted, so Click won't press keys there.")
+            raise ActionError("The active window is blocklisted, so Roxxe won't press keys there.")
         x, y = (self.ghost.x, self.ghost.y) if self.ghost.visible else (aw.rect.center if aw else (100, 100))
         await self._confirm("keys", f"Press {keys}", f"In: {aw.title if aw else 'the active window'}", x, y, a)
         self._guard_start()
@@ -325,7 +325,7 @@ class Actions:
         amount = max(1, min(30, int(a.get("amount") or 3)))
         x, y = (self.ghost.x, self.ghost.y) if self.ghost.visible else self.mouse.position
         self._check_window(x, y)
-        await self._confirm("scroll", f"Scroll {direction}", f"{amount} steps at Click's cursor", x, y, a)
+        await self._confirm("scroll", f"Scroll {direction}", f"{amount} steps at Roxxe's cursor", x, y, a)
         dx, dy = {"up": (0, amount), "down": (0, -amount), "left": (-amount, 0), "right": (amount, 0)}[direction]
         home = self._guard_start()
         try:

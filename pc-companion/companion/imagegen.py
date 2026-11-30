@@ -63,7 +63,7 @@ class ImageGenerator:
         if not self.models.get("image_enabled"):
             return {"enabled": False, "reason": "no supported GPU found (turn it on in Settings to use the slow CPU mode)"}
         if not self.settings["permissions"].get("image", True):
-            return {"enabled": False, "reason": "turned off in the Click Companion settings"}
+            return {"enabled": False, "reason": "turned off in the Roxxe Companion settings"}
         return {"enabled": True, "model": self.models["image_quality"], "draft_model": self.models["image_draft"],
                 "device": self.device}
 

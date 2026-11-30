@@ -13,7 +13,7 @@ from dataclasses import dataclass
 _T = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
 STRING, ARRAY = 8, 9
 
-# how weights are stored (the ones Click Engine can run)
+# how weights are stored (the ones Roxxe Engine can run)
 F32, F16, Q4_0, Q8_0, BF16 = 0, 1, 2, 8, 30
 TYPE_NAMES = {F32: "F32", F16: "F16", Q4_0: "Q4_0", Q8_0: "Q8_0", BF16: "BF16"}
 BLOCK = {Q4_0: (32, 18), Q8_0: (32, 34), F32: (1, 4), F16: (1, 2), BF16: (1, 2)}  # (values, bytes) per block

@@ -325,14 +325,14 @@ def test_general_where_question_is_answered_normally(services):
 
 def test_mentioning_clicky_makes_it_appear(services):
     calls = _wire(services, {("cursor", "summon"): {"ok": True}, ("screen", "context"): {"windows": []}})
-    services.pc_backend = FakeBackend([[{"type": "token", "text": "Hi, I'm Clicky!"}]])
+    services.pc_backend = FakeBackend([[{"type": "token", "text": "Hi, I'm Roxxe!"}]])
     for text in ("show me clicky", "where is clicky?", "hey clicky", "clicky come here"):
         run(services.orchestrator.handle(send=Recorder(), text=text, conversation_id=None, upload_ids=[],
                                          incognito_key=None, state=_state()))
     summons = [c for c in calls if c[:2] == ("cursor", "summon")]
     assert len(summons) == 4 and all(c[2]["center"] for c in summons)
     assert not any(c[:2] == ("screen", "context") for c in calls)  # no screen grab just to say hi
-    assert not [c for c in services.pc_backend.calls if c.get("fmt") != "json"]  # Clicky answers instantly
+    assert not [c for c in services.pc_backend.calls if c.get("fmt") != "json"]  # Roxxe answers instantly
 
 
 def test_open_system_settings_with_clicky(services):
@@ -410,7 +410,7 @@ def test_nothing_is_done_before_enter(services):
 
 class FakeMac:
     """A pretend Mac screen for lessons: each screen is a list of controls; clicking the highlighted control
-    moves to the screen given in `after`. Records everything Clicky is asked to do."""
+    moves to the screen given in `after`. Records everything Roxxe is asked to do."""
 
     def __init__(self, screens, start, after, front="Finder"):
         self.screens, self.cur, self.after, self.front = screens, start, after, front
@@ -452,7 +452,7 @@ def test_show_me_how_follows_the_real_screen_and_never_clicks(services):
     rec = Recorder()
     out = run(services.orchestrator.handle(send=rec, text="show me how to send an email", conversation_id=None,
                                            upload_ids=[], incognito_key=None, state=_state()))
-    assert mac.shown[0]["open_app"] == "Mail"  # Clicky points at Mail; the user opens it
+    assert mac.shown[0]["open_app"] == "Mail"  # Roxxe points at Mail; the user opens it
     pointed = [s.get("element_id") for s in mac.shown[1:] if s.get("element_id")]
     assert pointed[0] == "mail:New Message" and "compose:To:" in pointed and pointed[-1] == "compose:Send"
     assert not any(c[:2] in (("cursor", "click"), ("skills", "run"), ("cursor", "type_text")) for c in calls)
@@ -511,7 +511,7 @@ def test_a_made_up_button_is_never_pointed_at():
     assert "control" not in bad and bad["kind"] == "look"
     assert parse_choice('{"say":"Look at the left.","kind":"look","target":"left side"}', idx)["area"] == "left side"
     # the words win when they name a real control (small models mix up the two)
-    assert parse_choice('{"say":"Click Reply at the top.","kind":"click","target":"Send"}', idx)["control"]["id"] == "e2"
+    assert parse_choice('{"say":"Roxxe Reply at the top.","kind":"click","target":"Send"}', idx)["control"]["id"] == "e2"
     # something inside a closed menu: point at that menu first (not at "Window" just because the word appears)
     ch = parse_choice('{"say":"Choose New Private Window in the File menu.","kind":"click","target":"Window"}', idx)
     assert ch["control"]["id"] == "e3"
@@ -879,7 +879,7 @@ def test_small_talk_is_instant_and_quick_questions_use_the_fast_model(services):
 
     for t in ("hi", "hello there", "how are you?", "thanks!", "ok", "yo", "bye", "hey!!"):
         assert small_talk(t), t
-    for t in ("hey clicky", "good morning"):  # bring Clicky out / the morning briefing
+    for t in ("hey clicky", "good morning"):  # bring Roxxe out / the morning briefing
         assert small_talk(t) is None, t
     for t in ():
         assert small_talk(t), t

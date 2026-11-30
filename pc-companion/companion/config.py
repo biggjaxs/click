@@ -1,6 +1,7 @@
 """Companion settings, stored as JSON in the user's app-data folder.
 
-Windows: %APPDATA%\\ClickCompanion   macOS: ~/Library/Application Support/ClickCompanion
+Windows: %APPDATA%\\Roxxe   macOS: ~/Library/Application Support/Roxxe (moved from "ClickCompanion" once,
+when Click was renamed Roxxe: chats, memories, settings and downloaded models all come along)
 """
 from __future__ import annotations
 
@@ -28,7 +29,15 @@ def config_dir() -> Path:
         base = Path.home() / "Library" / "Application Support"
     else:
         base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-    d = base / "ClickCompanion"
+    d = base / "Roxxe"
+    old = base / "ClickCompanion"  # the folder from before the app was called Roxxe
+    if not d.exists() and old.is_dir():
+        try:
+            old.rename(d)  # same disk: instant, everything comes along (memory key, chats, models...)
+        except OSError:
+            import shutil
+
+            shutil.copytree(old, d, dirs_exist_ok=True)
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -50,7 +59,7 @@ DEFAULT_BLOCKLIST = [
 ]
 
 DEFAULTS = {
-    "tuck_orb": True,  # the orb slides into the side of the screen when Click is idle
+    "tuck_orb": True,  # the orb slides into the side of the screen when Roxxe is idle
     "call_summaries": True,
     "auto_small": True,  # small, safe things Roxxe does by itself (e.g. Night Shift late at night), always said  # when a call starts, ASK whether to summarize it (never listens without a yes)
     "pc_id": None,
@@ -66,7 +75,7 @@ DEFAULTS = {
     "kill_hotkey": "<ctrl>+<alt>+<esc>",
     "models": {"chat": None, "vision": None},   # None = pick automatically from the hardware tier
     "image": {"enabled": None, "draft_model": None, "quality_model": None, "safety_filter": True},
-    "cursor": {"color": "#6d5dfc", "style": "arrow", "label": "Clicky"},
+    "cursor": {"color": "#6d5dfc", "style": "arrow", "label": "Roxxe"},
     "ollama_url": "http://127.0.0.1:11434",
     "think": False,
 }

@@ -1,4 +1,4 @@
-"""A stand-in for Ollama (the AI engine) so the build check can start Click for real without downloading models."""
+"""A stand-in for Ollama (the AI engine) so the build check can start Roxxe for real without downloading models."""
 import json, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 MODELS = ["qwen2.5:1.5b", "qwen3-vl:2b-instruct", "nomic-embed-text", "qwen3-vl:4b-instruct"]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Change the Click password (chat login + memory encryption key). Run on the Pi:
+# Change the Roxxe password (chat login + memory encryption key). Run on the Pi:
 #     bash click/scripts/change-password.sh
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,7 +9,7 @@ SECRETS_DIR="/etc/click"
 
 sudo -v
 while true; do
-  read -r -s -p "New Click password: " P1; echo
+  read -r -s -p "New Roxxe password: " P1; echo
   read -r -s -p "Type it again:      " P2; echo
   [[ "${#P1}" -ge 8 ]] || { echo "Too short (8+ characters)."; continue; }
   [[ "$P1" == "$P2" ]] || { echo "They don't match."; continue; }
@@ -26,7 +26,7 @@ NEW_KEY="$(echo "$KEYS" | sed -n 1p)"
 NEW_UI="$(echo "$KEYS" | sed -n 2p)"
 OLD_KEY="$(sudo cat "$SECRETS_DIR/db.key")"
 
-echo "Stopping Click and re-encrypting memory with the new password..."
+echo "Stopping Roxxe and re-encrypting memory with the new password..."
 sudo systemctl stop click-hub
 OLD_KEY="$OLD_KEY" NEW_KEY="$NEW_KEY" DB="$DB" "$VENV/bin/python" -c '
 import os

@@ -1,7 +1,7 @@
-"""Guided lessons: "show me how to send an email" -> Clicky walks you through it, step by step.
+"""Guided lessons: "show me how to send an email" -> Roxxe walks you through it, step by step.
 
 Each step is one of:
-    {"app": "Mail", "say": "..."}                 open an app (the only thing Clicky does for you)
+    {"app": "Mail", "say": "..."}                 open an app (the only thing Roxxe does for you)
     {"url": "x-apple.systempreferences:...", ...} open a settings page
     {"target": "New Message", "say": "..."}       point at a button and wait for YOU to click it
     {"say": "...", "wait_text": 8}                 an instruction with nothing to point at
@@ -50,7 +50,7 @@ BUILT_IN: list[tuple[str, str, list[dict]]] = [
     ]),
     (r"(?:bookmark|save)\s+(?:a\s+|this\s+)?(?:web\s*)?(?:page|site|website)", "How to bookmark a page", [
         {"app": "Safari", "say": "Open Safari and go to the page you want to keep."},
-        {"target": "Bookmarks", "say": "Click Bookmarks in the menu bar."},
+        {"target": "Bookmarks", "say": "Roxxe Bookmarks in the menu bar."},
         {"target": "Add Bookmark", "say": "Choose Add Bookmark, then click Add."},
     ]),
     (r"(?:close|quit|force\s+quit)\s+(?:an?\s+)?(?:app|program)", "How to close an app", [
@@ -69,7 +69,7 @@ BUILT_IN: list[tuple[str, str, list[dict]]] = [
     ]),
 ]
 
-_LEAD = r"^(?:(?:hey|ok(?:ay)?|so|um+|uh+|yo)[,\s]+)?(?:clicky[,\s]+)?(?:(?:can|could|would|will)\s+you\s+|please\s+|pls\s+)?"
+_LEAD = r"^(?:(?:hey|ok(?:ay)?|so|um+|uh+|yo)[,\s]+)?(?:(?:clicky|roxxe|roxy|roxie|roxi|rocksy)[,\s]+)?(?:(?:can|could|would|will)\s+you\s+|please\s+|pls\s+)?"
 _ASK = re.compile(
     _LEAD + r"(?:"
     r"show\s+me\s+how\s+(?:to|do\s+i|i\s+(?:can|would|should|do))\s+|"
@@ -104,7 +104,7 @@ _GERUND = {"making": "make", "creating": "create", "sending": "send", "writing":
            "sharing": "share", "saving": "save", "exporting": "export", "importing": "import"}
 
 
-# things people learn away from the computer: a lesson with Clicky pointing at the screen makes no sense for these
+# things people learn away from the computer: a lesson with Roxxe pointing at the screen makes no sense for these
 _OFF_COMPUTER = re.compile(
     r"\b(?:guitar|piano|drums?|violin|ukulele|sing|singing|cook|cooking|bake|baking|swim|swimming|drive|driving|"
     r"dance|dancing|knit|sew|juggle|skate|ski|surf|ride a bike|tie a tie|meditate|budget|save money|invest|"

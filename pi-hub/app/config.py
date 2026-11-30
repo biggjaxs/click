@@ -22,7 +22,7 @@ if str(_shared) not in sys.path:
 @dataclass
 class Config:
     data_dir: Path = Path("/var/lib/click")
-    assistant_name: str = "Click"
+    assistant_name: str = "Roxxe"
     fallback_model: str = "gemma3:1b"
     embed_model: str = "all-minilm"
     ollama_url: str = "http://127.0.0.1:11434"
@@ -117,6 +117,11 @@ def _add_new_rules(path) -> None:
     try:
         text = path.read_text()
         changed = False
+        import re as _re
+
+        renamed = _re.sub(r"\bClick\b(?!\s+(?:the|OK|on|it|here|File|Send|Save)\b)", "Roxxe", text)  # Click is now Roxxe
+        if renamed != text:
+            text, changed = renamed, True
         for key, rule in NEW_RULES:
             if key not in text:
                 text = text.rstrip() + "\n" + rule + "\n"

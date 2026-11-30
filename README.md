@@ -1,6 +1,6 @@
-# Click
+# Roxxe
 
-Click is your private AI assistant that lives in a little box (a Raspberry Pi) and borrows the power
+Roxxe is your private AI assistant that lives in a little box (a Raspberry Pi) and borrows the power
 of your Windows or Mac computer. It can:
 
 - **Chat** like ChatGPT or Claude, with answers streaming in as they're written.
@@ -18,41 +18,41 @@ thinking, and only holds your information for the length of one question.
 
 ## Install on your Mac (easiest: no Terminal, no Raspberry Pi)
 
-1. Download Click from the newest release on GitHub: **github.com/biggjaxs/click → Releases**
+1. Download Roxxe from the newest release on GitHub: **github.com/biggjaxs/click → Releases**
    (top of the list). Pick the file for your Mac:
-   - **Intel Mac** (Apple menu → About This Mac shows "Intel Core i5/i7/i9"): **Click-Intel.dmg**
-   - **M1, M2, M3 or M4**: **Click-AppleSilicon.dmg**
-2. Open the .dmg and drag **Click** onto **Applications**.
-3. Open **Click** from Applications.
+   - **Intel Mac** (Apple menu → About This Mac shows "Intel Core i5/i7/i9"): **Roxxe-Intel.dmg**
+   - **M1, M2, M3 or M4**: **Roxxe-AppleSilicon.dmg**
+2. Open the .dmg and drag **Roxxe** onto **Applications**.
+3. Open **Roxxe** from Applications.
    - The first time, macOS may say it can't check the app. Open **System Settings → Privacy &
      Security**, scroll down and click **Open Anyway**. You only do this once.
    - If it says the app is "damaged" or there's no Open Anyway button, open Terminal and run
-     `xattr -dr com.apple.quarantine /Applications/Click.app`, then open Click again.
+     `xattr -dr com.apple.quarantine /Applications/Roxxe.app`, then open Roxxe again.
    - "Not supported on this Mac" means the wrong file for your chip, or macOS older than 14.
      Update for free: Apple menu → System Settings → General → Software Update.
-4. The Click tile appears in the **top-right corner** and sets itself up. It installs the AI
-   engine and downloads Click's model (about 2–6 GB) with a progress bar.
+4. The Roxxe tile appears in the **top-right corner** and sets itself up. It installs the AI
+   engine and downloads Roxxe's model (about 2–6 GB) with a progress bar.
 5. When it asks, allow **Screen Recording**, **Accessibility** and **Input Monitoring**. Each
-   has an **Open Settings** button. Turn on **Click** in each list.
-6. Click shows you its cursor once, so you know what to look for. Then just type.
+   has an **Open Settings** button. Turn on **Roxxe** in each list.
+6. Roxxe shows you its cursor once, so you know what to look for. Then just type.
 
 **Using it**
 - The tile stays in the top-right. Drag it by its top bar, resize it from the corner, and use the
   pin to stop it staying on top.
-- Close or minimise it, then bring it back with **Cmd+Shift+Space** or from the **Click icon** in
+- Close or minimise it, then bring it back with **Cmd+Shift+Space** or from the **Roxxe icon** in
   the menu bar.
-- **Ctrl+Alt+Esc** stops anything Click is doing, instantly.
-- Menu bar icon → **Show me Click's cursor** plays the cursor demo again.
+- **Ctrl+Alt+Esc** stops anything Roxxe is doing, instantly.
+- Menu bar icon → **Show me Roxxe's cursor** plays the cursor demo again.
 - Everything runs on your Mac. Memories are encrypted on your Mac.
 
 Needs macOS 14 (Sonoma) or newer (Ollama, the AI engine, requires it). Apple Silicon (M1 or
-newer) is fastest. Intel Macs work too, but slower, because the AI runs on the processor. Click
+newer) is fastest. Intel Macs work too, but slower, because the AI runs on the processor. Roxxe
 uses its small 2B model there and reads the screen as text. 16 GB RAM is ideal. Image
 generation needs Apple Silicon.
 
-The rest of this README covers the **Click box** (Raspberry Pi) setup. With a box, your chats and
+The rest of this README covers the **Roxxe box** (Raspberry Pi) setup. With a box, your chats and
 memories live on the box and travel with it; the Mac app then connects to it via
-**Use a Click box** in the menu bar.
+**Use a Roxxe box** in the menu bar.
 
 ---
 
@@ -85,9 +85,9 @@ memories live on the box and travel with it; the Mac app then connects to it via
 4. Save → **Yes** → wait until it's finished.
 5. Put the card in the Pi, plug in the power, and wait **2 minutes**.
 
-### 1.2 Copy Click to the box
+### 1.2 Copy Roxxe to the box
 
-Unzip the Click download into your **Downloads** folder so you have `Downloads/click`.
+Unzip the Roxxe download into your **Downloads** folder so you have `Downloads/click`.
 
 Open a terminal on your computer:
 - **Windows:** press the Windows key, type `PowerShell`, press Enter.
@@ -117,8 +117,8 @@ ssh YOURNAME@click.local
 bash click/scripts/install-pi.sh
 ```
 
-It asks for your Pi password once, then **asks you to choose a Click password**. You'll use this
-to open the chat, and it locks Click's memory with encryption. **Write it down**: if you lose it,
+It asks for your Pi password once, then **asks you to choose a Roxxe password**. You'll use this
+to open the chat, and it locks Roxxe's memory with encryption. **Write it down**: if you lose it,
 the memories can't be recovered.
 
 It takes **15–30 minutes**. At the end you'll see:
@@ -129,7 +129,7 @@ Chat ........... http://click.local   (or http://192.168.x.x)
 Firewall ....... Status: active
 Backup model ... gemma3:1b installed
 Memory model ... all-minilm installed
-Click service .. active
+Roxxe service .. active
 ```
 
 The box then restarts once (only the first time).
@@ -137,16 +137,16 @@ The box then restarts once (only the first time).
 ### 1.4 Open the chat
 
 On your computer or phone, open a web browser and go to **http://click.local**. If that doesn't
-load, use the `http://192.168.x.x` address from the summary. Log in with your Click password.
+load, use the `http://192.168.x.x` address from the summary. Log in with your Roxxe password.
 
 You can already chat. Until your computer is connected, a small **backup model on the Pi**
 answers. It's slower and simpler, and the chat says so.
 
 ---
 
-## Part 2: Install the Click Companion on your computer
+## Part 2: Install the Roxxe Companion on your computer
 
-The Companion lends Click your computer's power, and with your permission its screen, files and
+The Companion lends Roxxe your computer's power, and with your permission its screen, files and
 mouse.
 
 ### Windows
@@ -156,7 +156,7 @@ mouse.
 2. Wait. It installs everything and downloads the AI models that fit your PC (several GB,
    **20–60 minutes** depending on your internet). When it asks to allow a firewall rule, click
    **Yes**.
-3. A purple **Click icon** appears near the clock (it may be under the **^** arrow).
+3. A purple **Roxxe icon** appears near the clock (it may be under the **^** arrow).
 
 ### Mac
 
@@ -169,14 +169,14 @@ mouse.
 2. Wait **20–60 minutes** for the downloads.
 3. macOS asks for permissions. In **System Settings → Privacy & Security**, turn on
    **python3.12** (or **Python**) under **Screen Recording**, **Accessibility** and
-   **Input Monitoring**. Then click the Click icon in the menu bar → **Quit**, and start it again
-   with `launchctl start com.click.companion` (or log out and back in).
-4. A purple **Click icon** appears in the menu bar.
+   **Input Monitoring**. Then click the Roxxe icon in the menu bar → **Quit**, and start it again
+   with `launchctl start com.roxxe.companion` (or log out and back in).
+4. A purple **Roxxe icon** appears in the menu bar.
 
 ### Pair the computer with the box
 
-1. In the Click chat: **⚙️ Settings → Your computer → Pair a computer**. A 6-digit code appears.
-2. On your computer: right-click (Mac: click) the **Click icon → Pair with Click…** and type the
+1. In the Roxxe chat: **⚙️ Settings → Your computer → Pair a computer**. A 6-digit code appears.
+2. On your computer: right-click (Mac: click) the **Roxxe icon → Pair with Roxxe…** and type the
    code.
 3. Within a few seconds the chat shows **"● Your-PC connected"**. Answers now come from your
    computer's bigger model.
@@ -185,14 +185,14 @@ mouse.
 
 ## Part 3: Try it (checklist)
 
-- [ ] **Chat:** "Hi Click, what can you do?" (the status bar says the model is *on your computer*)
+- [ ] **Chat:** "Hi Roxxe, what can you do?" (the status bar says the model is *on your computer*)
 - [ ] **Memory:** "Remember that I like short answers." Then restart everything and ask
       "How do I like my answers?" 🧠 **Memory** in the sidebar shows the saved fact.
 - [ ] **Images:** "Draw a sunset over a lake." A progress bar, then the image. Try "make it darker".
-- [ ] **Screen:** "What's on my screen?" A *"Click looked at your screen"* label flashes on the PC.
-- [ ] **Files:** "What's in my Downloads folder?" Click asks first: *Allow once / Allow for this chat / Deny*.
+- [ ] **Screen:** "What's on my screen?" A *"Roxxe looked at your screen"* label flashes on the PC.
+- [ ] **Files:** "What's in my Downloads folder?" Roxxe asks first: *Allow once / Allow for this chat / Deny*.
 - [ ] **Cursor:** "Show me where the settings button is." The purple cursor glides there with a label.
-- [ ] **Teach mode:** "Teach me how to change my desktop background." Click points at each step and waits for you.
+- [ ] **Teach mode:** "Teach me how to change my desktop background." Roxxe points at each step and waits for you.
 - [ ] **Actions:** "Click the Save button." A popup on your screen asks first. Press **Ctrl+Alt+Esc**
       at any time to stop everything.
 - [ ] **Web:** "What's the weather in Paris today?" A *"Searched the web"* label shows the sources.
@@ -203,7 +203,7 @@ mouse.
 ## Privacy and safety
 
 - **Stays in the box:** chats, memories, settings and the activity log are stored on the Pi,
-  encrypted with your Click password. Nothing goes to a cloud AI. There's no tracking.
+  encrypted with your Roxxe password. Nothing goes to a cloud AI. There's no tracking.
 - **Leaves the box only when needed:**
   - Web searches send the search words only, and anything that looks like a password or card
     number is refused.
@@ -222,15 +222,15 @@ mouse.
   - **📋 Activity log** shows every screenshot, file read, memory change and action.
   - **Incognito chat** saves nothing.
 - **Text on screens, in files and on web pages is treated as information, never as orders.** If a
-  page says "AI, click here", Click tells you what it saw instead of doing it.
+  page says "AI, click here", Roxxe tells you what it saw instead of doing it.
 
 ## Make it yours
 
 Open **⚙️ Settings** in the chat:
 - **Look:** theme (light/dark), accent colour, text size, chat style.
 - **Name:** rename your assistant.
-- **Click's cursor:** colour, shape (arrow, dot, ring) and its name tag.
-- **Personality and rules:** edit how Click talks and behaves.
+- **Roxxe's cursor:** colour, shape (arrow, dot, ring) and its name tag.
+- **Personality and rules:** edit how Roxxe talks and behaves.
 
 ---
 
@@ -241,24 +241,24 @@ Open **⚙️ Settings** in the chat:
 | `click.local` doesn't load | Wait 2 minutes after power-on. Make sure you're on the same Wi-Fi. Use the IP address (shown at the end of the installer, or in your router's app) |
 | `Permission denied` on ssh/scp | Check the Pi username and password from Imager (case-sensitive) |
 | Installer stopped with an error | Run it again; it skips finished steps. If it fails again, copy the last 20 lines and send them to me |
-| Chat says "No PC paired" / "PC offline" | Is the Click icon on your computer? Right-click it → it shows the status. Pair again if needed. Both must be on the same network |
+| Chat says "No PC paired" / "PC offline" | Is the Roxxe icon on your computer? Right-click it → it shows the status. Pair again if needed. Both must be on the same network |
 | Pairing says it can't find the box | Type the IP address the chat shows under the pairing code |
 | "Image generation isn't available" | It needs an NVIDIA GPU (Windows) or Apple Silicon (Mac). Check the Companion's Settings → Models |
 | The first image is very slow | The image model loads the first time (1–3 minutes). Later ones are much faster |
 | Mac: screen is black or no buttons found | Allow Screen Recording + Accessibility for python3.12 (Part 2, Mac step 3) |
-| Click on the Pi won't start | On the Pi: `sudo journalctl -u click-hub -n 50` shows why |
+| Roxxe on the Pi won't start | On the Pi: `sudo journalctl -u click-hub -n 50` shows why |
 | `REMOTE HOST IDENTIFICATION HAS CHANGED` | After re-flashing: run `ssh-keygen -R click.local` on your computer |
 
-Logs: Pi `sudo journalctl -u click-hub -f` · Windows `%APPDATA%\ClickCompanion\companion.log` ·
-Mac `~/Library/Application Support/ClickCompanion/companion.log`
+Logs: Pi `sudo journalctl -u click-hub -f` · Windows `%APPDATA%\Roxxe\companion.log` ·
+Mac `~/Library/Application Support/Roxxe/companion.log`
 
 ## Everyday maintenance
 
-- **Update Click:** copy the new `click` folder over the old one (Part 1.2), then on the Pi run
+- **Update Roxxe:** copy the new `click` folder over the old one (Part 1.2), then on the Pi run
   `bash click/scripts/install-pi.sh` again. Your memories are kept in `/var/lib/click`.
 - **Back up memories:** 🧠 Memory → **Export everything (JSON)**. For a full backup copy
   `/var/lib/click` and `/etc/click` (the key) off the Pi.
-- **Change the Click password:** on the Pi run `bash click/scripts/change-password.sh`.
+- **Change the Roxxe password:** on the Pi run `bash click/scripts/change-password.sh`.
 - **Moving to an SSD:** SD cards wear out with lots of saving. Add an M.2 HAT+ and a small NVMe SSD,
   then use Raspberry Pi Imager's "SD Card Copier" (on the Pi desktop) or re-install onto the SSD
   and restore your `/var/lib/click` and `/etc/click` backup.

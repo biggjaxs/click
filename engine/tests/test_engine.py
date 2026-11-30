@@ -1,4 +1,4 @@
-"""Click Engine pieces that don't need a model file: chat format, tool calls, JSON-shaped answers, sampling."""
+"""Roxxe Engine pieces that don't need a model file: chat format, tool calls, JSON-shaped answers, sampling."""
 import json
 
 import numpy as np

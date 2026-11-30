@@ -1,9 +1,9 @@
-# Click architecture
+# Roxxe architecture
 
-Click is a private AI assistant that lives on a Raspberry Pi (the **Pi Hub**) and borrows the
+Roxxe is a private AI assistant that lives on a Raspberry Pi (the **Pi Hub**) and borrows the
 power of your Windows or Mac computer (the **PC Companion**).
 
-A Pi can't use another computer's RAM directly, so Click uses "remote inference": the PC runs the
+A Pi can't use another computer's RAM directly, so Roxxe uses "remote inference": the PC runs the
 big AI models in its own RAM and GPU, and the Pi sends it each request. Your memories, chats and
 settings live only on the Pi. The PC holds them only for the length of one request.
 
@@ -134,7 +134,7 @@ up at 100%, 125% and 150% scaling and across several monitors.
 
 | Where | Port | Open to |
 |---|---|---|
-| Pi | 80 (chat + pairing) | Home network only (ufw firewall); chat needs the Click password |
+| Pi | 80 (chat + pairing) | Home network only (ufw firewall); chat needs the Roxxe password |
 | Pi | 22 (SSH) | Home network only |
 | Pi | 11434 (Ollama) | The Pi itself only |
 | PC | 47321 (Companion) | Paired Pi only (mutual TLS); Windows firewall rule for private networks |
