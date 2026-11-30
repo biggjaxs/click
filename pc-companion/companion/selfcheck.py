@@ -202,12 +202,22 @@ def run(app) -> tuple[list[str], Path]:
                 f"reads {s['read_tps']:.0f}/s" + (f" (had to load: {s['load']:.0f}s)" if s["load"] > 1 else ""))
         eng = getattr(app, "engine", None)
         if eng is not None and getattr(eng, "url", None) and app.settings.get("click_engine", False):
+            import httpx
+
             for m in (app.models.get("chat"),):
                 try:
                     s = model_speed(eng.url, m, inf.num_ctx, THREADS)
                     add(True, f"Click Engine ({m}): first word in {s['first'] or 0:.1f}s, {s['gen_tps']:.0f} words/s")
+                    ps = httpx.get(f"{eng.url}/api/ps", timeout=5).json()
+                    for row in ps.get("models", []):
+                        if row.get("click_gpu"):
+                            add(None, f"Click Engine graphics chip ({row['name']}): {row['click_gpu']}")
+                    if ps.get("click_speed"):
+                        add(None, f"Click Engine guess-ahead writing (words/s): {ps['click_speed']}")
                 except Exception as exc:  # noqa: BLE001
                     add(False, f"Click Engine: {exc}")
+        else:
+            add(None, "Click Engine (beta, uses the graphics chip): off. Turn it on in the menu bar to test it")
     guard("AI", ai)
 
     def parts():

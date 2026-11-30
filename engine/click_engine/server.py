@@ -52,6 +52,10 @@ class Engine:
         self.n_ctx, self.threads = n_ctx, threads
         self.loaded: dict = {}
         self.load_lock = threading.Lock()
+        # speculative decoding: the tiny model guesses a few words ahead and the real model checks them all in
+        # one pass. Whether that's faster depends on the Mac, so both ways are timed and the faster one is used.
+        self.speed = {"plain": [], "spec": []}  # recent words/second for each way
+        self.answers = 0
 
     def path_for(self, name: str) -> Path | None:
         n = canonical(name)
@@ -63,6 +67,40 @@ class Engine:
 
     def available(self) -> list[str]:
         return [n for n in CATALOG if self.path_for(n)]
+
+    def draft_for(self, name: str):
+        """The tiny model that guesses ahead for `name` (same word list), if it's here; else None."""
+        n = canonical(name)
+        if n in ("qwen2.5:0.5b",) or os.environ.get("CLICK_ENGINE_SPECULATE", "auto") == "off":
+            return None
+        if not self.path_for("qwen2.5:0.5b"):
+            return None
+        with self.load_lock:
+            if "draft" not in self.loaded:
+                from .model import Model
+
+                self.loaded["draft"] = Model(str(self.path_for("qwen2.5:0.5b")), n_ctx=self.n_ctx,
+                                             threads=self.threads, q4=3)
+            d = self.loaded["draft"]
+        big = self.loaded.get(n)
+        return d if big is None or big.n_vocab == d.n_vocab else None
+
+    def use_spec(self) -> bool:
+        """Try both ways at first, then use the faster (and re-check now and then)."""
+        mode = os.environ.get("CLICK_ENGINE_SPECULATE", "auto")
+        if mode in ("on", "off"):
+            return mode == "on"
+        self.answers += 1
+        p, sp = self.speed["plain"], self.speed["spec"]
+        if len(sp) < 3 or len(p) < 3:
+            return len(sp) <= len(p)
+        if self.answers % 25 == 0:
+            return True if np.median(sp) <= np.median(p) else False  # look at the other way again
+        return float(np.median(sp)) > float(np.median(p)) * 1.05
+
+    def record(self, how: str, words: int, seconds: float) -> None:
+        if words >= 12 and seconds > 0:
+            self.speed[how] = (self.speed[how] + [words / seconds])[-7:]
 
     def model(self, name: str):
         n = canonical(name)
@@ -116,6 +154,30 @@ def _choose(logits: np.ndarray, opts: dict, recent: list[int], allowed=None, rng
     return None
 
 
+def _dist(logits: np.ndarray, opts: dict, recent: list[int]) -> tuple[np.ndarray, np.ndarray]:
+    """The exact chances _choose samples from (no JSON shape): (token ids, probabilities). Used to check the
+    tiny model's guesses without changing what the answer could be (speculative sampling)."""
+    lg = logits.astype(np.float32, copy=True)
+    rp = float(opts.get("repeat_penalty", 1.1))
+    if rp != 1.0 and recent:
+        idx = np.unique(np.array(recent[-int(opts.get("repeat_last_n", 64)):], dtype=np.int64))
+        v = lg[idx]
+        lg[idx] = np.where(v > 0, v / rp, v * rp)
+    temp = float(opts.get("temperature", 0.8))
+    top_k = int(opts.get("top_k", 40)) or 40
+    top_p = float(opts.get("top_p", 0.9))
+    k = min(64, len(lg))
+    cand = np.argpartition(-lg, k - 1)[:k]
+    cand = cand[np.argsort(-lg[cand])]
+    if temp <= 0:
+        return cand[:1], np.ones(1)
+    cand = cand[:top_k]
+    p = np.exp((lg[cand] - lg[cand[0]]) / temp)
+    p /= p.sum()
+    keep = int(np.searchsorted(np.cumsum(p), top_p) + 1)
+    return cand[:keep], p[:keep] / p[:keep].sum()
+
+
 class Stream:
     """Turns tokens into text safely (a character can be split across tokens)."""
 
@@ -134,30 +196,41 @@ class Stream:
         return ""
 
 
-def generate(m, prompt: str, opts: dict, fmt=None, tools=False, emit=lambda t: True) -> dict:
-    """Run one answer. `emit(text)` gets each new piece; it returns False if the listener went away."""
+def generate(m, prompt: str, opts: dict, fmt=None, tools=False, emit=lambda t: True, draft=None, engine=None) -> dict:
+    """Run one answer. `emit(text)` gets each new piece; it returns False if the listener went away.
+    With `draft` (a tiny model with the same word list), it may guess ahead and check (see Engine.use_spec)."""
     t0 = time.time()
     tokens = m.tok.encode(prompt)
     n_predict = int(opts.get("num_predict", -1))
     if n_predict < 0 or n_predict > m.n_ctx - len(tokens) - 1:
         n_predict = max(1, m.n_ctx - len(tokens) - 1)
     shape = JsonShape(fmt) if fmt else None
-    with m.lock:
-        logits = m.prefill(tokens)
-        t1 = time.time()
-        out_ids: list[int] = []
-        text = ""
-        st = Stream(m.tok)
-        held = ""  # text not shown yet (a tool call being written)
-        in_tool = False
-        recent = list(tokens[-64:])
-        for _ in range(n_predict):
-            if shape is not None:
-                state = shape.check(text)
-                if state == "complete":
-                    break
+    temp = float(opts.get("temperature", 0.8))
+    greedy = temp <= 0 or (shape is not None and temp <= 0.3)  # the same word every time
+    rng = np.random.default_rng()
+    spec = (draft is not None and engine is not None and n_predict >= 12 and (greedy or shape is None)
+            and len(tokens) + n_predict + 8 < m.n_ctx and draft.lock.acquire(blocking=False))
+    if spec and not engine.use_spec():
+        draft.lock.release()
+        spec = False
+    try:
+        with m.lock:
+            logits = m.prefill(tokens)
+            t1 = time.time()
+            out_ids: list[int] = []
+            st = Stream(m.tok)
+            state = {"text": "", "held": "", "in_tool": False, "stop": False}
+            recent = list(tokens[-64:])
 
-                def allowed(tid, base=text):
+            def pick(lg):
+                """The real model's next word after what's written so far (None: nothing valid)."""
+                if shape is None:
+                    return _choose(lg, opts, recent)
+                base = state["text"]
+                if shape.check(base) == "complete":
+                    return None
+
+                def allowed(tid):
                     if tid in m.eos:
                         return shape.check(base) == "complete"
                     if tid in m.tok.special.values():
@@ -168,29 +241,112 @@ def generate(m, prompt: str, opts: dict, fmt=None, tools=False, emit=lambda t: T
                         return False
                     return bool(piece) and shape.check(base + piece) != "invalid"
 
-                nxt = _choose(logits, opts, recent, allowed)
-                if nxt is None:
-                    break
+                return _choose(lg, opts, recent, allowed)
+
+            def take(nxt) -> bool:
+                """Write one word. False: the answer is over."""
+                if nxt is None or nxt in m.eos:
+                    return False
+                out_ids.append(nxt)
+                recent.append(nxt)
+                piece = st.push(nxt)
+                state["text"] += piece
+                if tools and (state["in_tool"] or "<tool_call>" in state["text"]):
+                    state["in_tool"] = True
+                    state["held"] += piece
+                elif piece and not emit(piece):
+                    return False  # nobody is listening any more (Stop, or a newer request)
+                return len(out_ids) < n_predict
+
+            if not spec:
+                while True:
+                    nxt = pick(logits)
+                    if not take(nxt):
+                        break
+                    logits = m.step(nxt)
             else:
-                nxt = _choose(logits, opts, recent)
-            if nxt in m.eos:
-                break
-            out_ids.append(nxt)
-            recent.append(nxt)
-            piece = st.push(nxt)
-            text += piece
-            if tools and (in_tool or "<tool_call>" in text):
-                in_tool = True
-                held += piece
-            elif piece and not emit(piece):
-                break  # nobody is listening any more (Stop, or a newer request)
-            if len(out_ids) >= n_predict:
-                break
-            logits = m.step(nxt)
-        t2 = time.time()
+                K = 4
+                while True:
+                    nxt = pick(logits)  # certain: from the real model's own scores
+                    if not take(nxt):
+                        break
+                    if n_predict - len(out_ids) < 2:
+                        logits = m.step(nxt)
+                        continue
+                    # the tiny model guesses the next few words
+                    base_m = len(m.cached)
+                    dl = draft.prefill(m.cached + [nxt])  # catches up on anything it missed (a corrected word)
+                    base_d = base_m
+                    guesses, qs = [nxt], []
+                    drecent = list(recent)
+                    for _ in range(min(K, n_predict - len(out_ids)) - 1):
+                        if greedy:
+                            g = int(np.argmax(dl))
+                            qs.append(None)
+                        else:
+                            cand, q = _dist(dl, opts, drecent)
+                            j = int(rng.choice(len(cand), p=q))
+                            g = int(cand[j])
+                            qs.append((cand, q))
+                        if g in m.eos:
+                            break
+                        guesses.append(g)
+                        drecent.append(g)
+                        dl = draft.step(g)
+                    # the real model checks them all in one pass
+                    all_lg = m.eval_all(guesses)
+                    n_ok, done = 1, False
+                    for i in range(1, len(guesses)):
+                        lg = all_lg[i - 1]
+                        g = guesses[i]
+                        if greedy:
+                            want = pick(lg)
+                            ok = want == g
+                        else:
+                            cand, p = _dist(lg, opts, recent)
+                            pg = float(p[cand == g].sum())
+                            qc, qp = qs[i - 1]
+                            qg = float(qp[qc == g].sum())
+                            ok = rng.random() < min(1.0, pg / qg) if qg > 0 else False
+                            if not ok:  # take from what the real model wanted more than the guesser did
+                                qfull = np.zeros_like(p)
+                                for c, v in zip(qc, qp):
+                                    qfull[cand == c] = v
+                                r = np.maximum(p - qfull, 0)
+                                want = int(cand[rng.choice(len(cand), p=r / r.sum())]) if r.sum() > 0 else \
+                                    int(cand[rng.choice(len(cand), p=p)])
+                        if ok:
+                            n_ok += 1
+                            if not take(g):
+                                done = True
+                                break
+                        else:
+                            m.rollback(base_m + n_ok)
+                            draft.rollback(base_d + n_ok)
+                            if not take(want):
+                                done = True
+                                break
+                            logits = m.step(want)
+                            break
+                    else:
+                        m.rollback(base_m + n_ok)
+                        draft.rollback(base_d + n_ok)
+                        logits = all_lg[n_ok - 1]
+                        K = min(6, K + 1)
+                        continue
+                    if done:
+                        break
+                    K = max(2, K - 1) if n_ok < 2 else K
+            t2 = time.time()
+            if engine is not None and draft is not None:
+                engine.record("spec" if spec else "plain", len(out_ids), t2 - t1)
+    finally:
+        if spec:
+            draft.lock.release()
+    text = state["text"]
     content, calls = (split_tool_calls(text) if tools else (text, []))
-    if tools and not calls and held:
-        emit(held)  # it looked like a tool call but wasn't one: show it after all
+    if tools and not calls and state["held"]:
+        emit(state["held"])  # it looked like a tool call but wasn't one: show it after all
     return {"content": content if tools else text, "tool_calls": calls, "prompt_eval_count": len(tokens),
             "eval_count": len(out_ids), "prompt_eval_duration": int((t1 - t0) * 1e9),
             "eval_duration": int((t2 - t1) * 1e9), "total_duration": int((t2 - t0) * 1e9)}
@@ -250,7 +406,10 @@ def make_handler(engine: Engine):
                 return self._json(200, {"models": [{"name": n, "model": n, "engine": "click"}
                                                    for n in engine.available()]})
             if self.path.startswith("/api/ps"):
-                return self._json(200, {"models": [{"name": n, "model": n, "size": 0} for n in engine.loaded]})
+                return self._json(200, {"models": [
+                    {"name": n, "model": n, "size": 0, "click_gpu": getattr(m, "gpu_status", ""),
+                     "click_4bit": bool(getattr(m, "q4", 0))} for n, m in engine.loaded.items() if n != "draft"],
+                    "click_speed": {k: round(float(np.median(v)), 1) for k, v in engine.speed.items() if v}})
             if self.path in ("/", ""):
                 return self._json(200, {"status": "Click Engine is running"})
             return self._json(404, {"error": "not found"})
@@ -301,7 +460,7 @@ def make_handler(engine: Engine):
                 return self._line(obj)
 
             try:
-                res = generate(m, prompt, opts, fmt, bool(tools), emit)
+                res = generate(m, prompt, opts, fmt, bool(tools), emit, engine.draft_for(name), engine)
             except Exception as exc:  # noqa: BLE001
                 log.exception("generation failed")
                 if stream:

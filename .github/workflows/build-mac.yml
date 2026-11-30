@@ -108,10 +108,20 @@ jobs:
       - name: Build Click Engine (Click's own AI engine)
         run: |
           if [ "$(uname -m)" = "x86_64" ]; then
-            clang++ -O3 -mavx2 -mfma -mf16c -std=c++17 -shared -fPIC -mmacosx-version-min=14.0 \
+            # with the graphics-chip (Metal) part: Objective-C++ so it can talk to Metal
+            clang++ -x objective-c++ -fobjc-arc -DCE_METAL -O3 -mavx2 -mfma -mf16c -std=c++17 -shared -fPIC \
+              -mmacosx-version-min=14.0 -framework Metal -framework Foundation \
               -o engine/click_engine/libclickengine.dylib engine/csrc/clickengine.cpp
             (cd engine && python -m pytest -q)
             python -c "import sys; sys.path.insert(0, 'engine'); from click_engine.model import lib; lib(); print('engine core loads')"
+            # the GPU programs must compile (checked here with Apple's Metal compiler, if this Mac has it)
+            python -c "import sys; sys.path.insert(0, 'engine'); from click_engine.metal_kernels import SOURCE; open('$RUNNER_TEMP/k.metal','w').write(SOURCE)"
+            if xcrun -sdk macosx -f metal >/dev/null 2>&1; then
+              xcrun -sdk macosx metal -c "$RUNNER_TEMP/k.metal" -o "$RUNNER_TEMP/k.air" && echo "GPU programs compile"
+            else
+              echo "no Metal compiler on this Mac: the GPU programs are checked when Click Engine starts"
+            fi
+            system_profiler SPDisplaysDataType | grep -E "Chipset|Metal|VRAM" || true
           else
             echo "Click Engine needs an Intel processor for now (AVX2); skipping on Apple Silicon"
           fi
@@ -172,6 +182,7 @@ jobs:
           curl -s localhost:11436/api/tags
           time curl -s localhost:11436/api/chat -d '{"model":"qwen2.5:0.5b","stream":false,"options":{"temperature":0,"num_predict":30},"messages":[{"role":"user","content":"What is the capital of France? One short sentence."}]}' | tee answer.json
           grep -qi "paris" answer.json || { echo "::error::Click Engine didn't answer correctly"; cat engine.log; exit 1; }
+          curl -s localhost:11436/api/ps   # says whether the graphics chip is used (and why not)
           curl -s localhost:11436/api/chat -d '{"model":"qwen2.5:0.5b","stream":false,"format":{"type":"object","properties":{"city":{"type":"string","enum":["Paris","Rome"]}},"required":["city"]},"options":{"temperature":0},"messages":[{"role":"user","content":"Capital of France as JSON."}]}' | tee shaped.json
           python -c "import json; d=json.load(open('shaped.json')); assert json.loads(d['message']['content'])['city']=='Paris'; print('JSON answer OK')"
           kill %1 || true
@@ -207,6 +218,7 @@ jobs:
           retention-days: 14
 
       - name: Publish as a release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
