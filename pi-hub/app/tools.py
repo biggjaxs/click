@@ -146,8 +146,11 @@ def available_tools(deps, pc_connected: bool) -> list[dict]:
 # Which tools a message might need. Kept strict on purpose: offering tools makes the prompt much longer (slow on
 # processor-only Macs), so "who PAINTED the Mona Lisa" or "the boiling POINT of water" must not bring them in.
 _WANT = {
-    "web": re.compile(r"\b(search|look up|google|latest|news|tonight|weather|forecast|price of|stock|score|who won|"
-                      r"website|online|on the internet|recent|this week|right now in|today'?s)\b", re.I),
+    # really needs the web (not "a movie for tonight" or "a good website for recipes": the model knows those)
+    "web": re.compile(r"\b(search\s+(?:the\s+web|online|for)|look\s+up|google\s+it|latest|news|headlines|weather|"
+                      r"forecast|price\s+of|stock\s+price|score|who\s+won|on\s+the\s+internet|right\s+now\s+in|"
+                      r"today'?s\s+(?:news|weather|game|score|headlines)|showtimes|what'?s\s+happening|release\s+date|"
+                      r"election|open\s+now|traffic)\b", re.I),
     "image": re.compile(r"\b(draw|sketch|illustrat\w*|(?:make|create|generate|paint|design)\s+(?:me\s+)?(?:an?\s+|my\s+)?"
                         r"(?:image|picture|drawing|logo|painting|wallpaper|icon|poster|art))\b", re.I),
     "screen": re.compile(r"\b(screen|window|monitor|what(?:'s| is) (?:this|that|on)|look at|see (?:my|this|what)|"

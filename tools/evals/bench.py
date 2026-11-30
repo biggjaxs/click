@@ -181,8 +181,10 @@ async def run_speed(click) -> dict:
               f"{r['words']:3} words  {r['q'][:60]}")
     summary = {"first_median": st.median(first), "done_median": st.median(done),
                "done_p90": sorted(done)[int(len(done) * 0.9) - 1], "done_max": max(done),
-               "under_2s": sum(d < 2 for d in done), "n": len(done), "words_median": st.median(r["words"] for r in rows)}
-    print(f"SPEED: complete answer under 2 s for {summary['under_2s']}/{summary['n']}; median first word "
+               "under_2s": sum(d < 2 for d in done), "first_under_1s": sum(f <= 1.0 for f in first), "n": len(done),
+               "words_median": st.median(r["words"] for r in rows)}
+    print(f"SPEED: first word within 1 s for {summary['first_under_1s']}/{summary['n']}; "
+          f"complete answer under 2 s for {summary['under_2s']}/{summary['n']}; median first word "
           f"{summary['first_median']:.2f}s, median complete {summary['done_median']:.2f}s, 90% within "
           f"{summary['done_p90']:.2f}s, slowest {summary['done_max']:.1f}s")
     return {"summary": summary, "rows": rows}

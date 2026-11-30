@@ -1313,6 +1313,7 @@ class Orchestrator:
     async def _solve_word_problem(self, text: str, send) -> "Reply | None":
         """The AI writes the arithmetic; Click's calculator works it out (small models slip on arithmetic)."""
         msgs = [{"role": "system", "content": think.PAL_PROMPT}, {"role": "user", "content": text}]
+        await send({"type": "tool", "name": "think", "status": "running", "caption": "Working it out\u2026"})
         out = []
         try:
             async for ev in self.deps.pc_backend.chat_stream(msgs, None, fmt=think.PAL_SCHEMA, role="chat",
@@ -1321,6 +1322,7 @@ class Orchestrator:
                     out.append(ev["text"])
         except Exception:  # noqa: BLE001
             return None
+        await send({"type": "tool", "name": "think", "status": "done"})
         answer = think.pal_answer("".join(out))
         return Reply(answer) if answer else None
 
@@ -1509,10 +1511,19 @@ class Orchestrator:
             return
         self._warmed_at = time.time()
         await asyncio.sleep(3)  # let start-up finish first
-        msgs = [{"role": "system", "content": self._system_prompt("pc", False)}, {"role": "user", "content": "hi"}]
-        for role in ("chat", "smart"):
+        chat = [{"role": "system", "content": self._system_prompt("pc", False)}, {"role": "user", "content": "hi"}]
+        planner = [{"role": "system", "content": language.PLANNER_PROMPT.replace("{last_app}", "none")
+                    .replace("{live}", "nothing running")}, {"role": "user", "content": "open notes"}]
+        # every model and way of thinking that answers people reads its standing instructions once now, so the
+        # first word of the first question of each kind comes in well under a second (they stay remembered)
+        jobs = [(chat, "chat", None), (chat, "medium", None), (chat, "smart", None), (planner, "planner", "json"),
+                ([{"role": "system", "content": think.PAL_PROMPT}, {"role": "user", "content": "2 apples and 3 more"}],
+                 "chat", "json"),
+                ([{"role": "system", "content": think.REASON_PROMPT}, {"role": "user", "content": "hi"}], "reason", None)]
+        for msgs, role, fmt in jobs:
             try:
-                async for _ in self.deps.pc_backend.chat_stream(msgs, None, options={"num_predict": 1}, role=role):
+                async for _ in self.deps.pc_backend.chat_stream(msgs, None, options={"num_predict": 1}, role=role,
+                                                                fmt=fmt):
                     pass
             except Exception:  # noqa: BLE001 - only an optimisation
                 return
