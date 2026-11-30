@@ -1,0 +1,71 @@
+{
+ "label": "baseline",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 7,
+  "n": 10
+ },
+ "rows": [
+  {
+   "q": "what's the capital of france / and germany?",
+   "ok": true,
+   "answer": "The capital of Germany is Berlin.",
+   "done": 0.7509524029999852
+  },
+  {
+   "q": "my sister's name is maya / what's my sister called?",
+   "ok": true,
+   "answer": "Maya.",
+   "done": 0.6302202960000045
+  },
+  {
+   "q": "what's 12 times 8 / now divide that by 4",
+   "ok": false,
+   "answer": "12 \u00f7 4 = 3",
+   "done": 1.0280697560000363
+  },
+  {
+   "q": "tell me about the eiffel tower in one sentence / how tall is it",
+   "ok": true,
+   "answer": "The Eiffel Tower is 324 meters (1,063 feet) tall including its antenna, reaching almost as high as a 30-story building.",
+   "done": 2.5237027609999814
+  },
+  {
+   "q": "what's the capital of spain / wait no i meant portugal",
+   "ok": true,
+   "answer": "The capital of Portugal is Lisbon.",
+   "done": 0.8493552190000173
+  },
+  {
+   "q": "i want to learn guitar / how long does that usually take?",
+   "ok": false,
+   "answer": "**Guitar Learning Time**\n\nThis lesson takes about 30 minutes on average. It starts with setting up the 'Guitar' app and opening the 'Applications' folder. Then we click on the 'Guitar' icon until it appears in the 'Applications' folder.\n\nThe next step is to learn the basic notes and chords. This typically takes about 20 minutes, but you can do it faster if you have prior knowledge.\n\nThe rest of the lesson involves practicing simple songs, which usually takes about 10 minutes. Keep it relaxed and have fun!",
+   "done": 7.848438407000003
+  },
+  {
+   "q": "who wrote harry potter / what else did she write",
+   "ok": false,
+   "answer": "J.K. Rowling also wrote the Harry Potter series books, the Harry Potter film series, and the Fantastic Beasts and Where to Find Them film series.",
+   "done": 2.4774080839999897
+  },
+  {
+   "q": "how do i make pancakes / can you make it simpler",
+   "ok": true,
+   "answer": "Sure, let's make pancakes simple! Mix flour, milk, baking powder, and salt in a bowl. Add eggs and vanilla. Whisk until smooth. Heat oil in a skillet, pour in the batter, and cook until bubbles form on top, then flip and cook until golden. Serve with syrup and berries.",
+   "done": 5.860321107999994
+  },
+  {
+   "q": "what's 20% of 50 / and 30%?",
+   "ok": true,
+   "answer": "30% of 50 = 15",
+   "done": 1.140972813000019
+  },
+  {
+   "q": "name a big cat / another one",
+   "ok": true,
+   "answer": "A big cat is a tiger.",
+   "done": 0.7979275289999919
+  }
+ ]
+}

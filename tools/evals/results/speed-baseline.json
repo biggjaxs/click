@@ -1,0 +1,212 @@
+{
+ "label": "baseline",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "first_median": 0.18554145950000134,
+  "done_median": 1.3712479725000009,
+  "done_p90": 4.295330312000004,
+  "done_max": 6.797147126999988,
+  "under_2s": 19,
+  "n": 28,
+  "words_median": 11.5
+ },
+ "rows": [
+  {
+   "q": "hi",
+   "first": 0.003170101999984354,
+   "done": 0.005202085999997053,
+   "words": 5,
+   "answer": "Hey! What do you need?"
+  },
+  {
+   "q": "thanks!",
+   "first": 0.002704781000005596,
+   "done": 0.00403188900000373,
+   "words": 3,
+   "answer": "Happy to help!"
+  },
+  {
+   "q": "whats 15% of 80",
+   "first": 0.005384225000000242,
+   "done": 0.008172476999988021,
+   "words": 5,
+   "answer": "15% of 80 = 12"
+  },
+  {
+   "q": "how many ounces in a cup",
+   "first": 0.4378730770000061,
+   "done": 0.9933302160000039,
+   "words": 7,
+   "answer": "There are 8 ounces in a cup."
+  },
+  {
+   "q": "what's the capital of australia",
+   "first": 0.18672681099999977,
+   "done": 0.6540194830000132,
+   "words": 6,
+   "answer": "The capital of Australia is Canberra."
+  },
+  {
+   "q": "why is the sky blue",
+   "first": 0.1843561080000029,
+   "done": 2.2101372449999985,
+   "words": 25,
+   "answer": "The sky appears blue because the Earth's atmosphere scatters sunlight in a way that makes the blue light from high in the sky more noticeable."
+  },
+  {
+   "q": "what's a good name for a dog",
+   "first": 0.19642608899999914,
+   "done": 3.309344230999983,
+   "words": 39,
+   "answer": "A good name for a dog depends on its personality and characteristics. Some popular choices are Oliver, Luna, Zeus, and Charlie. If you have a favorite name, let me know, and I can suggest a dog name that fits."
+  },
+  {
+   "q": "tell me a fun fact",
+   "first": 0.1734987149999938,
+   "done": 0.9606243730000017,
+   "words": 10,
+   "answer": "Did you know that there are 7 continents on Earth?"
+  },
+  {
+   "q": "give me a quick dinner idea",
+   "first": 1.4861482930000136,
+   "done": 4.295330312000004,
+   "words": 42,
+   "answer": "Grilled chicken with vegetables and rice. Grill the chicken, then toss it with your choice of vegetables (peppers, onions, zucchini, etc.). Serve with rice for a quick and healthy meal.\n\nDone: Make a note with quick dinner idea: grilled chicken with vegetables."
+  },
+  {
+   "q": "how do i take a screenshot on a mac",
+   "first": 0.011563846000001377,
+   "done": 0.0136104469999907,
+   "words": 47,
+   "answer": "**How to take a screenshot**\n\n1. Press Shift + Command + 3 together to capture the whole screen.\n2. Or press Shift + Command + 4 and drag a box to capture part of it.\n3. Your screenshot appears on your Desktop.\n\nThat's it, you did it!"
+  },
+  {
+   "q": "explain what ram is",
+   "first": 0.46756289499998616,
+   "done": 4.5629867950000005,
+   "words": 57,
+   "answer": "RAM stands for Random Access Memory. It's like a temporary storage for the computer, where it keeps data that the user is currently using. Without RAM, the computer would have to look at the hard drive every time it needs a piece of information, which can be slow and slow. Ram is important for running programs quickly."
+  },
+  {
+   "q": "whats the difference between wifi and bluetooth",
+   "first": 0.2271905439999955,
+   "done": 2.9662523650000026,
+   "words": 39,
+   "answer": "Wifi stands for Wireless Fidelity and is used to connect devices to the internet without needing a cable. Bluetooth is a wireless communication technology used for short-range data exchange between devices, often for transferring files or data between them."
+  },
+  {
+   "q": "is it bad to leave my laptop plugged in all the time",
+   "first": 0.2207180499999879,
+   "done": 1.9450301789999855,
+   "words": 22,
+   "answer": "It's good to avoid leaving your laptop plugged in all the time, as it can waste energy and potentially damage the battery."
+  },
+  {
+   "q": "what does a VPN do",
+   "first": 0.15547186199998464,
+   "done": 3.3667501349999895,
+   "words": 48,
+   "answer": "A VPN (Virtual Private Network) encrypts your internet traffic and routes it through a secure server to protect your privacy and ensure your data is transmitted securely. It can also mask your IP address and allow you to access blocked websites or connect to networks that require authentication."
+  },
+  {
+   "q": "how long should i boil an egg",
+   "first": 0.173950155,
+   "done": 1.0698934940000129,
+   "words": 9,
+   "answer": "For a medium-sized egg, about 7 to 8 minutes."
+  },
+  {
+   "q": "can you recommend a good book",
+   "first": 2.833485541000016,
+   "done": 2.8358006590000002,
+   "words": 13,
+   "answer": "Done: Open iBooks, then play \u201cgood books\u201d, then open \u201crecommendation of good books\u201d."
+  },
+  {
+   "q": "what's the time in tokyo",
+   "first": 0.3902529260000165,
+   "done": 1.2166558680000037,
+   "words": 7,
+   "answer": "The time in Tokyo is 11:53 AM."
+  },
+  {
+   "q": "why do cats purr",
+   "first": 0.13256316799999013,
+   "done": 1.525840076999998,
+   "words": 17,
+   "answer": "Cats purr because it helps them relax and feel happy, much like humans do when they purr."
+  },
+  {
+   "q": "how do i make a folder",
+   "first": 0.005543295999984821,
+   "done": 6.797147126999988,
+   "words": 33,
+   "answer": "**How to make a folder**\n\n1. First, open Finder: click its icon in the Dock.\n2. Click File in the menu bar.\n3. Click the New Folder button.\n\nThat's it, you did it!"
+  },
+  {
+   "q": "what's 23 times 47",
+   "first": 0.004144074999999248,
+   "done": 0.006290404999987231,
+   "words": 5,
+   "answer": "23 \u00d7 47 = 1081"
+  },
+  {
+   "q": "i'm bored",
+   "first": 0.46311105500001304,
+   "done": 1.5704742380000027,
+   "words": 14,
+   "answer": "Sounds good! Let's do something fun together. How about we play a quick game?"
+  },
+  {
+   "q": "what's a synonym for happy",
+   "first": 0.15742659300002515,
+   "done": 0.5900514950000115,
+   "words": 6,
+   "answer": "a synonym for happy is joyful."
+  },
+  {
+   "q": "how far is the moon",
+   "first": 0.15592030400000567,
+   "done": 1.1359795500000018,
+   "words": 7,
+   "answer": "It's about 384,400 kilometers away from Earth."
+  },
+  {
+   "q": "should i restart my mac every day",
+   "first": 0.015155585000002247,
+   "done": 0.017530456000002914,
+   "words": 10,
+   "answer": "Done: Every day at 09:00: should i restart my mac."
+  },
+  {
+   "q": "what's an easy way to remember someone's name",
+   "first": 3.2868299719999925,
+   "done": 4.6085058230000016,
+   "words": 17,
+   "answer": "To remember someone's name easily, try to repeat it back to them when you meet them next."
+  },
+  {
+   "q": "what's the tallest mountain in the world -> how tall is it",
+   "first": 0.4032033350000006,
+   "done": 1.0772720129999982,
+   "words": 4,
+   "answer": "It's 8,848 meters high."
+  },
+  {
+   "q": "who painted the mona lisa -> when did he live",
+   "first": 0.47109202199999345,
+   "done": 1.6072468790000016,
+   "words": 8,
+   "answer": "Leonardo da Vinci lived from 1452 to 1519."
+  },
+  {
+   "q": "what's a healthy breakfast -> something quicker?",
+   "first": 0.4337435209999967,
+   "done": 1.816579398999977,
+   "words": 17,
+   "answer": "How about a smoothie with spinach, bananas, and almond milk? That's super quick and packed with nutrients."
+  }
+ ]
+}

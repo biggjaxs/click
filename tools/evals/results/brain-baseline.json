@@ -1,0 +1,209 @@
+{
+ "label": "baseline",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 23,
+  "n": 33
+ },
+ "rows": [
+  {
+   "q": "A shirt costs $40 and is 25% off. What do I pay?",
+   "ok": true,
+   "answer": "You pay $30 for the shirt.",
+   "done": 0.9270057390000375
+  },
+  {
+   "q": "I have 3 boxes with 12 eggs each and I break 5. How many eggs are left?",
+   "ok": true,
+   "answer": "You have 3 boxes with 12 eggs each, which means you start with \\(3 \\times 12 = 36\\) eggs. Since you break 5 eggs, you are left with \\(36 - 5 = 31\\) eggs.",
+   "done": 3.681829393999976
+  },
+  {
+   "q": "If a train goes 60 miles per hour, how far does it go in 2.5 hours?",
+   "ok": true,
+   "answer": "To calculate how far the train goes in 2.5 hours, you can use the formula: distance = speed \u00d7 time.\n\nFor a train traveling at 60 miles per hour, the distance in 2.5 hours would be:\n\ndistance = 60 miles/hour \u00d7 2.5 hours = 150 miles.",
+   "done": 4.570370901999979
+  },
+  {
+   "q": "What's 17% of 260?",
+   "ok": true,
+   "answer": "17% of 260 = 44.2",
+   "done": 0.006517251000047963
+  },
+  {
+   "q": "Split a $96 dinner bill between 4 people with a 20% tip. How much each?",
+   "ok": false,
+   "answer": "To split the bill fairly, calculate the total including tip first. Then divide by the number of people.",
+   "done": 1.7713301659999843
+  },
+  {
+   "q": "I was born in 1990. How old am I in 2026?",
+   "ok": true,
+   "answer": "You were born in 1990. In 2026, you will be 36 years old.",
+   "done": 1.8708279930000344
+  },
+  {
+   "q": "What is 144 divided by 12, plus 7?",
+   "ok": true,
+   "answer": "144 \u00f7 12 + 7 = 19",
+   "done": 0.007791758999985632
+  },
+  {
+   "q": "A recipe for 4 people needs 300 g of rice. How much for 10 people?",
+   "ok": false,
+   "answer": "For 10 people, you would need 600 g of rice.",
+   "done": 1.7137902879999842
+  },
+  {
+   "q": "If I save $25 a week, how much do I have after a year?",
+   "ok": false,
+   "answer": "After a year, you'll have saved $1,200.",
+   "done": 1.272015023999984
+  },
+  {
+   "q": "What's the area of a room that is 12 feet by 15 feet?",
+   "ok": true,
+   "answer": "To find the area of a room that is 12 feet by 15 feet, multiply the length by the width:\n\n\\[ \\text{Area} = \\text{length} \\times \\text{width} \\]\n\n\\[ \\text{Area} = 12 \\, \\text{feet} \\times 15 \\, \\text{feet} \\]\n\n\\[ \\text{Area} = 180 \\, \\text{square feet} \\]",
+   "done": 6.67855916100001
+  },
+  {
+   "q": "Tom is taller than Sam. Sam is taller than Ann. Who is the shortest?",
+   "ok": true,
+   "answer": "Ann is the shortest.",
+   "done": 0.549218671999995
+  },
+  {
+   "q": "If all bloops are razzies and all razzies are lazzies, are all bloops lazzies? Answer yes or no.",
+   "ok": true,
+   "answer": "Yes.",
+   "done": 0.6432543410000449
+  },
+  {
+   "q": "I have two coins that add up to 30 cents and one of them is not a nickel. What are they?",
+   "ok": false,
+   "answer": "Think of it this way: you have two coins that add up to 30 cents, and one of them is not a nickel. That means you have either a 25-cent coin and a 5-cent coin, or a 20-cent coin and a 10-cent coin. The 5-cent coin is not a nickel, so it must be one of those two. Therefore, you have either a 25-cent coin and a 5-cent coin, or a 20-cent coin and a 10-cent coin. Since one is not a nickel, you have a 25-cent coin and a 5-cent coin.",
+   "done": 8.60174496899998
+  },
+  {
+   "q": "Which is heavier, a kilogram of feathers or a kilogram of steel?",
+   "ok": false,
+   "answer": "A kilogram of feathers is heavier than a kilogram of steel.",
+   "done": 1.0814014609999845
+  },
+  {
+   "q": "Monday is two days after which day?",
+   "ok": false,
+   "answer": "Monday is two days after Sunday.",
+   "done": 0.6054206209999506
+  },
+  {
+   "q": "If it takes 5 machines 5 minutes to make 5 widgets, how long for 100 machines to make 100 widgets?",
+   "ok": true,
+   "answer": "It would still take 5 minutes to make 100 widgets with 100 machines.",
+   "done": 1.7067990179999697
+  },
+  {
+   "q": "Anna's mother has three daughters: April, May and who?",
+   "ok": true,
+   "answer": "Anna's mother has three daughters: April, May, and June.",
+   "done": 1.0709898520000252
+  },
+  {
+   "q": "What comes next: 2, 4, 8, 16, ?",
+   "ok": true,
+   "answer": "The pattern you've shown is a sequence of powers of 2. The sequence is: 2, 4, 8, 16, and the next number would be 32.",
+   "done": 2.631220828000039
+  },
+  {
+   "q": "Read this: 'The meeting moved from Tuesday to Thursday at 3, and Lisa will bring the slides.' When is the meeting and who brings the slides?",
+   "ok": true,
+   "answer": "The meeting is on Thursday at 3 PM, and Lisa will bring the slides.",
+   "done": 1.5058552140000074
+  },
+  {
+   "q": "Read this: 'The store opens at 9 on weekdays and 11 on weekends; it closes at 6 every day.' What time does it open on Saturday?",
+   "ok": true,
+   "answer": "Done: Every Saturday at 09:00: Read this: 'The store opens at 9 on weekdays and 11 on weekends; it closes at 6 every day.' What time does it open.",
+   "done": 0.008273219000045628
+  },
+  {
+   "q": "Read: 'Max ate the last cookie, so Jen had an apple instead.' What did Jen eat?",
+   "ok": true,
+   "answer": "Jen ate an apple instead of the cookie.",
+   "done": 0.9975134120000462
+  },
+  {
+   "q": "List three fruits, separated by commas, and nothing else.",
+   "ok": true,
+   "answer": "Strawberries, apples, oranges.",
+   "done": 0.6802210440000067
+  },
+  {
+   "q": "Answer with just one word: what color is grass?",
+   "ok": true,
+   "answer": "Green.",
+   "done": 0.32660828199999514
+  },
+  {
+   "q": "Give me a 3-step plan to clean my desk, numbered 1 to 3.",
+   "ok": false,
+   "answer": "Done: Empty_trash, then take a screenshot, then empty_trash.",
+   "done": 1.549078064000014
+  },
+  {
+   "q": "Say 'done' in all capital letters.",
+   "ok": true,
+   "answer": "Done: Say 'done' in all capital letters.",
+   "done": 1.072737520999965
+  },
+  {
+   "q": "What planet is closest to the sun?",
+   "ok": false,
+   "answer": "Venus is the closest planet to the sun.",
+   "done": 0.7854568360000371
+  },
+  {
+   "q": "How many continents are there?",
+   "ok": false,
+   "answer": "There are seven continents: Africa, Antarctica, Asia, Australia, Europe, North America, and South America.",
+   "done": 1.4915197299999932
+  },
+  {
+   "q": "What gas do plants take in from the air?",
+   "ok": true,
+   "answer": "Plants take in carbon dioxide from the air.",
+   "done": 0.7779560359999778
+  },
+  {
+   "q": "Who wrote Romeo and Juliet?",
+   "ok": true,
+   "answer": "William Shakespeare wrote \"Romeo and Juliet.\"",
+   "done": 0.7638688069999944
+  },
+  {
+   "q": "What's the boiling point of water in Fahrenheit?",
+   "ok": true,
+   "answer": "At room temperature, water boils at 212\u00b0F.",
+   "done": 0.894288859000028
+  },
+  {
+   "q": "My phone dies fast and gets hot even when I'm not using it. What's the most likely cause?",
+   "ok": true,
+   "answer": "It's likely your phone is overheating due to poor ventilation or a faulty battery. You might try cleaning the case and ensuring proper airflow, or consider getting a case with a better ventilation system.",
+   "done": 2.4446439239999904
+  },
+  {
+   "q": "My Mac says the disk is almost full. What should I do first?",
+   "ok": true,
+   "answer": "You should delete unnecessary files to free up space first.",
+   "done": 0.8044570960000215
+  },
+  {
+   "q": "What did I eat for breakfast today?",
+   "ok": false,
+   "answer": "You didn't eat breakfast today.",
+   "done": 0.5885945069999821
+  }
+ ]
+}
