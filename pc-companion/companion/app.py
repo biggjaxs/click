@@ -211,6 +211,11 @@ class App:
         self.ghost.avoid_fn = lambda: [w.frameGeometry() for w in own() if w.windowOpacity() > 0.5]
         self.ghost.own_windows_fn = lambda: [w for w in (self.ask, self.tile) if w is not None]
         self.screen.own_rects = self._own_rects
+        self._own_rects_cache = []
+        self._cache_timer = QTimer()
+        self._cache_timer.timeout.connect(self._refresh_main_thread_caches)
+        self._cache_timer.start(250)
+        self._refresh_main_thread_caches()
         if not self.selftest:
             for w in (self.ask, self.tile):
                 w.winId()
@@ -238,7 +243,27 @@ class App:
             self._normal_launch()
 
     def _own_rects(self):
-        """Where Roxxe's own windows are (in screen coordinates), so 'find' never points at them."""
+        """Where Roxxe's own windows are (in screen coordinates), so 'find' never points at them.
+        Background helpers (finding a button for "show me...") get the copy the main thread keeps: asking Qt or
+        macOS about windows from a background thread makes macOS close the app instantly."""
+        import threading
+
+        if threading.current_thread() is not threading.main_thread():
+            return list(getattr(self, "_own_rects_cache", []))
+        return self._compute_own_rects()
+
+    def _refresh_main_thread_caches(self) -> None:
+        """A few times a second on the main thread: what background helpers may need about our windows/screens."""
+        try:
+            self._own_rects_cache = self._compute_own_rects()
+        except Exception:  # noqa: BLE001
+            pass
+        if sys.platform == "darwin":
+            from . import macmap
+
+            macmap.refresh_screen_cache()
+
+    def _compute_own_rects(self):
         from .platforms import Rect
 
         out = []

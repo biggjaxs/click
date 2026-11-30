@@ -12,15 +12,16 @@ from __future__ import annotations
 import math
 import time
 
-from PySide6.QtCore import QEasingCurve, QParallelAnimationGroup, QPoint, QPointF, QPropertyAnimation, Qt, QTimer, Signal
+from PySide6.QtCore import (QEasingCurve, QParallelAnimationGroup, QPoint, QPointF, QPropertyAnimation, Qt, QTimer,
+                            QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen, QRadialGradient, QTransform
 from PySide6.QtWidgets import QApplication, QWidget
 
 SIZE = 76          # window size (the blob itself is smaller, the rest is glow)
 MARGIN = 18
-PEEK = 14          # how much of the orb still shows when it's tucked into the side
-QUIET_S = 6.0      # quiet seconds before it tucks away
-NEAR_PX = 70       # the mouse this close to the tucked orb brings it back out
+QUIET_S = 30.0     # quiet seconds before it hides in the wall
+CORNER_PX = 48     # the mouse this close to the corner pulls it back out
+NEAR_PX = 70       # the mouse this close to the orb (while it's out) keeps it out
 
 
 class LiquidBubble(QWidget):
@@ -54,6 +55,7 @@ class LiquidBubble(QWidget):
         self._anim: QParallelAnimationGroup | None = None
         self._last_pos = self.pos()
         self._vel = 0.0            # how fast it's moving (for the liquid stretch)
+        self._round = 1.0          # 1 = round, 0 = squeezed flat into the wall
         self._frame = 0
 
     def set_state(self, state: str):
@@ -62,20 +64,36 @@ class LiquidBubble(QWidget):
             if state in ("thinking", "acting", "error", "starting"):
                 self.come_out()
 
-    # ---- tucking into the side --------------------------------------------------------------------------
-    def _screen(self):
+    # ---- hiding in the wall / coming back out ------------------------------------------------------------------
+    def _screen_full(self):
         scr = QApplication.screenAt(self._home + QPoint(SIZE // 2, SIZE // 2)) or QApplication.primaryScreen()
-        return scr.availableGeometry()
+        return scr.geometry()
 
     def _side(self) -> str:
-        geo = self._screen()
+        geo = self._screen_full()
         return "left" if self._home.x() + SIZE / 2 < geo.center().x() else "right"
 
-    def _tucked_pos(self) -> QPoint:
-        geo = self._screen()
+    def _hidden_pos(self) -> QPoint:
+        """Just past the edge of the screen: fully out of sight."""
+        geo = self._screen_full()
         y = max(geo.top(), min(self._home.y(), geo.bottom() - SIZE))
-        x = geo.left() - SIZE + PEEK + 10 if self._side() == "left" else geo.right() - PEEK - 10
-        return QPoint(x, y)
+        return QPoint(geo.left() - SIZE - 4 if self._side() == "left" else geo.right() + 4, y)
+
+    def _corner(self) -> QPoint:
+        """The screen corner it comes back from (the top corner on its side)."""
+        geo = self._screen_full()
+        return QPoint(geo.left() if self._side() == "left" else geo.right(), geo.top())
+
+    def _morph(self, start: float, end: float, ms: int, curve) -> None:
+        """The liquid squeeze: 0 = squeezed flat into the wall, 1 = round."""
+        m = QVariantAnimation(self)
+        m.setStartValue(float(start))
+        m.setEndValue(float(end))
+        m.setDuration(ms)
+        m.setEasingCurve(curve)
+        m.valueChanged.connect(lambda v: setattr(self, "_round", float(v)))
+        m.start()
+        self._morph_anim = m
 
     def _slide(self, to: QPoint, opacity: float, ms: int, curve) -> None:
         if self._anim is not None:
@@ -94,26 +112,39 @@ class LiquidBubble(QWidget):
         self._anim = g
 
     def tuck(self) -> None:
+        """Squeezed into the wall: it stretches toward the edge, flattens and slips out of sight."""
         if self.tucked or not self.tuck_enabled or self._press is not None:
             return
         self.tucked = True
-        self._slide(self._tucked_pos(), 0.45, 650, QEasingCurve.InOutCubic)
+        self._morph(self._round, 0.0, 700, QEasingCurve.InCubic)
+        self._slide(self._hidden_pos(), 0.0, 750, QEasingCurve.InBack)
 
     def come_out(self) -> None:
+        """Pulled back out of the wall at the corner: it starts flat and thin, then springs round with a wobble."""
         self._quiet_since = time.time()
         if not self.tucked:
             return
         self.tucked = False
-        self._slide(self._home, 1.0, 520, QEasingCurve.OutBack)  # a little spring as it pops out
+        if self._anim is not None:
+            self._anim.stop()
+        corner = self._corner()
+        start = QPoint(corner.x() - (0 if self._side() == "left" else SIZE // 3) - (SIZE if self._side() == "left" else 0),
+                       corner.y())
+        self.move(start)
+        self.setWindowOpacity(0.0)
+        self._round = 0.0
+        self._morph(0.0, 1.0, 900, QEasingCurve.OutElastic)
+        self._slide(self._home, 1.0, 650, QEasingCurve.OutBack)
 
     def _tick(self) -> None:
         self._frame += 1
         pos = self.pos()
         self._vel += (min(1.0, (pos - self._last_pos).manhattanLength() / 25.0) - self._vel) * 0.35
         self._last_pos = pos
-        if self._frame % 4 == 0:
+        if self._frame % 3 == 0:
             self._check_tuck()
-        self.update()
+        if not self.tucked or (self._anim is not None and self._anim.state() == QParallelAnimationGroup.Running):
+            self.update()  # nothing to draw while it's hidden in the wall
 
     def _check_tuck(self) -> None:
         if not self.tuck_enabled:
@@ -121,15 +152,17 @@ class LiquidBubble(QWidget):
                 self.come_out()
             return
         busy = self.state in ("thinking", "acting", "starting", "error") or bool(
-            getattr(self, "keep_out_fn", None) and self.keep_out_fn())  # e.g. the chat is open
+            getattr(self, "keep_out_fn", None) and self.keep_out_fn())  # e.g. the chat is open, a suggestion shows
         cur = QCursor.pos()
-        here = self.pos()
-        near = abs(cur.x() - (here.x() + SIZE / 2)) < NEAR_PX + SIZE / 2 and \
-            abs(cur.y() - (here.y() + SIZE / 2)) < NEAR_PX + SIZE / 2
         if self.tucked:
-            if near or busy:
+            c = self._corner()
+            in_corner = abs(cur.x() - c.x()) <= CORNER_PX and abs(cur.y() - c.y()) <= CORNER_PX
+            if in_corner or busy:
                 self.come_out()
             return
+        home = self._home
+        near = abs(cur.x() - (home.x() + SIZE / 2)) < NEAR_PX + SIZE / 2 and \
+            abs(cur.y() - (home.y() + SIZE / 2)) < NEAR_PX + SIZE / 2
         if busy or near or self._press is not None:
             self._quiet_since = time.time()
         elif time.time() - self._quiet_since > QUIET_S:
@@ -163,11 +196,16 @@ class LiquidBubble(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         c = QPointF(SIZE / 2, SIZE / 2)
-        if self._vel > 0.02:  # moving: stretch sideways like a drop of liquid, squeeze a little up and down
+        rnd = max(0.0, self._round)
+        if self._vel > 0.02 or rnd < 0.999 or rnd > 1.001:
+            # moving: stretch like a drop of liquid; going into / out of the wall: squeezed thin, then springy round
+            sx = (1 + 0.28 * self._vel) * (0.15 + 0.85 * rnd)
+            sy = (1 - 0.16 * self._vel) * (1.0 + 0.6 * (1 - min(1.0, rnd)))
             st = QTransform()
-            st.translate(c.x(), c.y())
-            st.scale(1 + 0.28 * self._vel, 1 - 0.16 * self._vel)
-            st.translate(-c.x(), -c.y())
+            edge = SIZE if self._side() == "right" else 0.0  # squeeze toward the wall it's going into
+            st.translate(edge, c.y())
+            st.scale(sx, sy)
+            st.translate(-edge, -c.y())
             p.setTransform(st)
         base = QColor("#ef4444") if self.state in ("acting", "error") else \
             QColor("#71717a") if self.state == "paused" else self.accent

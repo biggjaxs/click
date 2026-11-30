@@ -268,17 +268,39 @@ def locate(query: str, g: MacGeometry) -> Element | None:
 
 
 # ---- reading this Mac's layout (macOS only; no permissions needed) ------------------------------------------
+_SCREEN_CACHE: list = []  # [(frame, visibleFrame)] of the main screen, refreshed on the main thread
+
+
+def refresh_screen_cache() -> None:
+    """Called on the main thread a few times a second (app.py), so background helpers never touch AppKit."""
+    try:
+        from AppKit import NSScreen
+
+        screens = NSScreen.screens()
+        if screens:
+            _SCREEN_CACHE[:] = [(screens[0].frame(), screens[0].visibleFrame())]
+    except Exception:  # noqa: BLE001 - not a Mac
+        pass
+
+
 def mac_geometry(active_window=None) -> MacGeometry | None:
     try:
         from AppKit import NSApplicationActivationPolicyRegular, NSScreen, NSWorkspace
         from Foundation import CFPreferencesAppSynchronize, CFPreferencesCopyAppValue
     except Exception:  # noqa: BLE001 - not a Mac
         return None
-    screens = NSScreen.screens()
-    if not screens:
+    import threading
+
+    if threading.current_thread() is threading.main_thread():
+        screens = NSScreen.screens()
+        if not screens:
+            return None
+        f, v = screens[0].frame(), screens[0].visibleFrame()  # the screen with the menu bar
+        _SCREEN_CACHE[:] = [(f, v)]
+    elif _SCREEN_CACHE:
+        f, v = _SCREEN_CACHE[0]  # from the background: the copy the main thread keeps (AppKit is main-thread only)
+    else:
         return None
-    main = screens[0]  # the screen with the menu bar
-    f, v = main.frame(), main.visibleFrame()
     full_h = f.size.height
     screen = Rect(int(f.origin.x), 0, int(f.size.width), int(full_h))
     vis_top = full_h - (v.origin.y + v.size.height)
