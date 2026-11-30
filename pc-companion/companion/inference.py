@@ -111,6 +111,12 @@ class Inference:
         return smart if smart in getattr(self, "_installed", set()) or \
             smart.removesuffix(":latest") in getattr(self, "_installed", set()) else None
 
+    def planner_model(self) -> str | None:
+        """A model trained for Click's requests (tools/training), if one was added and it's installed."""
+        p = self.settings.get("planner_model") or ""
+        inst = getattr(self, "_installed", set())
+        return p if p and (p in inst or f"{p}:latest" in inst) else None
+
     async def refresh_installed(self) -> None:
         try:
             self._installed = set(await self.installed_models())
@@ -147,7 +153,8 @@ class Inference:
     async def chat(self, payload: dict, emit: Callable[[dict], Awaitable[None]]) -> dict:
         role = payload.get("role")
         model = self.models["vision"] if role == "vision" else (
-            (self.smart_model() or self.models["chat"]) if role == "smart" else self.models["chat"])
+            (self.smart_model() or self.models["chat"]) if role == "smart" else
+            (self.planner_model() or self.smart_model() or self.models["chat"]) if role == "planner" else self.models["chat"])
         engine = getattr(self, "engine", None)
         base = engine.url if engine is not None and engine.serves(model) else self.url  # Click Engine or Ollama
         body = {"model": model, "messages": payload.get("messages", []), "stream": True, "keep_alive": KEEP_ALIVE,

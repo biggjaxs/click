@@ -784,6 +784,7 @@ async def chat_ws(ws: WebSocket):
                         continue
                 state = TurnState()
                 state.brief = bool(msg.get("brief"))  # the small Ask box: short answers
+                state.routine = bool(msg.get("routine"))  # a routine you set up (approved when you made it)
                 incog = incognito_key if msg.get("incognito") else None
 
                 async def run_turn(m=msg, st=state, ik=incog):

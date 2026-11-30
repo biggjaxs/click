@@ -40,3 +40,16 @@ def test_sampling_respects_the_allowed_choices():
     assert _choose(logits, {"temperature": 0}, [], allowed=lambda t: t >= 2) == 2
     picks = {_choose(logits, {"temperature": 1.0, "top_k": 2, "top_p": 1.0}, []) for _ in range(50)}
     assert picks <= {0, 1}
+
+
+def test_q8_0_writer_round_trips():
+    import numpy as np
+
+    from click_engine.to_gguf import _hf_name, quantize_q8_0
+
+    x = np.random.default_rng(0).standard_normal((4, 64)).astype(np.float32)
+    b = np.frombuffer(quantize_q8_0(x), dtype=[("d", "<f2"), ("q", "i1", 32)])
+    back = (b["q"].astype(np.float32) * b["d"].astype(np.float32)[:, None]).reshape(4, 64)
+    assert len(b) == 8 and np.abs(back - x).max() < 0.03
+    assert _hf_name("blk.3.ffn_down.weight") == "model.layers.3.mlp.down_proj.weight"
+    assert _hf_name("output.weight") == "lm_head.weight"

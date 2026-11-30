@@ -382,11 +382,16 @@ class QuickAsk(QWidget):
             self.chips.show()
         self._fit()
 
-    def send_text(self, text: str, voice: bool = False):
-        """Ask something as if typed (used for voice): the answer is spoken back when voice=True."""
+    def send_text(self, text: str, voice: bool = False, routine: bool = False) -> bool:
+        """Ask something as if typed (used for voice and routines): the answer is spoken back when voice=True."""
+        if self.busy:
+            return False
         self.input.setText(text)
         self._voice_turn = voice
+        self._routine_turn = routine
         self._send()
+        self._routine_turn = False
+        return True
 
     def set_status(self, text: str):
         """One tidy line: long messages end with … (the full text shows when you hover)."""
@@ -418,7 +423,7 @@ class QuickAsk(QWidget):
             return
         sent = (self.context_fn() or "") + text  # e.g. "(I'm on step 2 of the lesson ...) where is that?"
         if not self.link.send({"type": "send", "text": sent, "conversation_id": self.conversation_id, "uploads": [],
-                               "brief": True}):
+                               "brief": True, "routine": bool(getattr(self, "_routine_turn", False))}):
             self.set_status("Not connected yet. Try again in a moment.")
             return
         self.busy = True

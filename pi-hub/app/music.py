@@ -20,9 +20,13 @@ _FILLER = r"(?:a\s+little\s+bit\s+of|a\s+bit\s+of|a\s+little|some\s+of|some|a\s+
 def parse(q: str) -> dict:
     """The thing to play, as {"query", and one of "song"+"artist" / "artist" / "album" / "playlist", "kind"}."""
     q = re.sub(r"\s+", " ", (q or "").strip().strip('"“”.!?')).strip()
-    q = re.sub(r"\s+(?:on|in|from|with)\s+(?:apple\s+)?music(?:\s+app)?$", "", q, flags=re.I)
+    player = "spotify" if re.search(r"\s+(?:on|in|from|with|using)\s+spotify(?:\s+app)?$", q, re.I) else \
+        "music" if re.search(r"\s+(?:on|in|from|with|using)\s+(?:apple\s+)?music(?:\s+app)?$", q, re.I) else ""
+    q = re.sub(r"\s+(?:on|in|from|with|using)\s+(?:(?:apple\s+)?music|spotify)(?:\s+app)?$", "", q, flags=re.I)
     q = re.sub(r"\s+(?:please|for me|right now|now|real quick|rn)$", "", q, flags=re.I)
     out: dict = {"query": q}
+    if player:
+        out["player"] = player
     shuffle = bool(re.match(r"^(?:shuffle|shuffled)\b", q, re.I))
     q = re.sub(r"^(?:shuffle(?:d)?)\s+", "", q, flags=re.I)
 

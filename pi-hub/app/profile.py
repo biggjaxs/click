@@ -47,6 +47,32 @@ def build(db, days: int = 14) -> dict:
             "sites": top(sites, 5), "today": top(today_apps, 5), "total": sum(apps.values())}
 
 
+def routine_ideas(db, days: int = 10) -> list[str]:
+    """Habits worth turning into routines: an app you open most mornings (or evenings) around the same time."""
+    since = time.time() - days * 86400
+    rows = db.query("SELECT day, hour, app, seconds FROM activity WHERE created_at >= ? ORDER BY created_at", (since,))
+    first: dict = {}  # (day, part) -> (hour, app) of the first real use in that part of the day
+    for r in rows:
+        h = int(r["hour"])
+        part = "morning" if 6 <= h < 11 else "evening" if 17 <= h < 22 else None
+        if not part or float(r["seconds"] or 0) < 60 or r["app"] in ("Finder", "loginwindow", "?", "Click"):
+            continue
+        first.setdefault((r["day"], part), (h, r["app"]))
+    ideas = []
+    for part in ("morning", "evening"):
+        picks = [v for (d, p), v in first.items() if p == part]
+        if len(picks) < 4:
+            continue
+        apps = defaultdict(list)
+        for h, a in picks:
+            apps[a].append(h)
+        app, hours = max(apps.items(), key=lambda kv: len(kv[1]))
+        if len(hours) >= max(4, int(len(picks) * 0.6)):
+            hour = sorted(hours)[len(hours) // 2]
+            ideas.append(f"every {part} at {_hour(hour).lower()} open {app}")
+    return ideas
+
+
 def _hrs(sec: float) -> str:
     return f"{sec / 3600:.1f} h" if sec >= 3600 else f"{max(1, int(sec // 60))} min"
 
@@ -84,6 +110,10 @@ def answer(p: dict) -> str:
         out.append("- **Sites you visit most:** " + ", ".join(s for s, _ in p["sites"]))
     if p["today"]:
         out.append("- **Today so far:** " + ", ".join(f"{a} {_hrs(s)}" for a, s in p["today"]))
+    ideas = p.get("ideas") or []
+    if ideas:
+        out.append("- **Routine idea:** you usually start with this, want me to do it for you? Say \u201c"
+                   + ideas[0] + "\u201d.")
     out.append("All of this stays private on your computer.")
     return "\n".join(out)
 

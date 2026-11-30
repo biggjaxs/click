@@ -910,3 +910,53 @@ def test_after_an_answer_the_next_turn_is_read_ahead(services):
     # it reads exactly what the next turn will send: your message as it was sent, then the answer
     first = services.pc_backend.calls[0]["messages"]
     assert pre["messages"][1]["content"] == first[-1]["content"] and pre["messages"][2]["content"] == "Madrid."
+
+
+def test_lesson_plans_again_when_a_dialog_opens(services):
+    import json as _json
+
+    bar = [{"name": "File", "role": "MenuBarItem", "items": ["Export > Export as MP3"]}]
+    screens = {"main": bar, "file": bar + [{"name": "Export", "role": "MenuItem"}],
+               "export": bar + [{"name": "Export as MP3", "role": "MenuItem"}],
+               "dialog": [{"name": "File Name", "role": "TextField"}, {"name": "Save", "role": "Button"},
+                          {"name": "Cancel", "role": "Button"}], "saved": bar}
+    mac = FakeMac(screens, "main", {"main:File": "file", "file:Export": "export", "export:Export as MP3": "dialog",
+                                    "dialog:Save": "saved"}, front="Audacity")
+    real_snapshot = mac.snapshot
+
+    def snapshot(p):  # the dialog is its own window
+        snap = real_snapshot(p)
+        if mac.cur == "dialog":
+            snap.update(title="Export Audio", window=[300, 200, 600, 400])
+        return snap
+
+    _wire(services, {("screen", "snapshot"): snapshot, ("skills", "tutor"): mac.tutor})
+    first = {"steps": [{"target": "File > Export > Export as MP3", "say": "Click File, Export, Export as MP3."},
+                       {"target": "Export", "say": "Click Export to save it."}]}  # wrong: the dialog says Save
+    again = {"steps": [{"target": "Save", "say": "Click Save."}]}
+    services.pc_backend = FakeBackend([[{"type": "token", "text": _json.dumps(first)}],
+                                       [{"type": "token", "text": _json.dumps(again)}]])
+    run(services.orchestrator.handle(send=Recorder(), text="teach me how to export as mp3 in audacity",
+                                     conversation_id=None, upload_ids=[], incognito_key=None, state=_state()))
+    pointed = [s.get("element_id") for s in mac.shown if s.get("element_id")]
+    assert pointed[-1] == "dialog:Save" and len(services.pc_backend.calls) == 2
+    assert "Already done" in services.pc_backend.calls[1]["messages"][-1]["content"]  # it knew what was done
+
+
+def test_routine_ideas_come_from_what_you_actually_do(services):
+    import time as _t
+
+    from app import profile
+
+    now = _t.time()
+    for d in range(6):
+        day = f"2026-11-{10 + d:02d}"
+        services.db.execute("INSERT INTO activity(day, hour, app, title, seconds, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                            (day, 8, "Mail", "Inbox", 300, now - (6 - d) * 3600))
+        services.db.execute("INSERT INTO activity(day, hour, app, title, seconds, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                            (day, 9, "Safari", "news", 600, now - (6 - d) * 3600 + 60))
+    assert profile.routine_ideas(services.db) == ["every morning at 8 am open Mail"]
+    _wire(services, {})
+    out = run(services.orchestrator.handle(send=Recorder(), text="suggest a routine", conversation_id=None,
+                                           upload_ids=[], incognito_key=None, state=_state()))
+    assert "every morning at 8 am open Mail" in out["answer"]

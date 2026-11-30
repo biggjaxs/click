@@ -13,3 +13,4 @@ packaging/Click.icns
 engine/click_engine/libclickengine.so
 engine/click_engine/libclickengine.dylib
 engine/build/
+tools/training/click_planner.jsonl

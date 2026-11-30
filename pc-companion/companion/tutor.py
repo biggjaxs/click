@@ -307,10 +307,10 @@ class Tutor:
                 if sig is not None:
                     if kind == "type":
                         if sig[1] != last_len:
-                            typed = typed or sig[1] > 0
+                            typed = typed or sig[1] >= 3
                             last_len, last_change = sig[1], now
-                        elif typed and now - last_change > 1.8:
-                            return "typed"  # they typed something and paused
+                        elif typed and now - last_change > 4.0:
+                            return "typed"  # they typed something and stopped for a few seconds
                         if sig[0] != base[0] and typed:
                             return "changed"
                     elif sig[0] != base[0]:

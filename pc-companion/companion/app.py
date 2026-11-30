@@ -157,6 +157,12 @@ class App:
         self.ask.stop_fn = self.stop_everything
         self.ask.keep_fn = lambda: bool(self.lesson.get("active"))
         self.bridge.heard.connect(self._on_heard)
+        from .wakeword import WakeWord
+
+        self.wakeword = WakeWord(self, config.config_dir())
+        self.bridge.wake.connect(self._woken)
+        if self.settings.get("wake_word", False) and not self.selftest:
+            self.wakeword.start()
         self.bridge.voiceLevel.connect(self.ask.mic.set_level)
         self.bridge.voiceStatus.connect(self.ask.set_status)
         # rescue mode: offer help when an error pop-up appears
@@ -196,6 +202,9 @@ class App:
         self._watchdog = QTimer()
         self._watchdog.timeout.connect(self._watch)
         self._watchdog.start(1000)
+        self._routine_timer = QTimer()  # routines: "every morning at 8 open mail and calendar"
+        self._routine_timer.timeout.connect(self._check_routines)
+        self._routine_timer.start(30000)
         if self.selftest:
             QTimer.singleShot(500, self._selftest_check)
             return
@@ -296,6 +305,81 @@ class App:
             fut.add_done_callback(lambda _f: self._maybe_get_smart())
         if self.settings.get("click_engine", False) and not self.selftest:
             self.engine.start(lambda text: self.bridge.voiceStatus.emit(text))
+
+    def _check_routines(self, now=None) -> list:
+        """Run any routine that's due (once a day, up to an hour late if the Mac was asleep). Returns what ran."""
+        import datetime as _dt
+
+        if self.paused or not self.ask or self.selftest:
+            return []
+        now = now or _dt.datetime.now()
+        today = now.strftime("%Y-%m-%d")
+        ran, changed = [], False
+        routines = list(self.settings.get("routines") or [])
+        for r in routines:
+            h, m = (int(x) for x in r.get("time", "09:00").split(":"))
+            due = now.replace(hour=h, minute=m, second=0, microsecond=0)
+            if now.weekday() not in r.get("days", range(7)) or r.get("last") == today:
+                continue
+            if due <= now <= due + _dt.timedelta(hours=1):
+                if self.ask.send_text(r["text"], routine=True):
+                    r["last"], changed = today, True
+                    ran.append(r["text"])
+                    self.notify(f"Your {r.get('when_text', 'daily')} routine: {r['text']}")
+        if changed:
+            self.settings.set("routines", routines)
+        return ran
+
+    def add_trained_model(self) -> None:
+        """Menu bar > Use a trained model…: the folder from tools/training/train_click_planner.ipynb becomes the model
+        Click uses to understand requests (it stays as fast as before, and understands more)."""
+        import shutil
+        import subprocess as _sp
+
+        from PySide6.QtWidgets import QFileDialog
+
+        folder = QFileDialog.getExistingDirectory(None, "Choose the click-planner folder", str(Path.home() / "Downloads"))
+        if not folder:
+            return
+        if not (Path(folder) / "Modelfile").exists() or not list(Path(folder).glob("*.gguf")):
+            self.notify("That folder doesn't look like a trained Click model (it needs click-planner.gguf and a "
+                        "Modelfile; train it again with the newest notebook).")
+            return
+        exe = shutil.which("ollama") or next((p for p in ("/usr/local/bin/ollama", "/opt/homebrew/bin/ollama",
+                                                          "/Applications/Ollama.app/Contents/Resources/ollama")
+                                              if Path(p).exists()), None)
+        if not exe:
+            self.notify("Ollama isn't installed, so the trained model can't be added yet.")
+            return
+
+        def work():
+            self.bridge.voiceStatus.emit("Setting up the trained model (a few minutes)…")
+            r = _sp.run([exe, "create", "click-planner", "-f", "Modelfile"], cwd=folder, capture_output=True, text=True)
+            if r.returncode != 0:
+                self.bridge.voiceStatus.emit(f"Couldn't add the trained model: {(r.stderr or r.stdout)[-160:]}")
+                return
+            self.settings.set("planner_model", "click-planner")
+            if self.server.loop:
+                asyncio.run_coroutine_threadsafe(self.inference.refresh_installed(), self.server.loop)
+            self.bridge.voiceStatus.emit("Trained model added: Click now uses it to understand requests.")
+
+        threading.Thread(target=work, name="click-add-model", daemon=True).start()
+
+    def set_wake_word(self, on: bool) -> None:
+        """Menu bar > Listen for "Hey Clicky"."""
+        self.settings.set("wake_word", bool(on))
+        if on:
+            self.wakeword.start()
+            self.bridge.voiceStatus.emit("Say \u201cHey Clicky\u201d any time. Everything stays on this Mac.")
+        else:
+            self.wakeword.stop()
+
+    def _woken(self) -> None:
+        """"Hey Clicky": a little hello, then listen for the question."""
+        if self.voice.recording:
+            return
+        self.bridge.narrate.emit("I'm listening…")
+        self.talk()
 
     def set_click_engine(self, on: bool) -> None:
         """Menu bar > Use Click Engine (beta)."""

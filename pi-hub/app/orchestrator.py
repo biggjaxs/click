@@ -132,6 +132,18 @@ def brief_note(text: str) -> tuple[str, int]:
     return BRIEF_NOTE, 130
 
 
+def _neutral_failure(text: str) -> str:
+    """A failed action, replayed to the AI in a plain form it won't copy as the answer to the next question
+    (small models tend to repeat the last reply's pattern)."""
+    m = re.match(r"^I couldn't finish that \((?P<what>[^)]*)\):\s*(?P<why>.*)$", text or "", re.S)
+    if m:
+        return f"[Action failed: {m.group('what')} - {m.group('why')[:120]}]"
+    m = re.match(r"^I couldn't find \u201c(?P<what>[^\u201d]*)\u201d on your screen.*$", text or "", re.S)
+    if m:
+        return f"[Not found on screen: {m.group('what')}]"
+    return text
+
+
 def model_role(text: str) -> str:
     """Which model answers: the smart (bigger, slower) one only when it's worth the wait - explanations and
     long or complicated messages. Quick everyday questions use the fast model."""
@@ -242,6 +254,8 @@ class Orchestrator:
                 content = meta["sent"]  # exactly what the model saw last time
             elif meta and meta.get("context"):
                 content = f"{content}\n\n{meta['context']}"
+            if m["role"] == "assistant":
+                content = _neutral_failure(content)
             rows.append((m["id"], m["role"], content, estimate_tokens(content)))
         anchors = self.__dict__.setdefault("_hist_anchor", {})
         key = incognito_key or conv_id
@@ -503,10 +517,20 @@ class Orchestrator:
             point_note = self._live_answer(text, conversation_id)  # "how long is left on my timer?"
         if point_note is None and backend.source == "pc":
             point_note = await self._skills_talk(text, send)  # recording / saved skills
+        if point_note is None and re.match(r"^\s*(?:suggest|recommend|any ideas for)\s+(?:a\s+|some\s+)?routines?\b", text, re.I):
+            from . import profile
+
+            ideas = profile.routine_ideas(deps.db)
+            point_note = Reply(("Based on what you usually do: " + "; ".join(f"\u201c{i}\u201d" for i in ideas)
+                                + ". Say one and I'll set it up.") if ideas else
+                               "I haven't seen a daily habit yet. Try something like \u201cevery morning at 8 open mail and "
+                               "calendar\u201d.")
         if point_note is None and LEARNED_RE.search(text):
             from . import profile
 
-            point_note = Reply(profile.answer(profile.build(deps.db)))
+            prof = profile.build(deps.db)
+            prof["ideas"] = profile.routine_ideas(deps.db)
+            point_note = Reply(profile.answer(prof))
         if point_note is None and backend.source == "pc" and SUMMARIZE_RE.match(text):
             point_note = await self._summarize(SUMMARIZE_RE.match(text).group("t"), send)
         if point_note is None and RECALL_RE.search(text):
@@ -524,7 +548,9 @@ class Orchestrator:
         if point_note is None and backend.source == "pc" and mentions_clicky(text):
             point_note = await self._summon_clicky(text, send)
         if point_note is None:
-            point_note = await self._direct_task(text, send, conversation_id) if backend.source == "pc" else None
+            point_note = await self._direct_task(text, send, conversation_id,
+                                                 preapproved=bool(getattr(state, "routine", False))) \
+                if backend.source == "pc" else None
         if point_note is None and backend.source == "pc":
             point_note = await self._direct_point(text, send)
         if isinstance(point_note, Reply):
@@ -582,7 +608,7 @@ class Orchestrator:
                          "notes. Try \u201cwhere is Wi\u2011Fi?\u201d or \u201copen Notes with Clicky\u201d.")
         return None
 
-    async def _direct_task(self, text: str, send, conversation_id=None) -> str | None:
+    async def _direct_task(self, text: str, send, conversation_id=None, preapproved: bool = False) -> str | None:
         """Everyday requests to DO things: "open Notes, make a new note and write a paragraph on X",
         "close it", "play Levitating then turn the volume up", "do it again". The language layer turns the
         sentence into steps (pronouns resolved from this conversation); anything it can't read goes to
@@ -592,7 +618,8 @@ class Orchestrator:
             return None
         st = self.dialog.setdefault(conversation_id or 0, language.DialogState())
         task = language.plan(text, st)
-        if task is None and language.looks_like_command(text) and not st.nothing_running:
+        if task is None and language.looks_like_command(text) and not st.nothing_running \
+                and not getattr(st, "no_plan", False):
             task = await self._llm_plan(text, st, send, conversation_id)
         if not task:
             return None
@@ -609,7 +636,8 @@ class Orchestrator:
                 written.append(step["text"])
         await send({"type": "tool", "name": "click", "status": "running", "caption": f"{task['summary']}"})
         try:
-            res = await deps.link.request("skills", "run", {"plan": task["plan"], "summary": task["summary"]},
+            res = await deps.link.request("skills", "run", {"plan": task["plan"], "summary": task["summary"],
+                                                            "preapproved": preapproved},
                                           timeout=240, requires_confirmation=True)
         except PcError as exc:
             await send({"type": "tool", "name": "click", "status": "failed", "error": str(exc)})
@@ -988,14 +1016,14 @@ class Orchestrator:
                  + language.rewrite(text)}]
         out = []
         try:
-            async for ev in self.deps.pc_backend.chat_stream(msgs, None, fmt=language.PLAN_SCHEMA, role="smart",
+            async for ev in self.deps.pc_backend.chat_stream(msgs, None, fmt=language.PLAN_SCHEMA, role="planner",
                                                              options={"num_predict": 200, "temperature": 0}):
                 if ev["type"] == "token":
                     out.append(ev["text"])
             data = json.loads("".join(out))
         except Exception:  # noqa: BLE001 - not understood: answer in the chat instead
             return None
-        steps = language.validate_llm_plan(data)
+        steps = language.validate_llm_plan(data, text)
         if not steps:
             return None
         return {"plan": steps, "summary": language.summary_of(steps),

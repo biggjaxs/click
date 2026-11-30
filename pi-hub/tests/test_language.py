@@ -101,3 +101,61 @@ def test_lessons():
     assert find("how do I make pancakes") is None  # a cooking question, not a computer lesson
     assert find("walk me through connecting to wifi")[1]  # built-in
     assert find("show me how to add a contact") == ("How to add a contact", [])  # the AI writes this one
+
+
+def test_brightness_and_night_shift():
+    assert steps("dim the screen") == [{"skill": "brightness", "action": "down"}]
+    assert steps("its too bright") == [{"skill": "brightness", "action": "down"}]
+    assert steps("make the screen brighter") == [{"skill": "brightness", "action": "up"}]
+    assert steps("set brightness to 40%") == [{"skill": "brightness", "action": "set", "level": 40}]
+    assert steps("my screen is way too bright at night") == [{"skill": "night_shift", "on": True}]
+    assert steps("turn off night shift") == [{"skill": "night_shift", "on": False}]
+
+
+def test_the_ways_people_ask_to_send_a_text():
+    def msg(t):
+        s = steps(t)
+        return s and s[-1].get("skill") == "send_message" and (s[-1]["to"], s[-1]["text"])
+    assert msg("shoot sarah a text saying im running late") == ("sarah", "im running late")
+    assert msg("tell john im on my way") == ("john", "Im on my way")
+    assert msg("let sarah know im running late") == ("sarah", "Im running late")
+    assert msg("tell mom that I love her") == ("mom", "I love you")      # said TO her
+    assert msg("tell dad he is the best") == ("dad", "You are the best")
+    assert msg("ask mike if he wants pizza") == ("mike", "Do you want pizza?")
+    assert msg("ask mom if shes coming to dinner") == ("mom", "Are you coming to dinner?")
+    assert msg("reply to sarah saying ok") == ("sarah", "ok")
+    assert msg("send a message to mom that i love her") == ("mom", "I love you")
+    for t in ("tell me a joke", "tell me about space", "let me know when its done"):
+        assert not msg(t), t
+
+
+def test_spotify():
+    s = steps("play drake on spotify")
+    assert s[0] == {"skill": "open_app", "app": "Spotify"} and s[1]["player"] == "spotify" and s[1]["query"] == "drake"
+    s = steps("play blinding lights by the weeknd on apple music")
+    assert s[0]["app"] == "Music" and s[1]["player"] == "music" and s[1]["song"] == "blinding lights"
+
+
+def test_everyday_phrasings_from_the_understanding_bench():
+    first = lambda t: (steps(t) or [{}])[0]  # noqa: E731
+    assert steps("throw on some kendrick")[-1]["skill"] == "play_music"
+    assert first("its too loud") == {"skill": "volume", "action": "down"}
+    assert first("crank up the volume") == {"skill": "volume", "action": "up"}
+    assert first("quiet down the music") == {"skill": "volume", "action": "down"}  # quiet, not "quit"
+    assert first("can u make the sound lower") == {"skill": "volume", "action": "down"}
+    assert first("ugh my screen is way too bright at night can u fix that") == {"skill": "night_shift", "on": True}
+    assert first("my eyes hurt the screen is so bright") == {"skill": "brightness", "action": "down"}
+    assert first("i cant focus, block distractions for like half an hour") == {"skill": "focus", "minutes": 30}
+    assert first("lemme focus for an hour") == {"skill": "focus", "minutes": 60}
+    assert first("start a 15 minute timer")["skill"] == "reminder"
+    assert first("open google docs") == {"skill": "open_url", "url": "https://docs.google.com"}
+    assert first("put my mac to sleep") == {"skill": "sleep"}
+    assert first("shut off bluetooth")["skill"] == "open_settings"
+    assert first("hit up jake and tell him the game starts at 7")["skill"] == "send_message"
+    r = steps("i need to remember to call mom tmrw at 5")[0]
+    assert r["skill"] == "reminder" and r["when_text"] == "tomorrow at 5"
+    s = steps("i wanna write a paragraph in word about climate change")
+    assert s[0] == {"skill": "open_app", "app": "Microsoft Word"} and s[1]["compose"].startswith("a paragraph about")
+    assert [x["skill"] for x in steps("pull up my calendar and also put on some lofi")] == ["open_app", "open_app", "play_music"]
+    assert steps("close everything except safari") is None and steps("look up how tall the eiffel tower is") is None
+    assert not looks_like_command("can you help me with my homework")

@@ -16,7 +16,7 @@ CASES = [
     ("open my downloads", "open_file"), ("show me my documents folder", "open_file"),
     ("search for flights to miami", "open_url"), ("open the settings for bluetooth", "open_settings"),
     ("turn on bluetooth", "open_settings"), ("take a screenshot", "screenshot"), ("lock my screen", "lock_screen"),
-    ("empty the trash", "empty_trash"), ("open a new tab", "keys"), ("undo that", "keys"), ("select all", "keys"),
+    ("empty the trash", "empty_trash"), ("open a new tab", "keys"), ("undo that", "undo"), ("select all", "keys"),
     ("save this", "keys"), ("close this tab", "keys"), ("press command shift t", "keys"),
     ("hey click could you please open safari for me thanks", "open_app"), ("I want to listen to Drake", "play_music"),
     ("make me a note titled keyboard", "new_note"), ("opne notes", "open_app"),

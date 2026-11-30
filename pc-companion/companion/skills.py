@@ -96,8 +96,9 @@ def best_app(name: str, apps: dict[str, str]) -> str | None:
 
 SKILL_NAMES = ("open_app", "play_music", "new_note", "type_text", "open_settings", "quit_app", "music_control",
                "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume",
-               "dark_mode", "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form")
-LOW_RISK = {"focus"}  # nothing to approve: it only watches which app is in front and nudges
+               "dark_mode", "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
+               "night_shift", "undo", "routine", "sleep")
+LOW_RISK = {"focus", "undo"}  # nothing to approve: it only watches which app is in front and nudges
 HIGH_RISK = {"send_message", "empty_trash"}  # these always ask first, even with "Always allow"
 
 
@@ -124,6 +125,32 @@ def _osascript(script: str, timeout: int = 30) -> str:
                              "Privacy & Security > Automation and turn on the app under Click, then try again.")
         raise SkillError(err or "The app didn't respond.")
     return r.stdout.strip()
+
+
+def _ampm(hhmm: str) -> str:
+    h, m = (int(x) for x in (hhmm or "09:00").split(":"))
+    return f"{(h % 12) or 12}{':%02d' % m if m else ''} {'am' if h < 12 else 'pm'}"
+
+
+def _active_player() -> str:
+    """Which music app to control: Spotify when it's the one playing (or the only one open), else Music."""
+    try:
+        out = _osascript('''
+set sp to ""
+if application "Spotify" is running then
+    tell application "Spotify" to set sp to (player state as text)
+end if
+set mu to ""
+if application "Music" is running then
+    tell application "Music" to set mu to (player state as text)
+end if
+return sp & "|" & mu''', timeout=5)
+        sp, _, mu = out.partition("|")
+        if sp == "playing" or (sp and mu != "playing"):
+            return "Spotify"
+    except Exception:  # noqa: BLE001
+        pass
+    return "Music"
 
 
 def describe(step: dict) -> str:
@@ -162,6 +189,20 @@ def describe(step: dict) -> str:
             step.get("action"), f"Set the volume to {step.get('level')}%")
     if k == "dark_mode":
         return "Turn on dark mode" if step.get("on") else "Turn on light mode"
+    if k == "undo":
+        return "Undo the last thing Click did"
+    if k == "sleep":
+        return "Put the Mac to sleep"
+    if k == "routine":
+        op = step.get("op")
+        if op == "add":
+            return f"Every {step.get('when_text') or 'day'}: {step.get('text', '')}"
+        return {"list": "Show your routines", "delete": f"Stop the routine “{step.get('match') or 'all'}”"}.get(op, "Routines")
+    if k == "brightness":
+        return {"up": "Make the screen brighter", "down": "Dim the screen", "max": "Full brightness",
+                "min": "Dim the screen all the way"}.get(step.get("action"), f"Set the brightness to {step.get('level')}%")
+    if k == "night_shift":
+        return "Turn on Night Shift" if step.get("on") else "Turn off Night Shift"
     if k == "wifi":
         return "Turn Wi-Fi on" if step.get("on") else "Turn Wi-Fi off"
     if k == "screenshot":
@@ -192,23 +233,139 @@ class Skills:
         for step in plan:
             if step.get("skill") not in SKILL_NAMES:
                 raise SkillError(f"Unknown step {step.get('skill')}")
+        # you use Spotify: "play X" opens Spotify instead of Music (unless you said "on apple music")
+        if self.app.settings.get("music_app") == "spotify" and any(
+                s.get("skill") == "play_music" and not s.get("player") for s in plan):
+            plan = [dict(s, app="Spotify") if s.get("skill") == "open_app" and s.get("app") == "Music" else s
+                    for s in plan]
         summary = payload.get("summary") or " then ".join(describe(s) for s in plan)
         # one confirmation for the whole task, next to the orb (sending things always asks)
         hx, hy = self.app.ghost.home or (400, 300)
         risk = "high" if any(s.get("skill") in HIGH_RISK for s in plan) else "change"
-        if all(s.get("skill") in LOW_RISK for s in plan):
+        if all(s.get("skill") in LOW_RISK or (s.get("skill") == "routine" and s.get("op") != "add") for s in plan):
             risk = None
+        if risk == "change" and payload.get("preapproved"):
+            risk = None  # a routine you approved when you made it (sending things still asks)
         if risk:
             await self.app.actions._confirm("task", summary, "\n".join(f"{i + 1}. {describe(s)}" for i, s in enumerate(plan)),
                                             hx, hy, {"risk": risk, "task_id": ""})
         done = []
+        undo_group = []
         for step in plan:
             if self.app.actions.killed.is_set():
                 raise SkillError("Stopped by the kill switch.")
+            before = None
+            if step["skill"] not in ("undo", "routine"):
+                try:
+                    before = await self._undo_for(step)  # how to put it back, captured before changing anything
+                except Exception:  # noqa: BLE001
+                    before = None
             result = await getattr(self, step["skill"])(step)
+            if before is not None:
+                undo_group.append(before)
             done.append({"step": describe(step), "result": result})
             await asyncio.sleep(0.4)
+        if undo_group:
+            stack = self.__dict__.setdefault("undo_stack", [])
+            stack.append({"summary": summary, "undo": undo_group, "at": time.time()})
+            del stack[:-10]
         return {"status": "done", "steps": done}
+
+    # ---- undo: "undo that", "put it back" ---------------------------------------------------------------------------
+    async def _undo_for(self, step: dict) -> dict | None:
+        """The step that reverses `step` (or {"cant": why}), worked out BEFORE the change is made."""
+        k = step.get("skill")
+        if k == "open_app":
+            if sys.platform == "darwin":
+                from AppKit import NSWorkspace
+
+                name = app_name(step["app"]).lower()
+                running = {str(a.localizedName() or "").lower() for a in NSWorkspace.sharedWorkspace().runningApplications()}
+                if name in running:
+                    return None  # it was already open: nothing to undo
+            return {"skill": "quit_app", "app": app_name(step["app"])}
+        if k == "quit_app":
+            return {"skill": "open_app", "app": step["app"]}
+        if k == "volume" and sys.platform == "darwin":
+            cur = int(await self._script("output volume of (get volume settings)") or 50)
+            muted = (await self._script("output muted of (get volume settings)")).strip() == "true"
+            return {"skill": "volume", "action": "mute" if muted else "set", "level": cur}
+        if k == "brightness":
+            back = {"up": "down", "down": "up"}.get(step.get("action"))
+            return {"skill": "brightness", "action": back} if back else {"cant": "I don't know the exact brightness it had."}
+        if k == "dark_mode" and sys.platform == "darwin":
+            was = (await self._script('tell application "System Events" to tell appearance preferences to get dark mode')).strip()
+            return {"skill": "dark_mode", "on": was == "true"}
+        if k == "night_shift":
+            return {"skill": "night_shift", "on": not step.get("on")}
+        if k == "wifi" and sys.platform == "darwin":
+            out = (await asyncio.to_thread(subprocess.run, ["networksetup", "-getairportpower", "en0"],
+                                           capture_output=True, text=True)).stdout
+            return {"skill": "wifi", "on": out.strip().endswith("On")}
+        if k == "play_music":
+            return {"skill": "music_control", "action": "pause"}
+        if k == "music_control":
+            back = {"play": "pause", "pause": "play", "next": "previous", "previous": "next"}.get(step.get("action"))
+            return {"skill": "music_control", "action": back} if back else None
+        if k == "focus":
+            return {"skill": "focus", "action": "stop"} if not step.get("action") else {"cant": "the focus timer can't be undone"}
+        reasons = {"send_message": "a message can't be unsent", "email_draft": "the email draft is in Mail: delete it there",
+                   "empty_trash": "an emptied Trash can't be brought back", "new_note": "the note is in Notes: delete it there",
+                   "append_note": "the added text is in your note: remove it there",
+                   "reminder": "the reminder is in Reminders: delete it there", "type_text": "press Command+Z to undo typing",
+                   "screenshot": "the screenshot is on your Desktop: delete it there"}
+        return {"cant": reasons[k]} if k in reasons else None
+
+    async def undo(self, step: dict) -> str:
+        stack = self.__dict__.setdefault("undo_stack", [])
+        if not stack or time.time() - stack[-1]["at"] > 300:
+            # Click hasn't done anything lately: "undo" means the app you're in (Command+Z)
+            await self.keys({"keys": "cmd+z", "what": "Undo"})
+            return "pressed Command+Z (undo) in the app in front"
+        group = stack.pop()
+        did, cant = [], []
+        for inv in reversed(group["undo"]):
+            if "cant" in inv:
+                cant.append(inv["cant"])
+                continue
+            try:
+                await getattr(self, inv["skill"])(inv)
+                did.append(describe(inv).lower())
+            except Exception as exc:  # noqa: BLE001
+                cant.append(str(exc))
+        msg = f"undid “{group['summary']}”" + (f" ({', '.join(did)})" if did else "")
+        if cant:
+            msg += ". Couldn't undo everything: " + "; ".join(cant)
+        self.app.bridge.narrate.emit("Undone")
+        return msg
+
+    # ---- routines: "every morning at 8 open mail and calendar" ---------------------------------------------------
+    async def routine(self, step: dict) -> str:
+        routines = list(self.app.settings.get("routines") or [])
+        op = step.get("op")
+        if op == "add":
+            r = {"id": int(time.time()), "days": step.get("days") or list(range(7)), "time": step.get("time") or "09:00",
+                 "text": step.get("text", ""), "when_text": step.get("when_text") or "day", "last": ""}
+            routines.append(r)
+            self.app.settings.set("routines", routines[-20:])
+            return f"saved: every {r['when_text']} at {_ampm(r['time'])} I'll {r['text']}"
+        if op == "list":
+            if not routines:
+                return "you don't have any routines yet. Try: every morning at 8 open mail and calendar"
+            return "your routines: " + "; ".join(f"{i + 1}. every {r['when_text']} at {_ampm(r['time'])}: {r['text']}"
+                                                 for i, r in enumerate(routines))
+        if op == "delete":
+            match = (step.get("match") or "").lower().strip()
+            if match in ("", "all", "every", "all of them"):
+                keep = []
+            elif match.isdigit():
+                keep = [r for i, r in enumerate(routines) if i + 1 != int(match)]
+            else:
+                keep = [r for r in routines if match not in (r["when_text"] + " " + r["text"]).lower()]
+            self.app.settings.set("routines", keep)
+            gone = len(routines) - len(keep)
+            return f"stopped {gone} routine{'s' if gone != 1 else ''}" if gone else "I couldn't find that routine"
+        raise SkillError("Unknown routine request.")
 
     # ---- doing a saved skill for you ----------------------------------------------------------------------------
     async def replay(self, payload: dict) -> dict:
@@ -510,7 +667,8 @@ return out"""),
         cmd = {"pause": "pause", "play": "play", "next": "next track", "previous": "previous track"}.get(step.get("action"))
         if not cmd:
             raise SkillError("Unknown music control.")
-        await asyncio.to_thread(_osascript, f'tell application "Music" to {cmd}')
+        player = await asyncio.to_thread(_active_player)  # Spotify if that's what's playing, else Music
+        await asyncio.to_thread(_osascript, f'tell application "{player}" to {cmd}')
         self.app.bridge.narrate.emit(describe(step))
         return describe(step).lower()
 
@@ -741,6 +899,57 @@ end run""", step.get("text", ""), *parts)
         self.app.bridge.narrate.emit(describe(step))
         return describe(step).lower()
 
+    async def sleep(self, step: dict) -> str:
+        if sys.platform != "darwin":
+            raise SkillError("Sleep is Mac-only.")
+        self.app.bridge.narrate.emit("Good night!")
+        await asyncio.sleep(1.0)
+        await asyncio.to_thread(subprocess.run, ["pmset", "sleepnow"], capture_output=True)
+        return "put the Mac to sleep"
+
+    async def brightness(self, step: dict) -> str:
+        """The brightness keys, pressed for you (16 steps from darkest to brightest)."""
+        if sys.platform != "darwin":
+            raise SkillError("Brightness control is Mac-only.")
+        a = step.get("action")
+        presses = []
+        if a == "up":
+            presses = [(144, 3)]
+        elif a == "down":
+            presses = [(145, 3)]
+        elif a == "max":
+            presses = [(144, 16)]
+        elif a == "min":
+            presses = [(145, 16)]
+        else:  # a level: all the way down, then up to it
+            presses = [(145, 16), (144, round(max(0, min(100, int(step.get("level") or 50))) * 16 / 100))]
+        for code, n in presses:
+            if n:
+                await self._script(f'tell application "System Events" to repeat {int(n)} times\n'
+                                   f"key code {code}\ndelay 0.02\nend repeat")
+        self.app.bridge.narrate.emit(describe(step))
+        return describe(step).lower()
+
+    async def night_shift(self, step: dict) -> str:
+        """Night Shift (warmer colours) on or off, the same switch as in System Settings > Displays."""
+        if sys.platform != "darwin":
+            raise SkillError("Night Shift is Mac-only.")
+
+        def toggle(on: bool) -> None:
+            import objc
+            from Foundation import NSBundle
+
+            NSBundle.bundleWithPath_("/System/Library/PrivateFrameworks/CoreBrightness.framework").load()
+            client = objc.lookUpClass("CBBlueLightClient").alloc().init()
+            client.setEnabled_(bool(on))
+
+        try:
+            await asyncio.to_thread(toggle, bool(step.get("on")))
+        except Exception as exc:  # noqa: BLE001
+            raise SkillError(f"Couldn't switch Night Shift ({exc}). It's in System Settings > Displays > Night Shift.") from exc
+        self.app.bridge.narrate.emit(describe(step))
+        return describe(step).lower()
+
     async def dark_mode(self, step: dict) -> str:
         if sys.platform != "darwin":
             raise SkillError("Dark mode is Mac-only here.")
@@ -851,6 +1060,10 @@ end run""", step.get("text", ""), *parts)
             raise SkillError("Playing music is Mac-only for now.")
         from . import music
 
+        if step.get("player") == "music":
+            self.app.settings.set("music_app", "music")  # "on apple music": back to Music from now on
+        if step.get("player") == "spotify" or (self.app.settings.get("music_app") == "spotify" and not step.get("player")):
+            return await self._play_spotify(step)
         req = {k: step[k] for k in ("kind", "song", "artist", "album", "playlist", "name", "hint", "shuffle")
                if step.get(k)}
         if not req:
@@ -896,6 +1109,41 @@ end run""", step.get("text", ""), *parts)
         await asyncio.to_thread(subprocess.run, ["open", url])
         self.app.bridge.narrate.emit(f"Couldn't find \u201c{step['query']}\u201d in your library. I searched Apple Music.")
         return "not in the library; opened Apple Music search for it"
+
+    async def _play_spotify(self, step: dict) -> str:
+        """Spotify: open its search for what was asked and press Play on the top result (Spotify doesn't let other
+        apps search and play directly). If pressing Play doesn't work, Clicky points at it."""
+        import urllib.parse
+
+        what = step.get("query") or ""
+        term = " ".join(x for x in (step.get("song"), step.get("artist")) if x) or step.get("name") or what
+        self.app.settings.set("music_app", "spotify")  # "play X" uses Spotify from now on (say "on apple music" to switch)
+        await asyncio.to_thread(subprocess.run, ["open", "spotify:search:" + urllib.parse.quote(term)])
+        script = r'''
+tell application "System Events"
+    tell process "Spotify"
+        repeat 10 times
+            try
+                set bs to (every button of entire contents of front window whose description contains "Play")
+                if bs is not {} then
+                    click item 1 of bs
+                    return "ok"
+                end if
+            end try
+            delay 0.5
+        end repeat
+    end tell
+end tell
+return "no"'''
+        try:
+            pressed = (await self._script(script, timeout=25)) == "ok"
+        except Exception:  # noqa: BLE001
+            pressed = False
+        if pressed:
+            self.app.bridge.narrate.emit(f"Playing {what} on Spotify")
+            return f"playing {what} on Spotify"
+        await self._point("Play", f"{what} is ready in Spotify: press Play", fallback_center=False)
+        return f"opened {what} in Spotify (press Play there)"
 
     async def _press_play_in_music(self) -> bool:
         """After opening a song, album or artist page in Apple Music, press its Play button (Accessibility)."""

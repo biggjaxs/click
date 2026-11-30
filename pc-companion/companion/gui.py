@@ -102,6 +102,7 @@ class Bridge(QObject):
     styleChanged = Signal()
     statusChanged = Signal()
     notify = Signal(str)
+    wake = Signal()  # "Hey Clicky" was heard
     heard = Signal(str, str)            # voice: (what you said, error)
     voiceLevel = Signal(float)          # how loud you're talking (0..1), for the mic button
     voiceStatus = Signal(str)           # e.g. "Downloading Clicky's voice... 40%"
@@ -965,6 +966,14 @@ class Tray(QObject):
                 app_ctl._maybe_get_smart()
         self.smart_action.toggled.connect(set_smart)
         menu.addAction(self.smart_action)
+        trained = QAction("Use a trained model\u2026")
+        trained.triggered.connect(app_ctl.add_trained_model)
+        menu.addAction(trained)
+        self.wake_action = QAction("Listen for \u201cHey Clicky\u201d (offline)")
+        self.wake_action.setCheckable(True)
+        self.wake_action.setChecked(bool(app_ctl.settings.get("wake_word", False)))
+        self.wake_action.toggled.connect(lambda on: app_ctl.set_wake_word(bool(on)))
+        menu.addAction(self.wake_action)
         self.engine_action = QAction("Use Click Engine (beta: Click's own AI engine)")
         self.engine_action.setCheckable(True)
         self.engine_action.setChecked(bool(app_ctl.settings.get("click_engine", False)))

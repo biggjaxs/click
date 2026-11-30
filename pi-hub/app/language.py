@@ -20,7 +20,8 @@ from .intents import _clean_song, _expand, settings_pane, strip_clicky
 
 ALLOWED = {"open_app", "quit_app", "open_settings", "play_music", "music_control", "new_note", "type_text",
            "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume", "dark_mode",
-           "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form"}
+           "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
+           "night_shift", "undo", "routine", "sleep"}
 
 
 @dataclass
@@ -45,15 +46,19 @@ _POLITE_LEAD = re.compile(
     r"i(?:'d| would)? (?:like|love|want|need) (?:you )?to\s+|i want you to\s+|i need you to\s+|"
     r"(?:help me|try to|try and|be able to|i'd like to|i wanna|i want to|i need to)\s+|"
     r"(?:click|clicky)[,!:\s]+)+", re.I)
-_POLITE_TAIL = re.compile(r"(?:[,\s]+(?:for me|please|pls|plz|thanks|thank you|thx|ty|right now|now|real quick|quickly|"
+_POLITE_TAIL = re.compile(r"(?<!\bsaying)(?<!\bsays)(?<!\bwith)(?<!\bsay)(?:[,\s]+(?:for me|please|pls|plz|thanks|thank you|thx|ty|right now|now|real quick|quickly|"
                           r"a bit|a little(?: bit)?|a tad|asap|rn|"
                           r"if you can|if you could|on my (?:mac|computer|laptop|screen)|okay|ok))+[\s?.!]*$", re.I)
 
 
 _DESIRES = [  # "I want to listen to X" is a request in disguise: say it plainly
+    (r"^(?:i\s+(?:need|have|gotta|got)\s+to\s+remember\s+to|don'?t\s+let\s+me\s+forget\s+to|make\s+sure\s+i|"
+     r"remember\s+to|gotta\s+remember\s+to|"
+     r"remember\s+(?:that\s+)?i\s+(?:need|have)\s+to|i\s+can'?t\s+forget\s+to)\s+(.+)$", r"remind me to \1"),
     (r"^(?:i\s+(?:want|wanna|would like|'d like|need)\s+to\s+|let\s+me\s+|can\s+i\s+|could\s+i\s+|i'd\s+love\s+to\s+)"
      r"(?:listen\s+to|hear)\s+(.+)$", r"play \1"),
-    (r"^put\s+on\s+(?!a\s|the\s+kettle)(.+)$", r"play \1"),
+    (r"^(?:put|throw|chuck|slap|stick)\s+on\s+(?!a\s|the\s+kettle)(.+)$", r"play \1"),
+    (r"^(?:blast|bump|queue up|crank up|spin)\s+(?!the\s+(?:volume|sound|ac|heat)\b)(.+)$", r"play \1"),
     (r"^(?:listen\s+to|hear)\s+(?!you\b|me\b)(.+)$", r"play \1"),
     (r"^(?:i\s+(?:want|wanna|'d like|would like)\s+to\s+|let\s+me\s+)(?:watch|see)\s+(.+?)\s+on\s+youtube$",
      r"search \1 on youtube"),
@@ -70,6 +75,13 @@ _COMMAND_WORDS = ["open", "launch", "start", "close", "quit", "play", "pause", "
                   "message", "remind", "reminder", "reminders", "mute", "unmute", "send", "turn", "take", "volume"]
 
 
+# real words that look like a typo of a command word ("quiet" is not "quit", "lights" is not "list")
+_REAL_WORDS = {"note", "notes", "quiet", "quite", "quietly", "lights", "light", "trash", "trust", "plane", "planet",
+               "player", "playing", "played", "player", "place", "music", "noise", "notice", "opener", "close",
+               "closer", "closed", "search", "speech", "search", "check", "start", "stars", "store", "story", "shut",
+               "shout", "about", "above", "stop", "step", "steps", "mail", "mails", "main", "maps", "mark"}
+
+
 def _fix_typos(t: str) -> str:
     """'opne notse and wirte hi' -> 'open notes and write hi'. Only command words get fixed, never your text."""
     import difflib
@@ -78,7 +90,7 @@ def _fix_typos(t: str) -> str:
     content_started = False
     for i, w in enumerate(words):
         lw = w.lower().strip(",.")
-        if content_started or len(lw) < 4 or lw in _COMMAND_WORDS or lw in ("note", "notes"):
+        if content_started or len(lw) < 4 or lw in _COMMAND_WORDS or lw in _REAL_WORDS:
             if lw in ("write", "type", "saying", "says", "titled", "called", "named", "about"):
                 content_started = True
             continue
@@ -92,8 +104,14 @@ def _fix_typos(t: str) -> str:
     return " ".join(words)
 
 
+_SHORT_TIMES = [(r"\b(?:tmrw|tmr|tmw|tmrrw|tomoz|2moro|2morrow|tommorow|tomorow|tommorrow)\b", "tomorrow"),
+                (r"\b(?:tonite|2nite|tonigh)\b", "tonight"), (r"\bl8r\b", "later"), (r"\b2day\b", "today")]
+
+
 def rewrite(text: str) -> str:
     t = strip_clicky(text.strip())
+    for pat, rep in _SHORT_TIMES:
+        t = re.sub(pat, rep, t, flags=re.I)
     t = re.sub(r"\s+", " ", t)
     t = re.sub(r"[’‘]", "'", t)
     for _ in range(3):
@@ -163,7 +181,12 @@ SITES = {"youtube": "https://www.youtube.com", "google": "https://www.google.com
          "instagram": "https://www.instagram.com", "twitter": "https://x.com", "x": "https://x.com",
          "reddit": "https://www.reddit.com", "tiktok": "https://www.tiktok.com", "wikipedia": "https://www.wikipedia.org",
          "chatgpt": "https://chatgpt.com", "github": "https://github.com", "spotify web": "https://open.spotify.com",
-         "linkedin": "https://www.linkedin.com", "espn": "https://www.espn.com", "weather": "https://weather.com"}
+         "linkedin": "https://www.linkedin.com", "espn": "https://www.espn.com", "weather": "https://weather.com",
+         "google docs": "https://docs.google.com", "google sheets": "https://sheets.google.com",
+         "google slides": "https://slides.google.com", "google drive": "https://drive.google.com",
+         "google calendar": "https://calendar.google.com", "google maps": "https://maps.google.com",
+         "google classroom": "https://classroom.google.com", "canvas": "https://canvas.instructure.com",
+         "outlook web": "https://outlook.live.com", "discord web": "https://discord.com/app"}
 
 _NOTE_WORDS = (r"(?:me\s+|us\s+)?(?:a\s+|an\s+|the\s+|my\s+|one\s+)?(?:new\s+|blank\s+|empty\s+|quick\s+|little\s+|"
                r"short\s+)*(?:apple\s+)?notes?(?:\s+app)?")
@@ -290,6 +313,34 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
     if m:
         name = {"music folder": "Music", "home": ""}.get(m.group(1), m.group(1).title())
         return [{"skill": "open_file", "query": f"~/{name}" if name != "Applications" else "/Applications"}]
+    # how people describe a message: "shoot sarah a text saying...", "tell john I'm on my way", "let mom know...",
+    # "ask mike if he wants pizza", "reply to sarah saying ok", "imessage jen see you soon"
+    _not_me = r"(?!(?:me|us|you|yourself|clicky|click|a|an|the|some|another)\b)"
+    m = re.match(r"^(?:hit up|hit|holler at|ping|message|text)\s+" + _not_me + r"(?P<to>(?:my\s+)?[A-Za-z][\w'-]*)\s+"
+                 r"(?:and\s+)?(?:tell (?:him|her|them)|say|saying|let (?:him|her|them) know)\s+(?:that\s+)?(?P<x>.{2,})$", c, re.I)
+    if m:
+        said = re.search(r"\bsay(?:ing)?\s+$", c[:m.start("x")], re.I)
+        return [{"skill": "send_message", "to": _who(m.group("to")),
+                 "text": _value(m.group("x")) if said else _spoken(m.group("x"))}]
+    m = re.match(r"^(?:shoot|drop|fire off|fire|send|flick|ping)\s+" + _not_me + r"(?P<to>(?:my\s+)?[A-Za-z][\w'-]*)\s+"
+                 r"(?:a\s+)?(?:quick\s+)?(?:text|message|msg|imessage|line|note)\s+(?:saying|that says|that|to say|:)?\s*(?P<x>.+)$", c, re.I)
+    if m:
+        x = m.group("x")
+        return [{"skill": "send_message", "to": _who(m.group("to")),
+                 "text": _spoken(x) if re.match(r"^\s*that\b", c[m.start("x") - 6:m.start("x")], re.I) else _value(x)}]
+    m = re.match(r"^(?:tell|let)\s+" + _not_me + r"(?P<to>(?:my\s+)?[A-Za-z][\w'-]*)\s+(?:know\s+)?(?:that\s+)?(?P<x>.{3,})$", c, re.I)
+    if m and not re.match(r"^(?:a|an|the|about|me|us|how|what|why|when|where|who|which|story|joke)\b", m.group("x"), re.I) \
+            and not re.match(r"^(?:tell|let)\s+(?:a|an|the|about|how|what|why)\b", c, re.I):
+        return [{"skill": "send_message", "to": _who(m.group("to")), "text": _spoken(m.group("x"))}]
+    m = re.match(r"^ask\s+" + _not_me + r"(?P<to>(?:my\s+)?[A-Za-z][\w'-]*)\s+(?:if|whether)\s+(?P<x>.{3,})$", c, re.I)
+    if m:
+        return [{"skill": "send_message", "to": _who(m.group("to")), "text": _asked(m.group("x"))}]
+    m = re.match(r"^(?:reply|respond|answer|write back)\s+to\s+(?P<to>(?:my\s+)?[A-Za-z][\w'-]*)\s+(?:saying|with|that says|and say|:)\s*(?P<x>.+)$", c, re.I)
+    if m:
+        return [{"skill": "send_message", "to": _who(m.group("to")), "text": _value(m.group("x"))}]
+    m = re.match(r"^(?:imessage|message|msg)\s+" + _not_me + r"(?P<to>(?:my\s+)?[A-Za-z][\w'-]*)\s+(?P<x>(?!saying\b|that\b).{2,})$", c, re.I)
+    if m and not re.search(r"\b(?:saying|that says)\b|:", c, re.I):
+        return [{"skill": "send_message", "to": _who(m.group("to")), "text": _value(m.group("x"))}]
     # more ways to say "text someone": "send mom a text saying hi", "text john I'll be late"
     m = re.match(r"^send\s+(?P<to>[\w.@+' -]+?)\s+an?\s+(?:text|message|imessage)\s+(?:saying|that says|:)?\s*(?P<x>.+)$", c, re.I)
     if m:
@@ -308,6 +359,9 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
     m = re.match(r"^(?:text|message|imessage|send\s+(?:a\s+)?(?:text|message|imessage)\s+to|send|tell)\s+(?P<to>[\w.@+' -]+?)"
                  r"(?:\s*[,:]\s*|\s+(?:saying|that says|that|telling (?:them|him|her)|to say|and say|with)\s+)(?P<x>.+)$", c, re.I)
     if m and not re.match(r"^(?:an?\s+)?(?:email|e-mail)\b", m.group("to"), re.I):
+        sep = c[m.end("to"):m.start("x")].strip().lower()
+        if sep in ("that", "telling them", "telling him", "telling her"):  # described, not quoted: say it to them
+            return [{"skill": "send_message", "to": _who(m.group("to")), "text": _spoken(m.group("x"))}]
         return [{"skill": "send_message", "to": re.sub(r"^(?:my|the)\s+", "", _value(m.group("to")), flags=re.I),
                  **_content(m.group("x"), now)}]
     # email (a draft you send yourself): "email bob about the meeting", "write an email to sara saying ..."
@@ -340,6 +394,11 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
     if re.match(r"^(?:turn|crank|bring|pump)\s+(?:the\s+)?(?:volume|sound|music|it)\s+up$|^(?:volume up|louder|make it louder)$|"
                 r"^(?:raise|increase|boost|up)\s+(?:the\s+)?(?:volume|sound)$", low):
         return [{"skill": "volume", "action": "up"}]
+    if re.match(r"^(?:turn|bring|crank|pump|dial)\s+up\s+(?:the\s+|my\s+)?(?:volume|sound|music)$", low):
+        return [{"skill": "volume", "action": "up"}]
+    if re.match(r"^(?:turn|bring|dial|quiet|tone)\s+down\s+(?:the\s+|my\s+)?(?:volume|sound|music)$|"
+                r"^(?:quiet|tone)\s+(?:the\s+|my\s+)?(?:volume|sound|music)\s+down$", low):
+        return [{"skill": "volume", "action": "down"}]
     if re.match(r"^(?:turn|bring)\s+(?:the\s+)?(?:volume|sound|music|it)\s+down$|^(?:volume down|quieter|make it quieter)$|"
                 r"^(?:lower|decrease|reduce|drop)\s+(?:the\s+)?(?:volume|sound)$", low):
         return [{"skill": "volume", "action": "down"}]
@@ -350,6 +409,81 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
         return [{"skill": "volume", "action": "mute"}]
     if re.match(r"^unmute(?:\s+.*)?$", low):
         return [{"skill": "volume", "action": "unmute"}]
+    # Bluetooth can't be switched by apps on macOS: open its settings page instead
+    if re.match(r"^(?:turn|shut|switch|power)\s+(?:on|off)\s+(?:the\s+|my\s+)?bluetooth$|^(?:turn|switch)\s+(?:the\s+|my\s+)?"
+                r"bluetooth\s+(?:on|off)$|^bluetooth\s+(?:on|off)$|^(?:disable|enable)\s+bluetooth$", low):
+        return [{"skill": "open_settings", "pane": settings_pane("bluetooth") or "Bluetooth"}]
+    # sleep: "put my mac to sleep", "sleep the computer"
+    if re.match(r"^(?:put|send)\s+(?:my\s+|the\s+)?(?:mac|computer|laptop|macbook|it)\s+to\s+sleep$|^sleep(?:\s+(?:my|the)\s+"
+                r"(?:mac|computer|laptop))?(?:\s+now)?$|^go\s+to\s+sleep$", low):
+        return [{"skill": "sleep"}]
+    # undo the last thing Click did
+    if re.match(r"^(?:undo|undo (?:that|it|this|the last (?:thing|one|step))|take (?:that|it) back|put (?:it|that|things?) back|"
+                r"change (?:it|that) back|revert (?:that|it)?|reverse (?:that|it)|go back to how it was)$", low):
+        return [{"skill": "undo"}]
+    # routines: "every morning at 8 open mail and calendar", "list my routines", "stop my morning routine"
+    if re.match(r"^(?:what are|show me|list|show)\s+(?:my\s+)?(?:daily\s+)?routines?$|^my routines$", low):
+        return [{"skill": "routine", "op": "list"}]
+    m = re.match(r"^(?:stop|delete|remove|cancel|turn off|get rid of)\s+(?:my\s+|the\s+)?(?P<x>.*?)\s*routines?(?:\s+(?P<n>\d+))?$", low)
+    if m:
+        return [{"skill": "routine", "op": "delete", "match": (m.group("n") or m.group("x") or "all").strip()}]
+    r = _routine(c)
+    if r:
+        return [r]
+    # said loosely: "ugh my screen is way too bright at night can u fix that", "it's too loud", "way too quiet"
+    if re.search(r"\b(?:screen|display|it'?s|its|it is)\b.{0,20}\b(?:too|so|really|super|very|way too|kinda)\s+bright\b", low):
+        return [{"skill": "night_shift", "on": True}] if re.search(r"\bnight\b|\bevening\b|\bdark out\b", low) \
+            else [{"skill": "brightness", "action": "down"}]
+    m = re.match(r"^(?:can (?:you|u) |could (?:you|u) |please )?(?:make|turn|put)\s+(?:the\s+|my\s+)?(?:sound|volume|music|audio|it)\s+"
+                 r"(?:a (?:bit|little|tad)\s+)?(louder|higher|up|lower|quieter|softer|down)$", low)
+    if m:
+        return [{"skill": "volume", "action": "up" if m.group(1) in ("louder", "higher", "up") else "down"}]
+    if re.search(r"^(?:ugh\s+|man\s+|dude\s+)?(?:it'?s|its|it is|this is|that'?s|the (?:music|sound|volume) is)\s+"
+                 r"(?:way\s+|so\s+|too\s+|really\s+|kinda\s+)*(?:too\s+)?(loud|quiet|soft)\b", low):
+        up = re.search(r"\b(?:quiet|soft)\b", low)
+        return [{"skill": "volume", "action": "up" if up else "down"}]
+    # "i can't focus, block distractions for half an hour", "set a timer for 10 min to focus"
+    dur = _minutes(low)
+    if re.search(r"\b(?:can'?t focus|cant focus|block (?:distractions|social media|youtube)|help me focus|keep me focused|"
+                 r"no distractions|focus mode|focus session|study session|deep work|time to focus|"
+                 r"(?:lemme|let me|i (?:need|want|wanna|gotta|have) to|gonna|i'?m going to) (?:focus|study|concentrate|lock in))\b",
+                 low) or \
+            (re.search(r"\btimer\b", low) and re.search(r"\b(?:focus|study|work)\b", low)):
+        return [{"skill": "focus", "minutes": dur or 25}]
+    m = re.match(r"^(?:set|start|make|put on|give me)\s+(?:a|an|me a)?\s*timer\s+(?:for\s+)?(?P<d>.+?)$", low) or \
+        re.match(r"^(?:set|start|make|put on|give me)\s+(?:a|an|me a)?\s*(?P<d>.{1,25}?)\s+timer$", low)
+    if m and dur:
+        return [{"skill": "reminder", "text": "Timer done", "when": (now or dt.datetime.now()).replace(second=0, microsecond=0)
+                 .__add__(dt.timedelta(minutes=dur)).strftime("%Y-%m-%dT%H:%M"), "when_text": f"in {dur} minutes"}]
+    # "i wanna write a paragraph in word about climate change": open the app, then write it there
+    m = re.match(r"^(?:write|type|draft)\s+(?P<what>(?:a|an|some|my)\s+(?:paragraph|essay|story|poem|letter|summary|"
+                 r"report|intro|introduction|list|few sentences|sentence|bio|speech)s?)\s+(?:in|into|on|using)\s+"
+                 r"(?P<app>[a-z][\w .'-]{1,30}?)\s+(?P<rest>(?:about|on|for|explaining)\s+.+)$", low)
+    if m and nice_app(m.group("app")) not in ("", "Notes"):
+        return [{"skill": "open_app", "app": nice_app(m.group("app"))},
+                {"skill": "type_text", "compose": f"{m.group('what')} {m.group('rest')}"}]
+    # screen brightness and Night Shift
+    if re.match(r"^(?:(?:turn|switch)\s+on|enable|start|use)\s+(?:the\s+)?(?:night\s*shift|night\s+mode|warm(?:er)?\s+(?:screen|colou?rs))$|"
+                r"^night\s*shift(?:\s+on)?$|^make\s+(?:the|my)\s+screen\s+(?:warmer|easier on my eyes)$|"
+                r"^(?:my\s+)?(?:screen|display)\s+is\s+(?:way\s+|too\s+|really\s+|so\s+)*bright\s+at\s+night$", low):
+        return [{"skill": "night_shift", "on": True}]
+    if re.match(r"^(?:(?:turn|switch)\s+off|disable|stop)\s+(?:the\s+)?(?:night\s*shift|night\s+mode)$|^night\s*shift\s+off$", low):
+        return [{"skill": "night_shift", "on": False}]
+    m = re.match(r"^(?:set|turn|change|put)\s+(?:the\s+|my\s+)?(?:screen\s+)?brightness\s+(?:to|at)\s+(\d{1,3})\s*(?:%|percent)?$", low)
+    if m:
+        return [{"skill": "brightness", "action": "set", "level": int(m.group(1))}]
+    if re.match(r"^(?:(?:turn|crank|put)\s+(?:the\s+|my\s+)?(?:screen\s+)?brightness\s+(?:all the way\s+)?up\s+(?:all the way|to (?:the )?max)|"
+                r"(?:max|full|maximum)\s+brightness|(?:screen\s+)?brightness\s+(?:to\s+)?(?:max|full|100))$", low):
+        return [{"skill": "brightness", "action": "max"}]
+    if re.match(r"^(?:(?:turn|bring)\s+(?:the\s+|my\s+)?(?:screen\s+)?brightness\s+up|brighten(?:\s+(?:the|my)\s+screen)?(?:\s+up)?|"
+                r"(?:make|turn)\s+(?:the\s+|my\s+)?screen\s+brighter|(?:the\s+|my\s+)?screen\s+is\s+(?:too\s+|so\s+|really\s+)?(?:dark|dim)|"
+                r"(?:raise|increase)\s+(?:the\s+)?brightness|brighter|more\s+brightness|brightness\s+up)$", low):
+        return [{"skill": "brightness", "action": "up"}]
+    if re.match(r"^(?:(?:turn|bring)\s+(?:the\s+|my\s+)?(?:screen\s+)?brightness\s+down|dim\s+(?:the\s+|my\s+)?(?:screen|display)|"
+                r"(?:make|turn)\s+(?:the\s+|my\s+)?screen\s+(?:darker|dimmer|less bright)|"
+                r"(?:the\s+|my\s+)?screen\s+is\s+(?:way\s+|too\s+|so\s+|really\s+)*bright|(?:lower|decrease|reduce)\s+(?:the\s+)?brightness|"
+                r"dimmer|less\s+brightness|brightness\s+down|it'?s\s+too\s+bright)$", low):
+        return [{"skill": "brightness", "action": "down"}]
     # dark / light mode
     m = re.match(r"^(?:turn on|switch to|enable|use|go to|set)\s+(?:the\s+)?(dark|light)\s+mode$|^(dark|light)\s+mode(?:\s+on)?$", low)
     if m:
@@ -377,7 +511,10 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
 
 def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
     """One step (or None if this clause isn't something Clicky can do)."""
-    c = c.strip()
+    c = re.sub(r"^(?:and\s+)?(?:also|then|plus|after that)[,\s]+", "", c.strip(), flags=re.I)
+    for pat, rep in _DESIRES:  # "...and also put on some lofi": the second part is a request of its own
+        if re.match(pat, c, re.I):
+            c = re.sub(pat, rep, c, flags=re.I)
     low = c.lower()
     live = _live_clause(low, st)
     if live == "nothing":
@@ -398,7 +535,8 @@ def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
                 r"^(?:go\s+)?back\s+(?:a|one)\s+(?:song|track)$", low):
         return [{"skill": "music_control", "action": "previous"}]
     # play a song
-    m = re.match(r"^(?:play|shuffle)\s+(?P<q>.+?)(?:\s+(?:on|in|from|with)\s+(?:apple\s+)?music(?:\s+app)?)?$", c, re.I)
+    m = re.match(r"^(?:play|shuffle)\s+(?P<q>.+?(?:\s+(?:on|in|from|with|using)\s+(?:spotify|(?:apple\s+)?music)"
+                 r"(?:\s+app)?)?)$", c, re.I)
     if m and not re.match(r"^(?:(?:some\s+)?music|a\s+song|some\s+songs?)$", m.group("q"), re.I):
         from . import music
 
@@ -410,7 +548,7 @@ def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
         if shown:
             step = {"skill": "play_music", "query": shown[:80]}
             step.update({k: v for k, v in req.items() if k != "query"})
-            return [{"skill": "open_app", "app": "Music"}, step]
+            return [{"skill": "open_app", "app": "Spotify" if req.get("player") == "spotify" else "Music"}, step]
     if re.match(r"^play\s+(?:some\s+)?music$", low):
         return [{"skill": "open_app", "app": "Music"}, {"skill": "music_control", "action": "play"}]
     # new note (optionally with its contents)
@@ -473,11 +611,17 @@ def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
         return steps + [{"skill": "type_text", **body}]
     # close / quit
     m = re.match(r"^(?:close|quit|exit|shut down|kill)\s+(?:the\s+|my\s+)?(?P<app>[\w .'-]+?)(?:\s+app)?$", c, re.I)
-    if m and m.group("app").lower() not in ("window", "this window", "tab", "this tab", "it", "that"):
+    if m and m.group("app").lower() not in ("window", "this window", "tab", "this tab", "it", "that") \
+            and not re.match(r"^(?:everything|all|every|other)\b", m.group("app"), re.I):
         return [{"skill": "quit_app", "app": nice_app(m.group("app"))}]
+    if re.match(r"^(?:close|quit|kill)\s+(?:everything|all\b|every\b|other)", low):
+        st.no_plan = True  # closing many apps at once: answered in the chat, and the AI mustn't try it either
+        return None
     # search the web
     m = re.match(r"^(?:search(?:\s+(?:google|the web|online|the internet))?(?:\s+for)?|google|look up|look for)\s+"
                  r"(?P<q>.+?)(?:\s+(?:on|in)\s+(?:google|the web|safari|chrome|the internet))?$", c, re.I)
+    if m and re.match(r"^(?:look up|google)\s+(?:how|what|who|when|where|why|which|whether|if)\b", low):
+        return None  # a question to look up: answered in the chat (with a web search), not a Google page
     if m and not re.search(r"\b(?:file|folder|document|my (?:mac|computer))\b", low):
         return [{"skill": "open_url", "url": "https://www.google.com/search?q=" + _q(m.group("q"))}]
     m = re.match(r"^(?:search|look up)\s+(?P<q>.+?)\s+on\s+youtube$|^(?:find|watch)\s+(?P<q2>.+?)\s+on\s+youtube$", c, re.I)
@@ -510,6 +654,8 @@ def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
         if app.lower() in ("it", "that", "this") or len(app.split()) > 4 or \
                 re.search(r"\b(folder|file|document|tab|page|link|window|where|how|what)\b", app, re.I):
             return None
+        if app.lower() in SITES and app.lower() not in ("spotify web",):  # web apps open in the browser
+            return [{"skill": "open_url", "url": SITES[app.lower()]}]
         app = nice_app(app)
         ctx["app"] = app
         return [{"skill": "open_app", "app": app}]
@@ -538,7 +684,7 @@ _SHORTCUTS = [  # (what people say, the keys, what Clicky says it's doing)
     (r"^(?:open\s+)?(?:a\s+)?new\s+window$", "cmd+n", "New window"),
     (r"^close\s+(?:this|the|that)\s+tab$", "cmd+w", "Close this tab"),
     (r"^close\s+(?:this|the|that)\s+window$", "cmd+w", "Close this window"),
-    (r"^undo(?:\s+that|\s+it)?$", "cmd+z", "Undo"),
+
     (r"^redo(?:\s+that|\s+it)?$", "cmd+shift+z", "Redo"),
     (r"^copy(?:\s+(?:that|this|it))?$", "cmd+c", "Copy"),
     (r"^paste(?:\s+(?:that|this|it))?(?:\s+here)?$", "cmd+v", "Paste"),
@@ -651,6 +797,19 @@ def describe(step: dict) -> str:
                 "unmute": "unmute"}.get(step.get("action"), f"set the volume to {step.get('level')}%")
     if k == "dark_mode":
         return "turn on dark mode" if step.get("on") else "turn on light mode"
+    if k == "undo":
+        return "undo the last thing I did"
+    if k == "sleep":
+        return "put your Mac to sleep"
+    if k == "routine":
+        if step.get("op") == "add":
+            return f"every {step.get('when_text', 'day')} at {step.get('time')}: {step.get('text')}"
+        return "show your routines" if step.get("op") == "list" else "stop that routine"
+    if k == "brightness":
+        return {"up": "make the screen brighter", "down": "dim the screen", "max": "set the brightness to full",
+                "min": "dim the screen all the way"}.get(step.get("action"), f"set the brightness to {step.get('level')}%")
+    if k == "night_shift":
+        return "turn on Night Shift" if step.get("on") else "turn off Night Shift"
     if k == "wifi":
         return "turn Wi-Fi on" if step.get("on") else "turn Wi-Fi off"
     if k == "screenshot":
@@ -675,13 +834,134 @@ def summary_of(plan: list[dict]) -> str:
     return text[:1].upper() + text[1:]
 
 
+_DAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
+_PART = {"morning": "08:00", "afternoon": "13:00", "evening": "18:00", "night": "21:00", "day": "09:00",
+         "weekday": "09:00", "weekend": "10:00"}
+
+
+def _minutes(low: str) -> int | None:
+    """"half an hour" -> 30, "an hour" -> 60, "for like 45 min" -> 45, "2 hours" -> 120."""
+    if re.search(r"\bhalf (?:an |a )?hour\b", low):
+        return 30
+    if re.search(r"\b(?:an|one|1) hour\b", low):
+        return 60
+    m = re.search(r"\b(\d{1,3})\s*(?:min(?:ute)?s?|m)\b", low)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"\b(\d{1,2})\s*(?:hours?|hrs?|h)\b", low)
+    if m:
+        return int(m.group(1)) * 60
+    m = re.search(r"\b(ten|fifteen|twenty|thirty|forty five|forty-five|forty|fifty|five)\s+min", low)
+    if m:
+        return {"five": 5, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "forty five": 45,
+                "forty-five": 45, "fifty": 50}[m.group(1)]
+    return None
+
+
+def _clock(t: str) -> str | None:
+    t = (t or "").strip().lower().replace(".", "")
+    if t in ("noon", "midday"):
+        return "12:00"
+    if t == "midnight":
+        return "00:00"
+    m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?", t)
+    if not m:
+        return None
+    h, mi, ap = int(m.group(1)), int(m.group(2) or 0), (m.group(3) or "")
+    if h > 23 or mi > 59:
+        return None
+    if ap.startswith("p") and h < 12:
+        h += 12
+    if ap.startswith("a") and h == 12:
+        h = 0
+    return f"{h:02d}:{mi:02d}"
+
+
+def _routine(c: str) -> dict | None:
+    """"every morning at 8 open mail and calendar", "every weekday at 9am play my focus playlist",
+    "open slack every day at 9", "on mondays at 10 remind me to plan the week"."""
+    when = (r"(?:every|each|on)\s+(?P<w>day|morning|afternoon|evening|night|weekday|weekdays|weekend|weekends|"
+            r"monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?")
+    at = r"(?:\s+(?:at|around|by)\s+(?P<t>noon|midnight|\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?|am|pm)?))?"
+    m = re.match(rf"^{when}{at}[,:]?\s+(?:(?:please|can you|could you|i want you to)\s+)?(?P<x>.{{3,}})$", c, re.I) or \
+        re.match(rf"^(?P<x>.{{3,}}?)\s+{when}{at}$", c, re.I)
+    rem = re.match(rf"^remind me\s+{when}{at}\s+to\s+(?P<y>.{{2,}})$", c, re.I)  # "remind me every day at 5 to stretch"
+    if rem:
+        m = rem
+    if not m:
+        return None
+    w = m.group("w").lower().rstrip("s") if m.group("w").lower() not in ("weekdays", "weekends") else m.group("w").lower()[:-1]
+    x = (f"remind me to {m.group('y')}" if rem else m.group("x")).strip(" ,.")
+    if re.match(r"^(?:at|around)\b", x, re.I):
+        return None
+    days = list(range(7))
+    if w == "weekday":
+        days = [0, 1, 2, 3, 4]
+    elif w == "weekend":
+        days = [5, 6]
+    elif w in _DAYS:
+        days = [_DAYS[w]]
+    t = _clock(m.group("t")) if m.group("t") else _PART.get(w, "09:00")
+    if not t:
+        return None
+    if m.group("t") and not re.search(r"[ap]\.?m?\.?$", m.group("t").strip(), re.I) and w != "morning" \
+            and 1 <= int(t[:2]) <= 7:
+        t = f"{int(t[:2]) + 12:02d}{t[2:]}"  # "at 5" means 5 pm (unless it's a morning routine)
+    label = {"day": "day", "weekday": "weekday", "weekend": "weekend"}.get(w, w if w in _PART else w.capitalize())
+    return {"skill": "routine", "op": "add", "days": days, "time": t, "text": x, "when_text": label}
+
+
+def _who(name: str) -> str:
+    return re.sub(r"^(?:my|the)\s+", "", _value(name), flags=re.I)
+
+
+_FLIP = [(r"\b(?:he|she|they)\s+(?:is|are)\b", "you are"), (r"\b(?:he|she|they)'s\b", "you're"),
+         (r"\b(?:he|she|they)'re\b", "you're"), (r"\b(?:he|she|they)\s+(?:was|were)\b", "you were"),
+         (r"\b(?:he|she|they)\s+(?:has|have)\b", "you have"), (r"\b(?:he|she|they)\s+(?:does|do)\b", "you do"),
+         (r"\b(?:he|she|they)\s+(\w+?)s\b", r"you \1"), (r"\b(?:he|she|they)\b", "you"),
+         (r"\b(?:him|them)\b", "you"), (r"\bher\b(?=\s*[.!?,]|\s*$)", "you"), (r"\b(?:his|her|their)\b", "your"),
+         (r"\bhimself|herself|themselves\b", "yourself")]
+
+
+def _spoken(x: str) -> str:
+    """A message described in the third person, as it should be sent: "he's late" -> "You're late"."""
+    t = re.sub(r"\b(he|she)s\b", r"\1's", re.sub(r"\btheyre\b", "they're", _value(x), flags=re.I), flags=re.I)
+    for pat, rep in _FLIP:
+        t = re.sub(pat, rep, t, flags=re.I)
+    return t[:1].upper() + t[1:] if t else t
+
+
+def _asked(x: str) -> str:
+    """"if he wants pizza" -> "Do you want pizza?"; "if she's coming" -> "Are you coming?"."""
+    t = _value(x).rstrip("?. ")
+    t = re.sub(r"\b(he|she)s\b", r"\1's", re.sub(r"\btheyre\b", "they're", t, flags=re.I), flags=re.I)
+    m = re.match(r"^(?:he|she|they)\s+(?:is|are|'s|'re)\s+(.+)$|^(?:he|she|they)'(?:s|re)\s+(.+)$", t, re.I)
+    if m:
+        return f"Are you {m.group(1) or m.group(2)}?"
+    m = re.match(r"^(?:he|she|they)\s+(can|could|will|would|should|has|have|did)\s+(.+)$", t, re.I)
+    if m:
+        aux = {"has": "Have", "have": "Have"}.get(m.group(1).lower(), m.group(1).capitalize())
+        return f"{aux} you {_spoken(m.group(2))[0].lower() + _spoken(m.group(2))[1:]}?"
+    m = re.match(r"^(?:he|she|they)\s+(\w+?)s?\s+(.+)$", t, re.I)
+    if m:
+        return f"Do you {m.group(1)} {_spoken(m.group(2))[0].lower() + _spoken(m.group(2))[1:]}?"
+    return _spoken(t) + "?"
+
+
 def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = None) -> dict | None:
     """Everyday English -> {"plan": [...], "summary": "..."} or None (then it's a normal chat question)."""
     st = st or DialogState()
     st.nothing_running = False
+    st.no_plan = False
     t = rewrite(text)
     if not t:
         return None
+    # a routine keeps your own words (the clean-up below fixes typos and splits "and", which a routine mustn't)
+    plain = re.sub(r"^(?:(?:hey|ok|okay|yo)[,\s]+)?(?:clicky?[,:!\s]+)?(?:(?:can|could|would) you\s+|please\s+)?", "",
+                   text.strip().rstrip("?.! "), flags=re.I)
+    r = _routine(plain)
+    if r:
+        return {"plan": [r], "summary": summary_of([r])}
     if _AGAIN.match(t) and st.last_plan:
         return {"plan": [dict(s) for s in st.last_plan], "summary": st.last_summary or "Do that again"}
     t = resolve(t, st)
@@ -745,6 +1025,7 @@ open_app(app) quit_app(app) open_settings(pane) play_music(query) music_control(
 new_note(title, text OR compose) type_text(text OR compose) open_url(url) open_file(query)
 append_note(title, text) send_message(to, text) email_draft(to, subject, text OR compose) reminder(text)
 volume(action: up|down|mute|unmute) dark_mode(on: true|false) wifi(on: true|false) screenshot()
+brightness(action: up|down|max|min) night_shift(on: true|false) sleep()
 keys(keys e.g. "cmd+t") lock_screen() empty_trash() fill_form()
 Use "compose" when the AI must write it (e.g. "a paragraph on why recycling matters"), "text" for exact words.
 Values are ONLY the thing itself: never include command words like titled, called, named, saying, that says, about.
@@ -769,6 +1050,11 @@ def looks_like_command(text: str) -> bool:
     if not t or t.endswith("?") or re.match(r"^(?:what|why|how|who|when|which|is|are|do|does|did|tell me|explain|"
                                             r"should|would|could i|can i)\b", t):
         return False
+    if re.match(r"^(?:(?:can|could|would|will) (?:you|u) |please )?(?:help me|teach me|show me how|explain|describe|"
+                r"give me (?:ideas|advice|tips)|i need (?:help|advice|ideas))\b", t) or \
+            re.match(r"^(?:(?:hey|ok|okay)[,\s]+)?(?:clicky?[,\s]+)?(?:(?:can|could|would|will) (?:you|u) |please )?help me\s+"
+                     r"(?:with|on|understand|learn|figure out|think|study|write|plan|decide)\b", (text or "").strip().lower()):
+        return False  # asking for help or an explanation: answered in the chat
     from .intents import point_target
 
     if re.search(r"\bwhere\b|\bpoint\b", t) or point_target(text):
@@ -783,7 +1069,11 @@ def looks_like_command(text: str) -> bool:
     return bool(re.match(doing, t)) or (asked and not re.match(r"^(?:tell|explain|describe|say)\b", t))
 
 
-def validate_llm_plan(data: dict) -> list[dict] | None:
+def validate_llm_plan(data: dict, request: str = "") -> list[dict] | None:
+    raw = (data or {}).get("steps") or []
+    settings = {"volume", "dark_mode", "wifi", "brightness", "night_shift", "lock_screen", "keys"}
+    if request and len(request.split()) <= 6 and sum(1 for s in raw if s.get("skill") in settings) >= 3:
+        return None  # "put my mac to sleep" -> volume, dark mode, wifi...: it didn't understand; ask in the chat
     steps = []
     for s in (data or {}).get("steps") or []:
         k = s.get("skill")
