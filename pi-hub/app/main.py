@@ -745,6 +745,64 @@ async def command_center():
     }
 
 
+# ready-made workflows (a local "marketplace": each says exactly what it does; one tap makes it your shortcut)
+WORKFLOW_LIBRARY = [
+    {"name": "start my day", "text": "open mail, calendar and safari then good morning",
+     "what": "Opens Mail, Calendar and Safari, then gives your morning briefing."},
+    {"name": "end my day", "text": "how did i spend my time today then help me write a short plan for tomorrow",
+     "what": "Sums up your day and writes a short plan for tomorrow."},
+    {"name": "focus mode", "text": "help me focus for 45 minutes then play some music for focusing",
+     "what": "45-minute focus session (distracting apps hidden) with focus music."},
+    {"name": "meeting prep", "text": "turn off night shift then turn the volume up then open zoom",
+     "what": "Normal screen colors, sound up, Zoom open."},
+    {"name": "clean my mac", "text": "tidy my downloads folder then tidy my desktop then find duplicate files in my downloads",
+     "what": "Sorts Downloads and the desktop into folders and gathers duplicate copies (nothing deleted)."},
+    {"name": "wind down", "text": "turn on night shift then dim the screen then play some relaxing music",
+     "what": "Warmer colors, dimmer screen, calm music."},
+    {"name": "study time", "text": "help me focus for 25 minutes then open notes",
+     "what": "25-minute study session, with Notes open."},
+    {"name": "weekly review", "text": "how did i spend my time this week then help me plan my week",
+     "what": "Looks back at your week and plans the next one."},
+    {"name": "check my mac", "text": "are my backups working then how much space do i have",
+     "what": "Checks Time Machine and free space."},
+    {"name": "movie night", "text": "dim the screen then turn on night shift then open netflix",
+     "what": "Dims the screen, warm colors, opens Netflix."},
+    {"name": "inbox zero", "text": "open mail then summarize the emails on my screen and tell me which need a reply",
+     "what": "Opens Mail and tells you which emails need a reply."},
+    {"name": "presentation mode", "text": "turn off night shift then max brightness then turn the volume up",
+     "what": "Bright screen, true colors, sound up for presenting."},
+]
+
+
+@app.get("/api/workflow-library")
+async def workflow_library():
+    mine = {x["key"] for x in (S().db.get_setting("shortcuts", []) or [])}
+    return [{**w, "added": w["name"] in mine} for w in WORKFLOW_LIBRARY]
+
+
+@app.post("/api/shortcuts")
+async def add_shortcut(body: dict):
+    """Add a shortcut (from the library, or imported from a file someone shared)."""
+    from . import language
+
+    name, text = str(body.get("name", "")).strip()[:40], str(body.get("text", "")).strip()[:500]
+    if not name or not text:
+        raise HTTPException(400, "A shortcut needs a name and what to do.")
+    db = S().db
+    key = S().orchestrator._sc_key(name)
+    saved = [x for x in (db.get_setting("shortcuts", []) or []) if x["key"] != key]
+    saved.append({"key": key, "name": name, "text": text})
+    db.set_setting("shortcuts", saved)
+    return {"ok": True, "understood": bool(language.plan(text, language.DialogState()))}
+
+
+@app.delete("/api/shortcuts/{key}")
+async def delete_shortcut(key: str):
+    db = S().db
+    db.set_setting("shortcuts", [x for x in (db.get_setting("shortcuts", []) or []) if x["key"] != key])
+    return {"ok": True}
+
+
 @app.post("/api/tasks/{task_id}/done")
 async def task_done(task_id: int):
     S().db.execute("UPDATE tasks SET done = 1 WHERE id = ?", (task_id,))

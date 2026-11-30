@@ -943,7 +943,22 @@ class Tray(QObject):
         self.suggest_action.setCheckable(True)
         self.suggest_action.setChecked(app_ctl.settings.get("suggestions", "normal") != "off")
         self.suggest_action.toggled.connect(lambda on: app_ctl.settings.set("suggestions", "normal" if on else "off"))
+        from PySide6.QtGui import QActionGroup
+
+        often = QMenu("How often Roxxe speaks up", menu)
+        group = QActionGroup(often)
+        for key, label in (("low", "Less (about once an hour)"), ("normal", "Normal (when it's useful)"),
+                           ("more", "More (lots of ideas)")):
+            act = QAction(label, often)
+            act.setCheckable(True)
+            act.setChecked(app_ctl.settings.get("suggestions", "normal") == key)
+            act.triggered.connect(lambda _c=False, k=key: (app_ctl.settings.set("suggestions", k),
+                                                           self.suggest_action.setChecked(True)))
+            group.addAction(act)
+            often.addAction(act)
+        self._often_menu = often
         menu.addAction(self.suggest_action)
+        menu.addMenu(self._often_menu)
         self.memory_action = QAction("Remember what I see (private, on this computer)")
         self.memory_action.setCheckable(True)
         self.memory_action.setChecked(bool(app_ctl.settings.get("screen_memory", False)))

@@ -567,6 +567,18 @@ async function renderHome(content) {
     card("Shortcuts", (d.routines || []).map(r => chip(`\u201c${r.name}\u201d`, r.name, r.text)),
       "Try \u201cwhen I say work setup, open Slack, Mail and Calendar\u201d."),
   ));
+  // the workflow library: ready-made shortcuts, each saying exactly what it does
+  const lib = await api("/api/workflow-library");
+  const libBox = el("div", { class: "home-grid" });
+  for (const w of lib) {
+    libBox.append(el("div", { class: "home-card" }, el("h3", { text: `\u201c${w.name}\u201d` }),
+      el("p", { class: "help", text: w.what }),
+      el("button", { class: "btn" + (w.added ? "" : " primary"), type: "button", text: w.added ? "Added \u2713" : "Add",
+        onclick: async () => { if (w.added) return; await api("/api/shortcuts", { method: "POST", body: { name: w.name, text: w.text } });
+          toast(`Say \u201c${w.name}\u201d any time`, 3000, "check"); openPanel("home"); } })));
+  }
+  content.append(el("h2", { class: "home-section", text: "Workflow library" }),
+    el("p", { class: "help", text: "Ready-made shortcuts. Each one says exactly what it does; add it, then just say its name." }), libBox);
 }
 
 async function renderTry(content) {

@@ -363,3 +363,30 @@ body.tile .suggestion:hover { border-color: color-mix(in srgb, var(--accent) 60%
 .home-item.bar { cursor: default; }
 .home-item.bar i { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent, #6d5dfc), #22d3ee); }
 .home-item.task input { accent-color: var(--accent, #6d5dfc); }
+
+/* ---- Roxxe: premium polish ---- */
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+.msg { animation: msg-in .28s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.msg.user .bubble { background: linear-gradient(135deg, var(--accent), #4f8cff); color: #fff;
+  border-radius: 18px 18px 6px 18px; box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 25%, transparent); }
+.msg.assistant .bubble .content { line-height: 1.6; }
+#send-btn { background: linear-gradient(135deg, var(--accent), #22d3ee) !important; color: #fff !important;
+  border: none !important; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 30%, transparent);
+  transition: transform .12s ease, box-shadow .12s ease; }
+#send-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 38%, transparent); }
+#send-btn:active { transform: none; }
+.sidebar { backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
+.nav-btn { transition: background .15s ease, color .15s ease; border-radius: 10px; }
+.card, .home-card { transition: transform .18s ease, box-shadow .18s ease; }
+.home-card:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(0,0,0,0.10); }
+.step { animation: msg-in .2s ease both; }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text, #888) 22%, transparent); border-radius: 9px;
+  border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+body.tile { background: radial-gradient(1200px 600px at 100% -10%, color-mix(in srgb, var(--accent) 16%, transparent),
+  transparent 60%), var(--bg, #0b0b10); }
+@media (prefers-reduced-motion: reduce) { .msg, .step { animation: none; } .home-card:hover { transform: none; } }
+.home-section { margin: 22px 0 4px; font-size: 1.05em; }
+.home-card .btn { margin-top: 6px; }

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-W = 440        # the panel's width (Bigger makes it wider and taller)
+W = 480        # the panel's width (Bigger makes it wider and taller)
 GOO_M = 16     # a slim glow around it (less to cover your screen)
 
 
@@ -96,7 +96,7 @@ class QuickAsk(QWidget):
         head = QHBoxLayout()
         head.setSpacing(2)
         self.status = QLabel("Connecting to Roxxe…")
-        self.status.setStyleSheet("color: rgba(255,255,255,0.55); font-size: 11.5px;")
+        self.status.setStyleSheet("color: rgba(255,255,255,0.6); font-size: 11.5px; letter-spacing: 0.2px;")
         self.new = self._link_btn("New", "Start a new conversation", self._new)
         self.size_btn = self._link_btn("Bigger", "Make this chat bigger or smaller", self.toggle_size)
         self.full = self._link_btn("Full chat", "Open the full chat window", self.open_full.emit)
@@ -148,9 +148,9 @@ class QuickAsk(QWidget):
             {"type": "typing", "text": self.input.text(), "conversation_id": self.conversation_id, "brief": True}))
         self.input.textEdited.connect(self._edited)
         self.input.setStyleSheet(
-            "QLineEdit { background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.14);"
-            f" border-radius: 12px; padding: 9px 12px; font-size: 14px; selection-background-color: {accent}; }}"
-            f"QLineEdit:focus {{ border-color: {accent}; }}")
+            "QLineEdit { background: rgba(255,255,255,0.07); color: #fff; border: 1px solid rgba(255,255,255,0.12);"
+            f" border-radius: 16px; padding: 11px 15px; font-size: 14.5px; selection-background-color: {accent}; }}"
+            f"QLineEdit:focus {{ border: 1px solid {accent}; background: rgba(255,255,255,0.10); }}")
         self.mic = MicButton(accent)
         self.mic.setToolTip("Talk to Roxxe (Control + Space)")
         self.mic.clicked.connect(self.talk.emit)
@@ -187,7 +187,7 @@ class QuickAsk(QWidget):
     # ---- size ------------------------------------------------------------------------------------------------
     def _max_thread_h(self) -> int:
         scr = (self.screen() or QApplication.primaryScreen()).availableGeometry()
-        return int(scr.height() * 0.62) if self.big else 300
+        return int(scr.height() * 0.66) if self.big else 380
 
     def _fit(self):
         """Grow with the conversation, up to a limit (Bigger raises it)."""
@@ -224,7 +224,8 @@ class QuickAsk(QWidget):
         lab.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse)
         lab.setOpenExternalLinks(True)
         if mine:
-            lab.setStyleSheet(f"background: {self.accent}; color: #fff; border-radius: 12px; padding: 7px 11px;"
+            lab.setStyleSheet(f"background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {self.accent}, stop:1 #4f8cff);"
+                              " color: #fff; border-radius: 16px; border-bottom-right-radius: 6px; padding: 8px 13px;"
                               " font-size: 13.5px;")
             wrap = QHBoxLayout()
             wrap.addStretch(1)
@@ -232,7 +233,9 @@ class QuickAsk(QWidget):
             lab.setMaximumWidth(int(self.width() * 0.72))
             self.msgs.insertLayout(self.msgs.count(), wrap)
         else:
-            lab.setStyleSheet("color: #f4f4f5; font-size: 14px; padding: 2px 2px;")
+            lab.setStyleSheet("color: #f4f4f5; font-size: 14px; padding: 9px 12px; background: rgba(255,255,255,0.06);"
+                              " border: 1px solid rgba(255,255,255,0.08); border-radius: 16px;"
+                              " border-bottom-left-radius: 6px;")
             self.msgs.insertWidget(self.msgs.count(), lab)
         while self.msgs.count() > 41:  # keep the last 20 exchanges
             item = self.msgs.takeAt(1)
@@ -300,17 +303,29 @@ class QuickAsk(QWidget):
             self.hide()
             return
         self.place_under(bubble)
+        final = self.pos()
+        self.move(final.x(), final.y() - 14)  # it glides down out of the orb while it fades in
         self.setWindowOpacity(0.0)
         self.show()
         self.raise_()
         self.activateWindow()
         self.input.setFocus()
-        self._anim = QPropertyAnimation(self, b"windowOpacity", self)
-        self._anim.setDuration(140)
-        self._anim.setStartValue(0.0)
-        self._anim.setEndValue(1.0)
-        self._anim.setEasingCurve(QEasingCurve.OutCubic)
-        self._anim.start()
+        from PySide6.QtCore import QParallelAnimationGroup
+
+        g = QParallelAnimationGroup(self)
+        a = QPropertyAnimation(self, b"windowOpacity", self)
+        a.setDuration(220)
+        a.setStartValue(0.0)
+        a.setEndValue(1.0)
+        a.setEasingCurve(QEasingCurve.OutCubic)
+        m = QPropertyAnimation(self, b"pos", self)
+        m.setDuration(260)
+        m.setEndValue(final)
+        m.setEasingCurve(QEasingCurve.OutBack)
+        g.addAnimation(a)
+        g.addAnimation(m)
+        g.start()
+        self._anim = g
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Escape:

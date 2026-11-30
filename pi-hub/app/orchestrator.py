@@ -521,6 +521,10 @@ class Orchestrator:
                 quick = sc
             elif sc:
                 text = sc  # a saved shortcut: run its commands
+                parts = [p.strip() for p in re.split(r"\s+then\s+", sc) if p.strip()]
+                if len(parts) > 1 and not getattr(state, "nested", False):
+                    return await self._run_steps(parts, send=send, conversation_id=conversation_id,
+                                                 incognito_key=incognito_key, state=state)
         attach_text, image_upload_ids = await self._attachment_context(upload_ids, text, send)
         user_meta = {"uploads": upload_ids}
         if attach_text:
@@ -1338,8 +1342,8 @@ class Orchestrator:
                   "in the facts; if there's nothing on the calendar, say their day is open.\n\n" + "\n".join(facts))
         out = []
         try:
-            async for ev in deps.pc_backend.chat_stream([{"role": "user", "content": prompt}], None,
-                                                        options={"num_predict": 320, "temperature": 0.4}):
+            async for ev in deps.pc_backend.chat_stream([{"role": "user", "content": prompt}], None, role="medium",
+                                                        options={"num_predict": 320, "temperature": 0.1}):
                 if ev["type"] == "token":
                     out.append(ev["text"])
                     await send({"type": "token", "text": ev["text"]})
