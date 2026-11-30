@@ -158,7 +158,11 @@ _WANT = {
                       r"tap (?:on|the)|type (?:in|this|that|my|it|out))\b", re.I),
     "files": re.compile(r"\b(files?|folders?|my documents|downloads folder|desktop|pdf|spreadsheet|rename (?:the|my|this)|"
                         r"move (?:the|my|this) (?:file|folder))\b", re.I),
-    "memory": re.compile(r"\b(remember|forget|my name|about me)\b", re.I),
+    # asking Click to remember/forget something (not "an easy way to remember names", "i always forget my keys")
+    "memory": re.compile(r"^(?:(?:please|can you|could you|hey|ok)\s+)*(?:remember|forget|don'?t\s+forget|note\s+that)\b|"
+                         r"\b(?:remember|save|note|memorize)\s+(?:it|this|that)\s*[.!]*$|"
+                         r"\b(?:you\s+should\s+remember|keep\s+in\s+mind|my\s+name\s+is|call\s+me\s+\w+|about\s+me)\b",
+                         re.I),
 }
 _GROUPS = {
     "web": {"web_search", "fetch_web_page"},

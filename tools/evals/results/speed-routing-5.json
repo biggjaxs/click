@@ -1,0 +1,212 @@
+{
+ "label": "routing-5",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "first_median": 0.3404558749998614,
+  "done_median": 1.432970452500058,
+  "done_p90": 2.661264000999836,
+  "done_max": 4.661709217999942,
+  "under_2s": 20,
+  "n": 28,
+  "words_median": 10.5
+ },
+ "rows": [
+  {
+   "q": "hi",
+   "first": 0.004875265999999101,
+   "done": 0.006702572999984113,
+   "words": 10,
+   "answer": "Hello! Ask me anything, or tell me what to do."
+  },
+  {
+   "q": "thanks!",
+   "first": 0.003599835999921197,
+   "done": 0.004953526000008424,
+   "words": 1,
+   "answer": "Anytime!"
+  },
+  {
+   "q": "whats 15% of 80",
+   "first": 0.01889352400030475,
+   "done": 0.03472907800005487,
+   "words": 5,
+   "answer": "15% of 80 = 12"
+  },
+  {
+   "q": "how many ounces in a cup",
+   "first": 0.6244822509997903,
+   "done": 1.6561992769998142,
+   "words": 7,
+   "answer": "There are 8 ounces in a cup."
+  },
+  {
+   "q": "what's the capital of australia",
+   "first": 0.5912736559998848,
+   "done": 1.4280074799999056,
+   "words": 6,
+   "answer": "The capital of Australia is Canberra."
+  },
+  {
+   "q": "why is the sky blue",
+   "first": 0.35561976899998626,
+   "done": 1.4379334250002103,
+   "words": 13,
+   "answer": "Because the sun's light scatters blue light more, making the sky appear blue."
+  },
+  {
+   "q": "what's a good name for a dog",
+   "first": 0.27648612399980266,
+   "done": 1.006228204999843,
+   "words": 9,
+   "answer": "You could name your dog Max, Buddy, or Rocky."
+  },
+  {
+   "q": "tell me a fun fact",
+   "first": 0.24568099899988738,
+   "done": 1.1147990730000856,
+   "words": 11,
+   "answer": "Did you know that the Earth rotates once every 24 hours?"
+  },
+  {
+   "q": "give me a quick dinner idea",
+   "first": 0.2572869450000326,
+   "done": 1.3460448020000513,
+   "words": 15,
+   "answer": "How about a simple but delicious grilled chicken with vegetables and a side of quinoa?"
+  },
+  {
+   "q": "how do i take a screenshot on a mac",
+   "first": 0.005388062999827525,
+   "done": 0.008120640000015555,
+   "words": 47,
+   "answer": "**How to take a screenshot**\n\n1. Press Shift + Command + 3 together to capture the whole screen.\n2. Or press Shift + Command + 4 and drag a box to capture part of it.\n3. Your screenshot appears on your Desktop.\n\nThat's it, you did it!"
+  },
+  {
+   "q": "explain what ram is",
+   "first": 0.603074615999958,
+   "done": 2.815325324999776,
+   "words": 29,
+   "answer": "RAM stands for Random Access Memory. It's like a temporary storage for your computer's tasks. It holds information that the computer is currently working on, much like a clipboard."
+  },
+  {
+   "q": "whats the difference between wifi and bluetooth",
+   "first": 0.583273102000021,
+   "done": 2.3627588640001704,
+   "words": 20,
+   "answer": "WiFi connects computers and phones wirelessly over an internet connection. Bluetooth is a wireless technology for short-range communication between devices."
+  },
+  {
+   "q": "is it bad to leave my laptop plugged in all the time",
+   "first": 0.30904271100007463,
+   "done": 1.3400736739999957,
+   "words": 13,
+   "answer": "Not necessarily bad, but it can cause some extra power consumption and heat."
+  },
+  {
+   "q": "what does a VPN do",
+   "first": 0.40627540399964346,
+   "done": 2.4446488489998046,
+   "words": 27,
+   "answer": "A VPN (Virtual Private Network) makes your online activities seem like they're coming from a different place. It's like wearing a mask to protect your web identity."
+  },
+  {
+   "q": "how long should i boil an egg",
+   "first": 0.506451336000282,
+   "done": 1.2704777160001868,
+   "words": 7,
+   "answer": "Boil an egg for about 7-8 minutes."
+  },
+  {
+   "q": "can you recommend a good book",
+   "first": 0.2532186019998335,
+   "done": 2.661264000999836,
+   "words": 18,
+   "answer": "Sure, here are some recommendations:\n\n1. \"The Alchemist\" by Paulo Coelho\n2. \"The Hobbit\" by J.R.R. Tolkien\n3."
+  },
+  {
+   "q": "what's the time in tokyo",
+   "first": 0.0037936939997962327,
+   "done": 0.006006016999890562,
+   "words": 7,
+   "answer": "It's 8:28 pm on Monday in Tokyo."
+  },
+  {
+   "q": "why do cats purr",
+   "first": 0.7852975669998159,
+   "done": 2.3234608840002693,
+   "words": 14,
+   "answer": "Cats purr to relax and feel close to humans. It's a way to bond."
+  },
+  {
+   "q": "how do i make a folder",
+   "first": 0.005678152000200498,
+   "done": 4.661709217999942,
+   "words": 37,
+   "answer": "**How to make a folder**\n\n1. First, open Finder: click its icon in the Dock.\n2. Click File in the menu bar.\n3. Click the New Folder button in the File menu.\n\nThat's it, you did it!"
+  },
+  {
+   "q": "what's 23 times 47",
+   "first": 0.004083968000031746,
+   "done": 0.005947764999746141,
+   "words": 5,
+   "answer": "23 \u00d7 47 = 1081"
+  },
+  {
+   "q": "i'm bored",
+   "first": 0.5435183429999597,
+   "done": 1.0067513409999265,
+   "words": 6,
+   "answer": "Let's play a short game together."
+  },
+  {
+   "q": "what's a synonym for happy",
+   "first": 0.8781189799997264,
+   "done": 2.1667405719999806,
+   "words": 8,
+   "answer": "Happy has synonyms like joyful, content, and cheerful."
+  },
+  {
+   "q": "how far is the moon",
+   "first": 0.5611779040000329,
+   "done": 3.0341826019998734,
+   "words": 12,
+   "answer": "The average distance from the Moon to Earth is about 384,400 kilometers."
+  },
+  {
+   "q": "should i restart my mac every day",
+   "first": 0.2598364269997546,
+   "done": 1.296633778999876,
+   "words": 15,
+   "answer": "Yes, you should restart your Mac regularly to ensure smooth operation and possibly improve performance."
+  },
+  {
+   "q": "what's an easy way to remember someone's name",
+   "first": 0.32529198099973655,
+   "done": 1.4504630409996935,
+   "words": 14,
+   "answer": "Try saying the person's name twice, then think of a fun fact about them."
+  },
+  {
+   "q": "what's the tallest mountain in the world -> how tall is it",
+   "first": 0.485745536000195,
+   "done": 1.823945619999904,
+   "words": 8,
+   "answer": "Mount Everest is 8,848 meters (29,029 feet) tall."
+  },
+  {
+   "q": "who painted the mona lisa -> when did he live",
+   "first": 0.5234381270001904,
+   "done": 1.7675586820000717,
+   "words": 8,
+   "answer": "Leonardo da Vinci lived from 1452 to 1519."
+  },
+  {
+   "q": "what's a healthy breakfast -> something quicker?",
+   "first": 0.5871563059999971,
+   "done": 1.4710637570001381,
+   "words": 10,
+   "answer": "For a quicker breakfast, try oatmeal with nuts and fruits."
+  }
+ ]
+}

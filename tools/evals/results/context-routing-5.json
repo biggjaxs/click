@@ -1,0 +1,71 @@
+{
+ "label": "routing-5",
+ "model": "qwen2.5:1.5b",
+ "smart": null,
+ "summary": {
+  "correct": 8,
+  "n": 10
+ },
+ "rows": [
+  {
+   "q": "what's the capital of france / and germany?",
+   "ok": true,
+   "answer": "The capital of Germany is Berlin.",
+   "done": 1.2096826160000091
+  },
+  {
+   "q": "my sister's name is maya / what's my sister called?",
+   "ok": true,
+   "answer": "Your sister's name is Maya.",
+   "done": 1.0834811189997708
+  },
+  {
+   "q": "what's 12 times 8 / now divide that by 4",
+   "ok": true,
+   "answer": "96 \u00f7 4 = 24",
+   "done": 0.006428695000067819
+  },
+  {
+   "q": "tell me about the eiffel tower in one sentence / how tall is it",
+   "ok": true,
+   "answer": "The Eiffel Tower is 324 meters tall.",
+   "done": 1.2004857239999183
+  },
+  {
+   "q": "what's the capital of spain / wait no i meant portugal",
+   "ok": true,
+   "answer": "The capital of Portugal is Lisbon.",
+   "done": 0.9654849759999706
+  },
+  {
+   "q": "i want to learn guitar / how long does that usually take?",
+   "ok": true,
+   "answer": "It can vary, but typically takes about 1-2 hours per week.",
+   "done": 1.3887001949997284
+  },
+  {
+   "q": "who wrote harry potter / what else did she write",
+   "ok": false,
+   "answer": "J.K. Rowling also wrote the Harry Potter movies.",
+   "done": 1.1912468219998118
+  },
+  {
+   "q": "how do i make pancakes / can you make it simpler",
+   "ok": true,
+   "answer": "To make pancakes, use these ingredients: 2 cups flour, 1/2 cup milk, 2 eggs, 1 cup sugar, 1/2 cup melted butter, and 2",
+   "done": 4.212706379000338
+  },
+  {
+   "q": "what's 20% of 50 / and 30%?",
+   "ok": true,
+   "answer": "30% of 50 is 15.",
+   "done": 1.2170273849997102
+  },
+  {
+   "q": "name a big cat / another one",
+   "ok": false,
+   "answer": "Sure, how about an Elephant or a Gorilla?",
+   "done": 1.3412108740003532
+  }
+ ]
+}

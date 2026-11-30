@@ -59,7 +59,11 @@ _FORMAT = re.compile(r"\b(?:one\s+word|in\s+\d+\s+words|just\s+(?:the|a|one)|onl
                      r"separated\s+by|exactly|word\s+for\s+word|repeat|say\s+['\"])", re.I)
 
 
-def classify(text: str) -> str:
+_FOLLOW = re.compile(r"\b(?:it|its|it's|he|she|they|them|him|her|his|their|that|those|this|these|there|then)\b", re.I)
+
+
+def classify(text: str, follow_up: bool = False) -> str:
+    """follow_up: there's a conversation before this message."""
     t = (text or "").strip()
     nums = len(re.findall(_NUM, t, re.I))
     if _MORE.search(t):
@@ -83,7 +87,8 @@ def classify(text: str) -> str:
     if _EXPLAIN.search(t):
         return "explain"
     if _FACT.match(t) and len(t.split()) <= 14 and not personal and not _CHATTY.search(t):
-        return "fact"
+        # "how tall is it?" right after a question: the fast model already has this conversation in memory
+        return "followup" if follow_up and _FOLLOW.search(t) else "fact"
     return "chat"
 
 
@@ -93,15 +98,16 @@ STYLE = {
     "fact": ("Answer in one short sentence (under 20 words).", "medium", 50),
     "personal": ("This is about the user. Answer ONLY from the context and memories above. If they don't say, "
                  "say you don't know (never guess about the user). One short sentence.", "chat", 50),
-    "explain": ("Answer in two short sentences (under 35 words), plain and simple. They can ask for more.", "chat", 75),
-    "chat": ("Answer in one or two short sentences (under 25 words).", "chat", 60),
+    "explain": ("Answer in two short sentences (under 30 words), plain and simple. They can ask for more.", "chat", 50),
+    "chat": ("Answer in one or two short sentences (under 20 words).", "chat", 40),
+    "followup": ("Answer in one short sentence, using the conversation above.", "chat", 50),
     "long": ("", "smart", 0),
     "format": ("Follow the user's instructions about the answer's form exactly.", "chat", 200),
 }
 
 
 # no randomness where there's one right answer (facts, the user's own things, exact formats)
-EXACT = {"fact", "personal", "format", "word_problem", "reasoning"}
+EXACT = {"fact", "personal", "format", "word_problem", "reasoning", "followup"}
 
 
 def style_for(kind: str) -> tuple[str, str, int]:
@@ -218,3 +224,39 @@ def whole_sentences(answer: str) -> str:
     if cut < len(a) * 0.4:
         return answer  # too little would be left: keep it as it is
     return a[:cut + 1]
+
+
+# ---- "what time is it in tokyo": the clock, not the AI (it can't know the time) -------------------------------------
+_CITY_TZ = {"new york": "America/New_York", "nyc": "America/New_York", "la": "America/Los_Angeles",
+            "los angeles": "America/Los_Angeles", "san francisco": "America/Los_Angeles", "seattle": "America/Los_Angeles",
+            "chicago": "America/Chicago", "dallas": "America/Chicago", "houston": "America/Chicago",
+            "denver": "America/Denver", "phoenix": "America/Phoenix", "miami": "America/New_York",
+            "boston": "America/New_York", "atlanta": "America/New_York", "toronto": "America/Toronto",
+            "vancouver": "America/Vancouver", "mexico city": "America/Mexico_City", "london": "Europe/London",
+            "paris": "Europe/Paris", "berlin": "Europe/Berlin", "madrid": "Europe/Madrid", "rome": "Europe/Rome",
+            "amsterdam": "Europe/Amsterdam", "dublin": "Europe/Dublin", "moscow": "Europe/Moscow",
+            "dubai": "Asia/Dubai", "india": "Asia/Kolkata", "mumbai": "Asia/Kolkata", "delhi": "Asia/Kolkata",
+            "tokyo": "Asia/Tokyo", "japan": "Asia/Tokyo", "seoul": "Asia/Seoul", "beijing": "Asia/Shanghai",
+            "shanghai": "Asia/Shanghai", "china": "Asia/Shanghai", "hong kong": "Asia/Hong_Kong",
+            "singapore": "Asia/Singapore", "sydney": "Australia/Sydney", "melbourne": "Australia/Melbourne",
+            "australia": "Australia/Sydney", "auckland": "Pacific/Auckland", "hawaii": "Pacific/Honolulu",
+            "honolulu": "Pacific/Honolulu", "sao paulo": "America/Sao_Paulo", "brazil": "America/Sao_Paulo",
+            "cairo": "Africa/Cairo", "johannesburg": "Africa/Johannesburg", "lagos": "Africa/Lagos",
+            "uk": "Europe/London", "england": "Europe/London", "france": "Europe/Paris", "germany": "Europe/Berlin",
+            "spain": "Europe/Madrid", "italy": "Europe/Rome"}
+
+
+def time_in(text: str, now=None) -> str | None:
+    m = re.search(r"\b(?:what(?:'s|\s+is)?\s+(?:the\s+)?time|what\s+time\s+is\s+it|time\s+is\s+it)\s+(?:right\s+now\s+)?"
+                  r"(?:in|over\s+in)\s+([a-z .]+?)\s*(?:right\s+now|now)?\s*\??$", (text or "").lower())
+    if not m:
+        return None
+    place = m.group(1).strip(" .")
+    tz = _CITY_TZ.get(place)
+    if not tz:
+        return None
+    import datetime as _dt
+    from zoneinfo import ZoneInfo
+
+    t = (now or _dt.datetime.now(_dt.timezone.utc)).astimezone(ZoneInfo(tz))
+    return f"It's {t.strftime('%-I:%M %p').lower().replace(' ', ' ')} on {t.strftime('%A')} in {place.title()}."

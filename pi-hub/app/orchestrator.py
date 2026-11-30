@@ -550,7 +550,11 @@ class Orchestrator:
                 follow = None
             if follow:
                 point_note = Reply(follow)
-        state.route = think.classify(text)  # how much thinking this needs (see think.py)
+        state.route = think.classify(text, follow_up=bool(typed_in))  # how much thinking this needs (see think.py)
+        if point_note is None:
+            clock = think.time_in(text)  # "what time is it in tokyo": the clock knows, the AI doesn't
+            if clock:
+                point_note = Reply(clock)
         if point_note is None and backend.source == "pc" and state.route == "word_problem":
             point_note = await self._solve_word_problem(text, send)  # the calculator does the arithmetic
         if point_note is None and backend.source == "pc" and state.route == "reasoning":
