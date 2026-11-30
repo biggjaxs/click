@@ -32,8 +32,20 @@ async def web_search(query: str, max_results: int = 5) -> list[dict]:
             from ddgs import DDGS
         except ImportError:  # older package name
             from duckduckgo_search import DDGS
-        with DDGS() as ddgs:
-            return list(ddgs.text(query, max_results=max_results))
+        # the free search services fail now and then: try a few in turn before giving up
+        last = None
+        for backend in ("auto", "duckduckgo", "bing", "brave", "mojeek"):
+            try:
+                with DDGS() as ddgs:
+                    got = list(ddgs.text(query, max_results=max_results, backend=backend))
+                if got:
+                    return got
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+                continue
+        if last:
+            raise last
+        return []
 
     results = await asyncio.to_thread(_run)
     return [{"title": r.get("title", ""), "url": r.get("href") or r.get("url", ""), "snippet": r.get("body", "")}

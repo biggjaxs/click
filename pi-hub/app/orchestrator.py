@@ -599,6 +599,12 @@ class Orchestrator:
                 point_note = Reply(clock)
         if point_note is None and backend.source == "pc" and state.route == "word_problem":
             point_note = await self._solve_word_problem(text, send)  # the calculator does the arithmetic
+        if point_note is None and backend.source == "pc" and state.route == "current":
+            point_note = await self._fresh_answer(text, send)  # things that change: looked up on the web first
+            if point_note is None:  # couldn't look it up: answer, but clearly say it may be out of date
+                point_note = ("(This changes over time and the web couldn't be reached just now. Answer from what you "
+                              "know in one or two sentences, and say clearly that your information is from 2024 and may "
+                              "be out of date.)")
         if point_note is None and backend.source == "pc" and state.route == "reasoning":
             point_note = await self._reason(text, send, conversation_id)  # a few hidden lines of thinking
         if point_note is None and backend.source == "pc":
@@ -1304,6 +1310,49 @@ class Orchestrator:
         except Exception as exc:  # noqa: BLE001 - the AI engine isn't answering, etc.: say so, don't break the chat
             log.warning("cross-app task failed: %s", exc)
             return Reply(f"I couldn't finish that ({exc}).")
+
+    async def _fresh_answer(self, text: str, send) -> "Reply | None":
+        """'Who is the president?', 'who won last night?': the AI's own knowledge ends in 2024, so look it up."""
+        deps = self.deps
+        if not deps.permissions.enabled("web_search"):
+            return None  # answered from the model (which then says it might be out of date)
+        key = re.sub(r"[^a-z0-9 ]", "", text.lower()).strip()
+        cache = dict(deps.db.get_setting("fresh_cache", {}) or {})
+        hit = cache.get(key)
+        if hit and time.time() - hit["at"] < think.fresh_ttl(text):
+            return Reply(hit["answer"])
+        await send({"type": "tool", "name": "web", "status": "running", "caption": "Checking the latest\u2026"})
+        try:
+            from .websearch import scrub_query, web_search
+
+            results = await asyncio.wait_for(web_search(scrub_query(think.fresh_query(text)), max_results=4), 12)
+        except Exception:  # noqa: BLE001 - offline or the search failed: the model answers, flagged as maybe old
+            results = []
+        finally:
+            await send({"type": "tool", "name": "web", "status": "done"})
+        if not results:
+            return None
+        lines = "\n".join(f"- {r.get('title', '')} ({r.get('url', '').split('/')[2] if '//' in r.get('url', '') else ''}): "
+                          f"{r.get('snippet', '')[:220]}" for r in results[:4])
+        prompt = think.FRESH_PROMPT.format(today=dt.datetime.now().strftime("%A %B %-d, %Y"), results=lines,
+                                           question=text)
+        out = []
+        try:
+            async for ev in deps.pc_backend.chat_stream([{"role": "user", "content": prompt}], None, role="medium",
+                                                        options={"num_predict": 90, "temperature": 0}):
+                if ev["type"] == "token":
+                    out.append(ev["text"])
+                    await send({"type": "token", "text": ev["text"]})  # stream it: the first words show right away
+        except Exception:  # noqa: BLE001
+            return None
+        answer = think.whole_sentences("".join(out).strip())
+        if not answer:
+            return None
+        cache[key] = {"at": time.time(), "answer": answer}
+        deps.db.set_setting("fresh_cache", dict(list(cache.items())[-200:]))
+        r = Reply(answer)
+        r.streamed = True
+        return r
 
     def _last_answer(self, conv_id) -> str:
         rows = self.deps.db.query("SELECT content FROM messages WHERE conversation_id = ? AND role = 'assistant' "
