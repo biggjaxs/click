@@ -990,7 +990,8 @@ end run""", title, add)
         if re.fullmatch(r"[+\d][\d\s().-]{5,}", who) or "@" in who:
             return who
         prop = "phones" if kind == "phone" else "emails"
-        res = await self._script(f"""
+        try:
+            res = await asyncio.wait_for(self._script(f"""
 on run argv
     set q to item 1 of argv
     tell application "Contacts"
@@ -1000,7 +1001,9 @@ on run argv
         if (count of {prop} of p) is 0 then return ""
         return value of item 1 of {prop} of p
     end tell
-end run""", who)
+end run""", who), 8)
+        except Exception:  # noqa: BLE001 - Contacts didn't answer (e.g. still asking for permission): treat as not found
+            res = ""
         if not res:
             raise SkillError(f"I couldn't find {who} in your Contacts" + (" with a phone number." if kind == "phone"
                                                                           else " with an email address."))
@@ -1035,7 +1038,14 @@ end run""", handle, text)
         if sys.platform != "darwin":
             raise SkillError("Mail is Mac-only for now.")
         to = step.get("to", "")
-        addr = await self._contact(to, "email") if to else ""
+        missing = False
+        if "@" in to:
+            addr = to.strip()
+        else:
+            try:
+                addr = await self._contact(to, "email") if to else ""
+            except SkillError:  # "my teacher" isn't in Contacts: still write it; they fill in the address
+                addr, missing = "", True
         await self._point("Mail", "Writing your email")
         await self._script("""
 on run argv
@@ -1050,7 +1060,11 @@ on run argv
         activate
     end tell
 end run""", addr, step.get("subject", ""), step.get("text", ""))
-        await self._point_at_front_window("Check it, then press Send", "Mail")
+        await self._point_at_front_window("Type their address in To:, then press Send" if missing else
+                                          "Check it, then press Send", "Mail")
+        if missing:
+            return (f"wrote the email draft (not sent). I couldn't find {to} in your Contacts, so type their email "
+                    "address in the To: box")
         return f"wrote an email draft to {to or 'nobody yet'} (not sent)"
 
     async def reminder(self, step: dict) -> str:

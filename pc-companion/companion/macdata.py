@@ -105,30 +105,45 @@ def browser_history(query: str, days: int = 60, limit: int = 8) -> list[dict]:
 
 
 def spotlight(queries: list[str], limit: int = 12, kinds: str = "") -> list[dict]:
-    """Files matching any of the wordings (names AND contents, through Spotlight), most matches first."""
+    """Files matching any of the wordings (names AND contents, through Spotlight). A match in the file's NAME counts
+    much more than a word somewhere inside it. All the searches run at the same time (fast)."""
     if sys.platform != "darwin":
         return []
-    found: dict[str, int] = {}
-    for q in [q for q in queries if q and q.strip()][:6]:
+    from concurrent.futures import ThreadPoolExecutor
+
+    qs = [q.strip() for q in queries if q and q.strip()][:6]
+    jobs = [(q, True) for q in qs] + [(q, False) for q in qs]
+
+    def run(job):
+        q, by_name = job
+        cmd = ["mdfind", "-onlyin", str(HOME)] + (["-name", q] if by_name else [q])
         try:
-            r = subprocess.run(["mdfind", "-onlyin", str(HOME), q], capture_output=True, text=True, timeout=15)
+            return job, subprocess.run(cmd, capture_output=True, text=True, timeout=12).stdout.splitlines()[:200]
         except Exception:  # noqa: BLE001
-            continue
-        for line in r.stdout.splitlines()[:200]:
-            if "/Library/" in line or "/." in line:
-                continue
-            if kinds and not re.search(kinds, line, re.I):
-                continue
-            found[line] = found.get(line, 0) + 1
+            return job, []
+
+    found: dict[str, int] = {}
+    named: set[str] = set()
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for (q, by_name), lines in pool.map(run, jobs):
+            for line in lines:
+                if "/Library/" in line or "/." in line or re.search(r"/(?:Caches?|Cache Data|User Data|node_modules|"
+                                                                     r"\.venv|site-packages)/", line):
+                    continue  # apps' own cache and program files, never what someone means
+                if kinds and not re.search(kinds, line, re.I):
+                    continue
+                found[line] = found.get(line, 0) + (3 if by_name else 1)
+                if by_name:
+                    named.add(line)
     out = []
-    for p, n in sorted(found.items(), key=lambda kv: -kv[1])[: limit * 3]:
+    for p, n in sorted(found.items(), key=lambda kv: (kv[0] not in named, -kv[1]))[: limit * 3]:
         try:
             st = os.stat(p)
         except OSError:
             continue
         out.append({"path": p, "name": os.path.basename(p), "modified": st.st_mtime, "matches": n,
-                    "folder": os.path.dirname(p).replace(str(HOME), "~")})
-    out.sort(key=lambda r: (-r["matches"], -r["modified"]))
+                    "folder": os.path.dirname(p).replace(str(HOME), "~"), "by_name": p in named})
+    out.sort(key=lambda r: (not r["by_name"], -r["matches"], -r["modified"]))  # name matches always first
     return out[:limit]
 
 

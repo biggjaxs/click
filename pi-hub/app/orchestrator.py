@@ -599,6 +599,12 @@ class Orchestrator:
             point_note = self._live_answer(text, conversation_id)  # "how long is left on my timer?"
         if point_note is None:
             point_note = await self._weather(text, conversation_id)  # real weather, never guessed
+        if point_note is None and backend.source == "pc":
+            point_note = await self._find_duplicates(text)  # "find duplicate files": list them, move nothing
+        if point_note is None and re.search(r"\b(?:what|which|show(?:\s+me)?|list|see)\b.{0,25}\b(?:workflows?|shortcuts)\b|"
+                                            r"\bworkflow\s+library\b|\bmy\s+(?:workflows|shortcuts)\b", text, re.I) \
+                and not re.search(r"\bkeyboard\b|\bwhen\s+i\s+say\b", text, re.I):
+            point_note = Reply(self._workflows_list())  # instant: the ready-made workflows and your own shortcuts
         if point_note is None and not incognito:  # "what's my favorite color?" straight from a saved fact (instant)
             try:
                 facts = [r["text"] for r in deps.db.query("SELECT text FROM facts WHERE superseded_by IS NULL")]
@@ -781,6 +787,40 @@ class Orchestrator:
         if imagine.is_goal(text) and not self._really_a_command(text):
             return await self._make_plan(text, send, conv)
         return None
+
+    def _workflows_list(self) -> str:
+        from .main import WORKFLOW_LIBRARY
+
+        mine = self.deps.db.get_setting("shortcuts", []) or []
+        lines = ["**Ready-made workflows** (say the name to run one):"]
+        lines += [f"- **{w['name']}**: {w['what']}" for w in WORKFLOW_LIBRARY]
+        if mine:
+            lines += ["", "**Your own shortcuts:**"] + [f"- **{x.get('key')}**: {x.get('text', '')}" for x in mine[:20]]
+        lines += ["", "Make your own: \u201cwhen I say work setup, open Slack, Mail and Calendar\u201d."]
+        return "\n".join(lines)
+
+    async def _find_duplicates(self, text: str) -> "Reply | None":
+        """'find duplicate files in downloads' / 'are there duplicates on my desktop': list them and offer to move the
+        extra copies (finding never moves anything)."""
+        m = re.match(r"^(?:(?:can|could)\s+(?:you|u)\s+|please\s+)?(?:find|show(?:\s+me)?|list|look\s+for|check\s+for|"
+                     r"are\s+there(?:\s+any)?|do\s+i\s+have(?:\s+any)?)\s+(?:all\s+)?(?:the\s+|my\s+|any\s+)?"
+                     r"(?:duplicat\w*|identical|copies)(?:\s+(?:files|copies|photos|pictures))?(?:\s+(?:in|on|from)\s+"
+                     r"(?:my\s+|the\s+)?(?P<f>downloads|desktop|documents))?(?:\s+folder)?\s*[?.!]*$", text.strip(), re.I)
+        if not m:
+            return None
+        folder = (m.group("f") or "downloads").lower()
+        try:
+            groups = (await self.deps.link.request("mac", "duplicates", {"folder": folder}, timeout=60)).get("groups", [])
+        except PcError as exc:
+            return Reply(f"I couldn't look in your {folder.title()} folder: {exc}")
+        if not groups:
+            return Reply(f"No duplicates in your {folder.title()} folder: every file there is different.")
+        extra = sum(len(g) - 1 for g in groups)
+        lines = [f"- {g[-1].rsplit('/', 1)[-1]} (same as {g[0].rsplit('/', 1)[-1]})" for g in groups[:8]]
+        return Reply(f"I found {extra} extra cop{'y' if extra == 1 else 'ies'} in {folder.title()}:\n" + "\n".join(lines)
+                     + ("\n- \u2026" if len(groups) > 8 else "")
+                     + f"\n\nSay \u201cmove the duplicates in {folder}\u201d and I'll put the extra copies in a "
+                       "Duplicates folder (nothing gets deleted, and you can undo it).")
 
     def _really_a_command(self, text: str) -> bool:
         """'help me start a dropshipping business' is a big goal, not 'open an app called A Dropshipping Business';
@@ -1067,9 +1107,18 @@ class Orchestrator:
                     d = {}
                 phrases = [p for p in (d.get("phrases") or []) if isinstance(p, str)][:5]
                 key = re.sub(r"^.*?\b(?:about|for|with|called|named|on)\s+", "", text, flags=re.I).strip(" ?.")
-                phrases = [key] + phrases
+                core = re.sub(r"^(?:(?:can|could)\s+(?:you|u)\s+|please\s+)?(?:find|search\s+for|look\s+for|where\s+is|"
+                              r"where'?s|locate|dig\s+up|get|open)\s+", "", key, flags=re.I)
+                core = re.sub(r"^(?:that|the|my|a|an)\s+|\s+(?:file|document|doc|pdf|spreadsheet|sheet|presentation|"
+                              r"slides|photo|picture|image)s?$", "", core, flags=re.I).strip()
+                phrases = list(dict.fromkeys([p for p in [core, key] + phrases if p]))
                 kinds = assist.TYPE_FILTER.get(str(d.get("type", "")).lower(), "")
                 files = (await mac("mac.search", {"queries": phrases, "kinds": kinds})).get("files", [])
+                if not re.search(r"\b(?:code|script|program|python|javascript|json|source)\b", text, re.I):
+                    # Roxxe's own program files (and any code) only MENTION words like "resume": not what they meant
+                    files = [f for f in files if not re.search(
+                        r"\.(?:py|pyc|js|ts|json|css|html?|md|sh|command|log|plist|spec|ya?ml|toml|txt\.bak)$",
+                        str(f.get("name", "")), re.I) and "/.venv/" not in str(f.get("folder", ""))]
                 if not files:
                     return Reply(f"I couldn't find a file like that (I searched for: {', '.join(phrases[:4])}). Is it "
                                  "in a folder Roxxe is allowed to look in (menu bar > Settings > Folders)?")

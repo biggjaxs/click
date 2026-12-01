@@ -419,7 +419,7 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
                 r"(?:mac|computer|laptop))?(?:\s+now)?$|^go\s+to\s+sleep$", low):
         return [{"skill": "sleep"}]
     # duplicates: "find duplicate files in my downloads", "get rid of the duplicates on my desktop"
-    m = re.match(r"^(?:find|remove|clean\s+up|get\s+rid\s+of|move|sort\s+out|deal\s+with)\s+(?:all\s+)?(?:the\s+|my\s+)?"
+    m = re.match(r"^(?:remove|clean\s+up|get\s+rid\s+of|move|sort\s+out|deal\s+with)\s+(?:all\s+)?(?:the\s+|my\s+)?"
                  r"(?:duplicat\w*|identical)\s*(?:files|copies|photos|pictures|downloads)?(?:\s+(?:in|on|from)\s+"
                  r"(?:my\s+|the\s+)?(?P<f>downloads|desktop|documents))?(?:\s+folder)?$", low)
     if m:

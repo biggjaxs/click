@@ -170,6 +170,12 @@ def subject_of(text: str) -> str:
     return (m.group(1) if m else text).strip()
 
 
+_NOT_PEOPLE = {"This", "That", "The", "It", "He", "She", "We", "They", "There", "Here", "You", "Someone", "Everyone",
+               "Nobody", "Roxxe", "Claude", "Apple", "Google", "Mail", "Safari", "Chrome", "Then", "Which", "Who",
+               "What", "When", "And", "But", "So", "Also", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+               "Saturday", "Sunday", "Today", "Tomorrow", "Yesterday", "Our", "My", "Your", "His", "Her", "Their"}
+
+
 def connections(db, subject: str) -> dict:
     """Everything Roxxe has that mentions the subject, grouped: files, websites, people, tasks, notes, calls."""
     words = [w for w in re.findall(r"[a-z0-9]{3,}", subject.lower()) if w not in ("project", "the", "and", "my")]
@@ -184,13 +190,14 @@ def connections(db, subject: str) -> dict:
         m = re.search(r"file “([^”]+)”", body)
         if m:
             files[m.group(1)] += 1
-        m = re.search(r"site ([\w.-]+)", body)
+        m = re.search(r"site ((?:[a-z0-9-]+\.)+[a-z]{2,})\b", body, re.I)  # a real address: roxxe-ai.netlify.app
         if m:
-            sites[m.group(1)] += 1
+            sites[m.group(1).lower()] += 1
         if (r["title"] or "").startswith(("Call summary", "Notes:")):
             calls.append(r["title"])
         for name in re.findall(r"\b([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\s+(?:will|said|sends?|emails?|agreed)\b", body):
-            people[name] += 1
+            if name.split()[0] not in _NOT_PEOPLE:
+                people[name] += 1
     tasks = db.query("SELECT text, due FROM tasks WHERE done = 0 AND (" +
                      " OR ".join(["lower(text) LIKE ?"] * len(words)) + ") ORDER BY id DESC LIMIT 10",
                      tuple(f"%{w}%" for w in words))
