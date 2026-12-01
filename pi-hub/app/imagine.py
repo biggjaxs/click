@@ -228,7 +228,11 @@ def parse_plan(raw: str) -> dict | None:
     for s in (data.get("steps") or [])[:8]:
         if not isinstance(s, dict) or not str(s.get("do", "")).strip():
             continue
-        do = str(s["do"]).strip().rstrip(".")
+        do = re.sub(r"(\s+and\s+put\s+it\s+in\s+a\s+spreadsheet)(?:\s+and\s+put\s+it\s+in\s+a\s+spreadsheet)+", r"\1",
+                    str(s["do"]).strip().rstrip("."), flags=re.I)
+        do = re.sub(r"\band\s+send\s+(?:out\s+)?", "and draft ", do, flags=re.I)  # Roxxe never sends things itself
+        if any(re.sub(r"\W+", " ", do.lower()) == re.sub(r"\W+", " ", x["do"].lower()) for x in steps):
+            continue  # the same step twice
         can = roxxe_can(do)
         if can and not re.search(r"\b(?:sign\s+up|pay|buy|purchase|order|call|meet|film|record|launch|ship|hire)\b",
                                  can, re.I):

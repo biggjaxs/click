@@ -535,7 +535,10 @@ class Skills:
         app = step.get("app")
         if sys.platform == "darwin":
             cmd = ["open", "-a", app_name(app), str(path)] if app else ["open", str(path)]
-            await asyncio.to_thread(subprocess.run, cmd, capture_output=True, timeout=20)
+            r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, timeout=20)
+            if app and r.returncode != 0:  # e.g. Numbers isn't installed: open it with whatever app can
+                await asyncio.to_thread(subprocess.run, ["open", str(path)], capture_output=True, timeout=20)
+                return f"made {path.name} in Documents/Roxxe ({app} isn't installed, so I opened it in your default app)"
         return f"made {path.name} in Documents/Roxxe" + (f" and opened it in {app}" if app else "")
 
     # ---- routines: "every morning at 8 open mail and calendar" ---------------------------------------------------
