@@ -636,6 +636,8 @@ class Orchestrator:
             if kind:
                 point_note = await self._study(kind, text, send, conversation_id)  # flashcards / practice test
         if point_note is None and backend.source == "pc":
+            point_note = await self._web_build(text, send, conversation_id, state)  # real sites/tools, via Safari
+        if point_note is None and backend.source == "pc":
             from . import coding
 
             ckind = coding.wants(text)
@@ -896,6 +898,79 @@ class Orchestrator:
             return await self._ask(conv, send, "Happy to help! What kind of business?", "help me start a {a} business",
                                    ["Online store", "Lawn care", "Baking", "Tutoring", "Social media"])
         return None
+
+    async def _web_build(self, text: str, send, conv, state) -> "Reply | None":
+        """'build me a website for my bakery' / 'set up HighLevel for me': pick the online tool, ask guide-or-do, open
+        it in Safari, then guide (a live lesson) or do (write the content, type it in when asked). Logins, passwords,
+        payments and the final publish are always the person's."""
+        from . import webhelp
+
+        jobs = self.__dict__.setdefault("_webjob", {})
+        content_q = re.match(r"^\s*(?:type|paste|put|fill\s+in)\s+(?:in\s+)?(?:the\s+|my\s+)?(?P<sec>.{2,40}?)"
+                             r"(?:\s+(?:in|here|there|in\s+the\s+box))?\s*[.!]*$", text, re.I)
+        if content_q and jobs.get(conv or 0, {}).get("content"):
+            return await self._type_section(jobs[conv or 0]["content"], content_q.group("sec"))
+        m = re.match(r"^__webbuild__\s+(?P<a>.+)$", text)
+        if m:
+            info = jobs.get(conv or 0)
+            if not info:
+                return None
+            mode = "guide" if re.search(r"\bguide|show|teach|myself\b", m.group("a"), re.I) else "do"
+            await send({"type": "token", "text": webhelp.plan_text(info, mode) + "\n\n"})
+            try:
+                await self.deps.link.request("skills", "run", {"plan": [{"skill": "open_url", "url": info["url"]}],
+                                                               "summary": f"Open {info['tool']}", "preapproved": True},
+                                             timeout=30)
+            except PcError as exc:
+                return Reply(f"I couldn't open {info['tool']}: {exc}")
+            shown = []
+            if mode == "do":
+                await send({"type": "token", "text": f"**Your {info['tool']} content** (also saved in a note):\n\n"})
+                content = await self._small_model(webhelp.CONTENT_PROMPT.format(**info), 700, role="medium", show=send)
+                info["content_text"] = content
+                jobs[conv or 0]["content"] = content
+                shown.append(content)
+                try:
+                    await self.deps.link.request("skills", "run", {"plan": [{"skill": "new_note",
+                                                 "title": f"{info['tool']} content: {info['thing'][:50]}", "text": content}],
+                                                 "summary": "Save the content", "preapproved": True}, timeout=60)
+                except PcError:
+                    pass
+                await send({"type": "token", "text": "\n\nWhen you're at a box (for example the headline), click into it "
+                                                     "and say \u201ctype the headline\u201d. Now let's go through the site:\n\n"})
+            lesson = await self._guide(f"show me how to {webhelp.goal(info)}", send)
+            r = Reply("\n\n".join(shown) + ("\n\n" + str(lesson) if lesson else ""))
+            r.streamed = True
+            return r
+        info = webhelp.wants(text)
+        if not info:
+            return None
+        jobs[conv or 0] = info
+        return await self._ask(conv, send, f"I'll use **{info['tool']}** for that (it's made for it). Do you want me "
+                               "to **guide you** step by step, or **do it for you** (I write all the content and type it "
+                               "in; you handle logins and payments)?", "__webbuild__ {a}",
+                               ["Guide me", "Do it for me"])
+
+    async def _type_section(self, content: str, section: str) -> "Reply":
+        """'type the headline': find that part of the content Roxxe wrote and type it where their cursor is."""
+        want = section.lower().strip()
+        parts = re.split(r"\n(?=[A-Z][A-Z &/'-]{2,}:?\s*\n|[A-Z][A-Z &/'-]{2,}:)", "\n" + content)
+        best = None
+        for p in parts:
+            head = p.strip().split("\n", 1)[0].strip(" :").lower()
+            if head and (want in head or head in want or want.split()[0] in head):
+                best = p.strip().split("\n", 1)[1].strip() if "\n" in p.strip() else p.strip()
+                break
+        if not best:
+            heads = [p.strip().split("\n", 1)[0].strip(" :") for p in parts if p.strip()]
+            return Reply("Which part? I have: " + ", ".join(h.title() for h in heads[:8]) + ".")
+        try:
+            await self.deps.link.request("skills", "run", {"plan": [{"skill": "type_text", "text": best}],
+                                                           "summary": f"Type the {section}"}, timeout=120,
+                                         requires_confirmation=True)
+        except PcError as exc:
+            return Reply(f"I couldn't type it: {exc}")
+        return Reply(f"Typed the {section}. Check it, and tell me the next part when you're ready.")
 
     async def _coding(self, kind: str, text: str, send) -> "Reply":
         """Write a small program (checked for mistakes), make a one-page website/game/tool that opens in Safari, or

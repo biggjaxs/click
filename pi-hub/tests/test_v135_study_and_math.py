@@ -60,3 +60,15 @@ def test_python_is_checked_not_run():
     assert coding.python_error("print('hi')") == ""
     assert "line 1" in coding.python_error("print('hi'")
     assert coding.code_block("Here:\n```python\nx = 1\n```\nDone") == ("python", "x = 1")
+
+
+@pytest.mark.parametrize("text,tool", [("build me a website for my bakery", "Wix"), ("set up highlevel for me", "HighLevel"),
+                                       ("make me a logo for my lawn care business", "Canva"),
+                                       ("create an online store to sell candles", "Shopify"),
+                                       ("build a website on squarespace", "Squarespace"), ("help me make a resume", "Google Docs"),
+                                       ("make me a calculator website", None), ("make a note", None), ("make a playlist", None)])
+def test_build_requests_pick_the_right_tool(text, tool):
+    from app import webhelp
+
+    info = webhelp.wants(text)
+    assert (info or {}).get("tool") == tool
