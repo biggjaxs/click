@@ -131,6 +131,8 @@ class App:
         self.bubble.set_state("starting")
         url = f"http://{self.settings['pi_host']}"
         self.tile = Tile(url, str(config_dir() / "web"), self.settings["cursor"]["color"])
+        if os.environ.get("ROXXE_OPEN_TILE"):  # testing only (tools/live): open the mini chat once Roxxe is up
+            QTimer.singleShot(int(os.environ.get("ROXXE_OPEN_TILE_MS", "9000")), self.toggle_tile)
         self.tile.place_under(self.bubble)
         self._tile_moved()
         if self.mode == "standalone":

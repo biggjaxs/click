@@ -385,6 +385,9 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text, #888) 22%, transparent); border-radius: 9px;
   border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
+/* the scrollbar only shows while the pointer is over the part that scrolls (calmer, like macOS) */
+::-webkit-scrollbar-thumb { background-color: transparent; }
+*:hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--text, #888) 22%, transparent); }
 body.tile { background: radial-gradient(1200px 600px at 100% -10%, color-mix(in srgb, var(--accent) 16%, transparent),
   transparent 60%), var(--bg, #0b0b10); }
 @media (prefers-reduced-motion: reduce) { .msg, .step { animation: none; } .home-card:hover { transform: none; } }

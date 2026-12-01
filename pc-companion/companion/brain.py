@@ -176,10 +176,10 @@ def trash_gb() -> float:
 
 
 class Brain:
-    # Roxxe speaks up when it's useful: at most about every 20 minutes and DAILY_MAX times a day by default
+    # Roxxe speaks up when it's useful: at most about every 30 minutes and DAILY_MAX times a day by default
     # ("more" / "less" in the menu bar change that; battery almost empty and meetings always get through)
-    GAP = 20 * 60
-    DAILY_MAX = 15
+    GAP = 30 * 60
+    DAILY_MAX = 10
     URGENT = {"battery", "meeting"}
     TIMELY = {"video_do"}  # right after the moment, or it's pointless: skips the gap between offers
 
@@ -221,7 +221,11 @@ class Brain:
 
     def muted(self, kind: str) -> bool:
         st = self._stats().get(kind, {})
-        return st.get("no", 0) >= 3 and st.get("yes", 0) == 0 or st.get("muted", False)
+        no, yes = st.get("no", 0), st.get("yes", 0)
+        if kind in self.URGENT:
+            return st.get("muted", False)  # battery almost empty and meetings: only if you turned them off
+        # never wanted (3 no's), or mostly turned down (4+ no's, three times more than yes'): stop offering it
+        return (no >= 3 and yes == 0) or (no >= 4 and no >= 3 * yes) or st.get("muted", False)
 
     def feedback(self, kind: str, accepted: bool, mute: bool = False) -> None:
         stats = self._stats()
@@ -397,8 +401,13 @@ class Brain:
         cands = []
         # urgent first
         b = battery()  # None where there is no battery (or not a Mac)
-        if b and b[0] <= 15 and not b[1]:
+        if b and b[0] <= 15 and not b[1] and (b[0] <= getattr(self, "_battery_warned_at", 101) - 7
+                                             or now - self.cooldown.get("battery", 0) > 3 * 3600):
+            # once at 15% or less, again only if it drops further (8%, then 1%), not every half hour
+            self._battery_warned_at = b[0]
             cands.append(("battery", "Got it", "ok", f"Battery's at {b[0]}%. Plug in soon?"))
+        elif b and b[1]:
+            self._battery_warned_at = 101  # plugged in: warn again next time it runs low
         if sys.platform == "darwin" and now - self.last_calendar > 300:
             self.last_calendar = now
             ev = self._meeting_soon()
