@@ -33,3 +33,12 @@ def test_lesson_steps_point_at_named_menus_and_not_at_keyboard_steps():
     assert tutor.menu_named("Click the New Folder button.") == ""
     assert tutor.keys_only("Press Shift + Command + 3 together to capture the whole screen.")
     assert not tutor.keys_only("Click Send.")
+
+
+def test_homework_answers_go_after_the_answers_line_or_at_the_end():
+    from companion import docs
+
+    page = "Worksheet\n\n1. What is 2+2?\n\nAnswers:\n"
+    assert page[:docs.answer_spot(page)].endswith("Answers:")
+    plain = "Worksheet\n1. What is 2+2?\n\n"
+    assert docs.answer_spot(plain) == len(plain.rstrip())

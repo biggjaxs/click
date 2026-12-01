@@ -1429,6 +1429,10 @@ end run"""
             await asyncio.to_thread(macinput.paste_text, words)
 
     async def type_text(self, step: dict) -> str:
+        if step.get("doc_pid"):  # homework: the document's app in front, cursor after "Answers:" (or at the end)
+            from . import docs
+
+            await asyncio.to_thread(docs.bring_forward_and_place, int(step["doc_pid"]))
         res = await self.app.actions.type_text({"text": step["text"], "risk": "change", "task_id": "skill-task"},
                                                confirmed=True)
         return res.get("status", "typed")

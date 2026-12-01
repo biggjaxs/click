@@ -1380,6 +1380,13 @@ class App:
 
         return {"restored_to": macdata.restore_from_trash(str(p.get("path", "")))}
 
+    def screen_document(self, p: dict) -> dict:
+        """The document in front (not Roxxe, never a blocklisted app): its exact text, for homework."""
+        from . import docs
+        from .safety import is_blocked
+
+        return docs.front_document(lambda title, app_: is_blocked(title, app_, self.settings["blocklist"]))
+
     def mac_terminal(self, p: dict) -> dict:
         """For Terminal lessons (READ ONLY: Roxxe never types in Terminal for you): is Terminal open, where its
         window is, the end of what's in it, whether a command is still running, and whether a path exists

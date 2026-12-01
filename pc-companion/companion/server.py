@@ -87,6 +87,7 @@ ROUTES = {
     ("skills", "record"): ("actions", "skills_record", False),
     ("system", "state"): (None, "system_state", False),
     ("screen", "page"): ("screen", "screen_page", False),
+    ("screen", "document"): ("screen", "screen_document", True),  # homework: the document's exact text
     ("skills", "library"): (None, "skills_library", False),
     ("skills", "replay"): ("actions", "skills_replay", False),
     ("screen", "snapshot"): ("screen", "screen_snapshot", True),

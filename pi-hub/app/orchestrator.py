@@ -831,21 +831,59 @@ class Orchestrator:
         return Reply(msg)
 
     async def _homework(self, hw: dict, send) -> Reply:
-        """Read the questions on screen, work them out (showing the steps), then type or pen-write them."""
+        """Read the questions (the document's exact text when possible), work them out with the calculator doing the
+        arithmetic, show the working, then type them after 'Answers:' (or at the end) or write them with the pen."""
         deps = self.deps
         await send({"type": "tool", "name": "click", "status": "running", "caption": "Reading your homework"})
+        doc = {}
         try:
-            res = await deps.link.request("screen", "context", {"image": False}, timeout=30)
-            page = (res.get("text") or "").strip()
+            doc = await deps.link.request("screen", "document", {}, timeout=30)  # exact words (Accessibility)
         except PcError:
-            page = ""
+            doc = {}
+        page = (doc.get("text") or "").strip()
+        if len(page.split()) < 4:
+            try:  # not a text document (a PDF, a picture): read the pixels instead
+                res = await deps.link.request("screen", "context", {"image": False}, timeout=30)
+                page = (res.get("text") or "").strip()
+            except PcError:
+                page = ""
+            doc = {}
         if len(page.split()) < 4:
             await send({"type": "tool", "name": "click", "status": "done"})
             return Reply("I can't see any questions on your screen. Open the homework (the page or the worksheet) so "
                          "it's showing, then ask me again.")
         await send({"type": "tool", "name": "click", "status": "running", "caption": "Working out the answers"})
-        await send({"type": "token", "text": "**Here's how I worked it out:**\n\n"})
-        answers = await self._small_model(imagine.HOMEWORK_PROMPT.format(text=page[:5000]), 900, show=send)
+        found = len(imagine.page_questions(page))
+        await send({"type": "token", "text": (f"I found {found} question{'s' if found != 1 else ''}. " if found else "")
+                    + "Working them out (this takes about half a minute)\u2026\n\n"})
+        lines = []
+        try:
+            raw = await asyncio.wait_for(self._small_model(imagine.HOMEWORK_JSON_PROMPT.format(text=page[:5000]), 1200,
+                                                           role="medium", fmt=imagine.HOMEWORK_SCHEMA), 150)
+            lines = imagine.homework_lines(raw)
+            # every question on the page gets an answer, even ones the model skipped
+            got = {x["n"] for x in lines}
+            for n, q in imagine.page_questions(page):
+                if n not in got:
+                    lines.append({"n": n, "question": q, "working": "", "answer": "", "words": True})
+            order = [n for n, _ in imagine.page_questions(page)]
+            lines.sort(key=lambda x: order.index(x["n"]) if x["n"] in order else 99)
+            for x in lines:  # words answers ("the capital of Canada"): asked on their own, checked on the web
+                if x.get("words") and x.get("question"):
+                    better = await self._fact_check_answer(x["question"])
+                    if better:
+                        x["answer"], x["working"] = better, ""  # no math working for a words answer
+            lines = [x for x in lines if x["answer"]]
+        except Exception as exc:  # noqa: BLE001
+            log.warning("homework json failed: %s", exc)
+        if lines:
+            answers = "\n".join(f"{x['n']}. {x['answer']}" + (f"   ({x['working']})" if x["working"] else "")
+                                 for x in lines)
+            await send({"type": "token", "text": "**Here's how I worked it out** (the calculator did the math):\n\n"
+                        + "\n".join(f"{x['n']}. {x['working']}  \u2192  **{x['answer']}**" for x in lines) + "\n"})
+        else:  # the model couldn't give the structured answer: fall back to writing it out
+            await send({"type": "token", "text": "**Here's how I worked it out:**\n\n"})
+            answers = await self._small_model(imagine.HOMEWORK_PROMPT.format(text=page[:5000]), 900, show=send)
         await send({"type": "tool", "name": "click", "status": "done"})
         if not answers:
             return Reply("I couldn't work those out, sorry.")
@@ -857,9 +895,15 @@ class Orchestrator:
             tip = ("\n\nPick the pen tool, then put your pointer where the writing should start: I start writing 6 "
                    "seconds after you say OK. Move the mouse or press Stop to stop me.")
         else:
-            plan = ([{"skill": "open_app", "app": app}] if app else []) + [{"skill": "type_text", "text": answers}]
-            summary = f"type the answers{' in ' + app if app else ' where your cursor is'}"
-            tip = "\n\nClick where the answers should go (a text box or document) before you say OK."
+            if doc.get("pid") and (not app or app.lower() in str(doc.get("app", "")).lower()):
+                # the worksheet I just read: its app comes to the front, answers go after "Answers:" (or at the end)
+                plan = [{"skill": "type_text", "text": "\n" + answers, "doc_pid": doc["pid"]}]
+                summary = f"type the answers in {doc.get('app') or 'your document'}"
+                tip = "\n\nI'll type them under \u201cAnswers:\u201d (or at the end), never over your questions."
+            else:
+                plan = ([{"skill": "open_app", "app": app}] if app else []) + [{"skill": "type_text", "text": answers}]
+                summary = f"type the answers{' in ' + app if app else ' where your cursor is'}"
+                tip = "\n\nClick where the answers should go (a text box or document) before you say OK."
         await send({"type": "token", "text": tip})
         try:
             await deps.link.request("skills", "run", {"plan": plan, "summary": summary, "preapproved": False},
@@ -871,9 +915,29 @@ class Orchestrator:
             return Reply(answers + str(r))
         done = f"\n\nDone: I {summary.replace('write', 'wrote').replace('type', 'typed')}. Check them over before you hand it in."
         await send({"type": "token", "text": done})
-        r = Reply("**Here's how I worked it out:**\n\n" + answers + tip + done)
+        r = Reply("**Here's how I worked it out:**\n\n" + answers + tip + done)  # (the chat already showed it)
         r.streamed = True
         return r
+
+    async def _fact_check_answer(self, question: str) -> str:
+        """A short homework answer, checked against a quick web search when web search is on (small models get some
+        facts wrong: 'Venus is closest to the sun')."""
+        from .websearch import web_search
+
+        sources = ""
+        if self.deps.permissions.enabled("web_search"):
+            try:
+                res = await asyncio.wait_for(web_search(question), 8)
+                sources = "\n".join(f"- {r.get('title', '')}: {r.get('snippet', '')}" for r in (res or [])[:4])[:1800]
+            except Exception:  # noqa: BLE001
+                sources = ""
+        prompt = (imagine.SHORT_ANSWER_WEB_PROMPT.format(q=question, sources=sources) if sources
+                  else imagine.SHORT_ANSWER_PROMPT.format(q=question))
+        try:
+            ans = await asyncio.wait_for(self._small_model(prompt, 40, role="medium"), 30)
+        except Exception:  # noqa: BLE001
+            return ""
+        return ans.strip().strip('"').rstrip(".")
 
     async def _make_plan(self, text: str, send, conv) -> Reply | None:
         """A big goal: a who-does-what plan, then "Want me to start?"."""
