@@ -10,6 +10,7 @@ when Roxxe starts thinking or doing something, or when it's clicked. Drag it any
 from __future__ import annotations
 
 import math
+import os
 import time
 
 from PySide6.QtCore import (QEasingCurve, QParallelAnimationGroup, QPoint, QPointF, QPropertyAnimation, Qt, QTimer,
@@ -19,7 +20,9 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 SIZE = 76          # window size (the blob itself is smaller, the rest is glow)
 MARGIN = 18
-QUIET_S = 30.0     # quiet seconds before it hides in the wall
+QUIET_S = float(os.environ.get("ROXXE_TUCK_S", "30"))  # quiet seconds before it slides into the wall
+PEEK_PX = 24       # how much of it still shows when it's tucked away (so you always know where it is)
+PEEK_OPACITY = 0.6
 CORNER_PX = 48     # the mouse this close to the corner pulls it back out
 NEAR_PX = 70       # the mouse this close to the orb (while it's out) keeps it out
 
@@ -74,10 +77,15 @@ class LiquidBubble(QWidget):
         return "left" if self._home.x() + SIZE / 2 < geo.center().x() else "right"
 
     def _hidden_pos(self) -> QPoint:
-        """Just past the edge of the screen: fully out of sight."""
+        """Tucked into the edge of the screen, with a little of it still peeking out."""
         geo = self._screen_full()
         y = max(geo.top(), min(self._home.y(), geo.bottom() - SIZE))
-        return QPoint(geo.left() - SIZE - 4 if self._side() == "left" else geo.right() + 4, y)
+        reach = SIZE // 2 - 22 + PEEK_PX + 12  # the blob (~44 px, a little squeezed) shows PEEK_PX past the edge
+        return QPoint(geo.left() - SIZE + reach if self._side() == "left" else geo.right() - reach, y)
+
+    def _near_peek(self, cur) -> bool:
+        p = self._hidden_pos()
+        return abs(cur.x() - (p.x() + SIZE / 2)) < SIZE / 2 + 30 and abs(cur.y() - (p.y() + SIZE / 2)) < SIZE / 2 + 20
 
     def _corner(self) -> QPoint:
         """The screen corner it comes back from (the top corner on its side)."""
@@ -116,8 +124,9 @@ class LiquidBubble(QWidget):
         if self.tucked or not self.tuck_enabled or self._press is not None:
             return
         self.tucked = True
-        self._morph(self._round, 0.0, 700, QEasingCurve.InCubic)
-        self._slide(self._hidden_pos(), 0.0, 750, QEasingCurve.InBack)
+        self._fast(True)
+        self._morph(self._round, 0.85, 800, QEasingCurve.InOutSine)  # a little squeezed against the wall, not gone
+        self._slide(self._hidden_pos(), PEEK_OPACITY, 900, QEasingCurve.InOutCubic)
 
     def come_out(self) -> None:
         """Pulled back out of the wall at the corner: it starts flat and thin, then springs round with a wobble."""
@@ -127,24 +136,28 @@ class LiquidBubble(QWidget):
         self.tucked = False
         if self._anim is not None:
             self._anim.stop()
-        corner = self._corner()
-        start = QPoint(corner.x() - (0 if self._side() == "left" else SIZE // 3) - (SIZE if self._side() == "left" else 0),
-                       corner.y())
-        self.move(start)
-        self.setWindowOpacity(0.0)
-        self._round = 0.0
-        self._morph(0.0, 1.0, 900, QEasingCurve.OutElastic)
-        self._slide(self._home, 1.0, 650, QEasingCurve.OutBack)
+        self._fast(True)
+        # slides straight out from where it was peeking: smooth, with a soft settle (no jumpy spring)
+        self._morph(self._round, 1.0, 700, QEasingCurve.OutBack)
+        self._slide(self._home, 1.0, 650, QEasingCurve.OutCubic)
+
+    def _fast(self, on: bool) -> None:
+        """60 frames a second while it moves (smooth), 30 while it just sits there breathing (light on the CPU)."""
+        want = 16 if on else 33
+        if self.timer.interval() != want:
+            self.timer.setInterval(want)
 
     def _tick(self) -> None:
         self._frame += 1
         pos = self.pos()
         self._vel += (min(1.0, (pos - self._last_pos).manhattanLength() / 25.0) - self._vel) * 0.35
         self._last_pos = pos
-        if self._frame % 3 == 0:
+        running = self._anim is not None and self._anim.state() == QParallelAnimationGroup.Running
+        self._fast(running or self._vel > 0.02 or self._press is not None)
+        if self._frame % (6 if self.timer.interval() == 16 else 3) == 0:
             self._check_tuck()
-        if not self.tucked or (self._anim is not None and self._anim.state() == QParallelAnimationGroup.Running):
-            self.update()  # nothing to draw while it's hidden in the wall
+        if not self.tucked or running or self._frame % 2 == 0:
+            self.update()  # tucked: it still breathes gently where it peeks out
 
     def _check_tuck(self) -> None:
         if not self.tuck_enabled:
@@ -157,7 +170,7 @@ class LiquidBubble(QWidget):
         if self.tucked:
             c = self._corner()
             in_corner = abs(cur.x() - c.x()) <= CORNER_PX and abs(cur.y() - c.y()) <= CORNER_PX
-            if in_corner or busy:
+            if in_corner or busy or self._near_peek(cur):
                 self.come_out()
             return
         home = self._home
