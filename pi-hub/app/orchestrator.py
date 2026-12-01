@@ -697,6 +697,17 @@ class Orchestrator:
             math_answer = quickmath.solve(text)
             if math_answer:
                 point_note = Reply(math_answer)  # plain math: instant, no AI needed
+        if point_note is None and not getattr(state, "nested", False):  # algebra, calculus...: exact, with the steps
+            from . import mathsolve
+
+            try:
+                solved = await asyncio.wait_for(asyncio.to_thread(mathsolve.solve, text), 12)
+            except Exception:  # noqa: BLE001
+                solved = None
+            if solved:
+                teach = bool(re.search(r"\b(?:teach|show\s+me\s+how|how\s+(?:do|would)\s+(?:i|you)|explain|step\s+by\s+step|"
+                                       r"steps|show\s+(?:your|the)\s+work|learn|help\s+me\s+(?:understand|with))\b", text, re.I))
+                point_note = Reply(mathsolve.format_answer(solved, teach))
         if point_note is None and conversation_id:  # "now divide that by 4": math on the last answer
             try:
                 follow = think.follow_up_math(text, self._last_answer(conversation_id))
@@ -1026,6 +1037,18 @@ class Orchestrator:
                     lines.append({"n": n, "question": q, "working": "", "answer": "", "words": True})
             order = [n for n, _ in imagine.page_questions(page)]
             lines.sort(key=lambda x: order.index(x["n"]) if x["n"] in order else 99)
+            from . import mathsolve
+
+            for x in lines:  # the math engine checks every question it can do (exact algebra, calculus...)
+                q = x.get("question") or ""
+                try:
+                    exact = mathsolve.solve(q) if q and not re.search(r"\b(?:how\s+many|how\s+much|how\s+far|costs?|"
+                                                                     r"price|miles|hours)\b", q, re.I) else None
+                except Exception:  # noqa: BLE001
+                    exact = None
+                if exact and exact.get("kind") != "evaluate" or (exact and not x.get("answer")):
+                    x["answer"], x["words"] = exact["answer"], False
+                    x["working"] = "; ".join(exact["steps"][1:3])[:160] if len(exact["steps"]) > 2 else x["working"]
             for x in lines:  # words answers ("the capital of Canada"): asked on their own, checked on the web
                 if x.get("words") and x.get("question"):
                     better = await self._fact_check_answer(x["question"])

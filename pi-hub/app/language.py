@@ -861,6 +861,10 @@ def describe(step: dict) -> str:
         return f"message {step['to']}"
     if k == "email_draft":
         return f"write an email to {step['to']}" + (f" about {step['subject']}" if step.get("subject") else "")
+    if k == "keys":
+        nice = str(step.get("keys", "")).replace("cmd", "\u2318").replace("shift", "\u21e7").replace("+", "")
+        return (f"{step['what'][:1].lower() + step['what'][1:]} ({nice.upper()})" if step.get("what")
+                else f"press {nice.upper()}")
     if k == "make_file":
         return f"make a file called \u201c{step.get('name')}\u201d" + (" and open it" if step.get("app") else "")
     if k == "reminder":
