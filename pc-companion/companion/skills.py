@@ -100,8 +100,8 @@ def best_app(name: str, apps: dict[str, str]) -> str | None:
 SKILL_NAMES = ("open_app", "play_music", "new_note", "type_text", "open_settings", "quit_app", "music_control",
                "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume",
                "dark_mode", "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
-               "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates")
-LOW_RISK = {"focus", "undo", "listen"}  # nothing to approve: it only watches which app is in front and nudges
+               "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates", "handwrite", "call_alerts")
+LOW_RISK = {"focus", "undo", "listen", "call_alerts"}  # nothing to approve: it only watches which app is in front and nudges
 HIGH_RISK = {"send_message", "empty_trash"}  # these always ask first, even with "Always allow"
 
 
@@ -171,6 +171,10 @@ def describe(step: dict) -> str:
         return "Quit " + (", ".join(step["apps"]) if step.get("apps") else "the apps you haven't used for an hour")
     if k == "move_window":
         return "Move this window to the other screen"
+    if k == "handwrite":
+        return "Write with the pen where your pointer is: " + str(step.get("text", ""))[:60]
+    if k == "call_alerts":
+        return "Listen for " + ", ".join(step.get("words", [])) + " in calls" if step.get("op") == "add" else "Call alerts"
     if k == "move_duplicates":
         return f"Move the extra copies of identical files in {step.get('folder', 'downloads').title()} into a Duplicates folder"
     if k == "listen":
@@ -308,6 +312,10 @@ class Skills:
             return None
         if k == "move_duplicates":
             return {"skill": "unmove", "ref": step}
+        if k == "handwrite":
+            return {"cant": "pen writing can be undone in the app (Command+Z)"}
+        if k == "call_alerts":
+            return None
         if k == "make_file":
             return {"cant": "the new file stays in Documents/Roxxe (delete it there if you don't want it)"}
         if k == "open_app":
@@ -449,6 +457,52 @@ class Skills:
             return f"no identical files in {folder.name}"
         step["_done"] = await asyncio.to_thread(tidy.apply, moves)
         return f"moved {len(step['_done'])} extra copies into {folder.name}/Duplicates (the originals stayed)"
+
+    async def handwrite(self, step: dict) -> str:
+        """Write with the pen (handwrite.py), starting where the mouse pointer is. Moving the mouse stops it."""
+        from . import handwrite
+
+        if sys.platform != "darwin":
+            raise SkillError("Writing with the pen works on a Mac.")
+        import Quartz
+
+        wait = float(step.get("wait_s", 0) or 0)
+        if wait:
+            self.app.bridge.voiceStatus.emit(f"Put your pointer where the writing should start: writing in {int(wait)} "
+                                             "seconds\u2026")
+            for _ in range(int(wait * 10)):
+                if self.app.actions.killed.is_set():
+                    return "stopped before writing"
+                await asyncio.sleep(0.1)
+        pos = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
+        strokes = handwrite.strokes(str(step.get("text", "")), pos.x, pos.y, float(step.get("size", 22)))
+        start = (pos.x, pos.y)
+
+        def stop():
+            return self.app.actions.killed.is_set()
+
+        n = await asyncio.to_thread(handwrite.draw, strokes, stop)
+        return f"wrote it with the pen ({n} strokes, starting at {int(start[0])}, {int(start[1])})"
+
+    async def call_alerts(self, step: dict) -> str:
+        """Words to ding for in calls (your name, a project...): add, list, or clear."""
+        words = list(self.app.settings.get("call_keywords") or [])
+        op = step.get("op")
+        if op == "add":
+            for w in step.get("words", []):
+                w = str(w).strip().lower()
+                if w and w not in words:
+                    words.append(w)
+            self.app.settings.set("call_keywords", words[-60:])
+            return "I'll ding you in calls when I hear: " + ", ".join(words)
+        if op == "clear":
+            self.app.settings.set("call_keywords", [])
+            return "Call alerts are off (no keywords)."
+        if op == "remove":
+            left = [w for w in words if w not in {str(x).lower() for x in step.get("words", [])}]
+            self.app.settings.set("call_keywords", left)
+            return "Now listening for: " + (", ".join(left) or "nothing")
+        return "In calls I ding you for: " + (", ".join(words) or "nothing yet (say \u201calert me when someone says my name\u201d)")
 
     async def listen(self, step: dict) -> str:
         """Listen & take notes (listen.py): start, or stop and write the notes."""

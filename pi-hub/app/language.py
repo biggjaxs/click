@@ -21,7 +21,8 @@ from .intents import _clean_song, _expand, settings_pane, strip_clicky
 ALLOWED = {"open_app", "quit_app", "open_settings", "play_music", "music_control", "new_note", "type_text",
            "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume", "dark_mode",
            "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
-           "night_shift", "undo", "routine", "sleep", "organize_files", "quit_apps", "move_window", "listen", "move_duplicates"}
+           "night_shift", "undo", "routine", "sleep", "organize_files", "quit_apps", "move_window", "listen", "move_duplicates",
+           "handwrite", "call_alerts"}
 
 
 @dataclass

@@ -382,6 +382,10 @@ class App:
                                "turns the talk into text on this Mac and keeps only the summary: the sound is never "
                                "saved. (With headphones it only hears your side.)")
         yes = box.addButton("Yes, summarize it", QMessageBox.ButtonRole.AcceptRole)
+        kw = self.calls.keywords()
+        only = box.addButton("Just ding me", QMessageBox.ButtonRole.ActionRole) if kw else None
+        if kw:
+            box.setInformativeText(box.informativeText() + f"\n\n\U0001F514 I'll also ding you when I hear: {', '.join(kw[:8])}.")
         box.addButton("Not this time", QMessageBox.ButtonRole.RejectRole)
         never = box.addButton("Stop asking", QMessageBox.ButtonRole.DestructiveRole)
         box.setWindowFlag(Qt.WindowStaysOnTopHint, True)
@@ -395,6 +399,12 @@ class App:
                 self.calls.begin()
                 self.notify("Roxxe is listening to summarize this call. Menu bar > Stop and summarize this call "
                             "to finish early.")
+            elif only is not None and box.clickedButton() is only:
+                if not (self.voice and self.voice.model_ready()):
+                    self.notify("Roxxe's speech model isn't downloaded yet: talk to Roxxe once (mic button) first.")
+                    return
+                self.calls.begin(alerts_only=True)
+                self.notify("Listening only for your keywords in this call (nothing is saved).")
             elif box.clickedButton() is never:
                 self.settings.set("call_summaries", False)
                 try:

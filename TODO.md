@@ -3,6 +3,31 @@
 Written after v1.26 (build-53), updated for v1.32. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
+## v1.33: fortune cookie, call dings, big plans, video to action, homework
+
+Done:
+- Morning fortune cookie: once a day before noon a card says "Your fortune cookie is ready", and "open my fortune
+  cookie" works any time (same fortune all day, plus lucky numbers).
+- Call dings: "ding me when someone says my name / budget / the launch". Roxxe also listens for related words, matches
+  plurals and close spellings ("Jaxon" for "Jackson"), plays a ding and shows what was said. It still asks on every
+  call; the new "Just ding me" choice only listens for your words and keeps nothing.
+- Big goals: "help me start a dropshipping business" (or any project) gets a step-by-step plan that says who does each
+  step. On "yes", Roxxe does its steps (research into a spreadsheet, writing in Pages, web searches, reminders) and your
+  steps go on your to-do list. It's honest about money: no promises of profit.
+- Video to action: after you watch a how-to YouTube video for at least 3 minutes, a card asks "Want me to help you
+  actually do it?". Roxxe reads the video's captions and makes the same kind of plan. This works for any topic.
+- Homework: "do my homework in Pages" or "... with the pen in GoodNotes". Roxxe reads the questions on screen, shows
+  the working, then types the answers, or writes them as real pen strokes where your pointer is. Moving the mouse or
+  pressing Stop stops it.
+
+Limits:
+- The plan uses the small model on the Mac, so it takes 10 to 30 seconds. Its steps are only as good as that model.
+- Homework answers come from the medium model: check them, especially long math.
+- Pen writing uses a plain single-line font (it looks neat, not like your own handwriting), and the app must accept
+  mouse drawing.
+- Call dings come from the 8-second transcription pieces, so a ding arrives about 5 to 15 seconds after the word is
+  said. With headphones, Roxxe only hears your side.
+
 ## v1.32: smarter, current, and much more helpful on its own
 
 Measured (4-core test box): first word within 1 s for 28/28, complete answer under 2 s for 24/28 (median 1.2 s);

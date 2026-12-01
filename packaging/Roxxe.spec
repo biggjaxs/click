@@ -39,7 +39,7 @@ hiddenimports = (
 )
 # Packages that load parts of themselves dynamically or read their own metadata at runtime.
 for pkg in ("ddgs", "pypdf", "docx", "openpyxl", "Vision", "Quartz", "ApplicationServices", "AppKit", "pynput",
-            "sounddevice", "_sounddevice_data"):
+            "sounddevice", "_sounddevice_data", "HersheyFonts", "youtube_transcript_api"):
     try:
         d, b, h = collect_all(pkg)
         datas += d

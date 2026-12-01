@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -21,6 +22,7 @@ from pathlib import Path
 log = logging.getLogger("click.calls")
 
 CHUNK_S = 30.0
+ALERT_CHUNK_S = 8.0  # with keywords to listen for, shorter pieces so the ding comes within seconds
 GONE_S = 20.0  # the call's window has been gone this long: the call is over
 
 # (app name pattern, window title pattern): a window that means a call is happening right now
@@ -94,7 +96,8 @@ class CallWatcher:
                 self.finish()
 
     # ---- listening (only after the person said yes) ----------------------------------------------------------------
-    def begin(self) -> None:
+    def begin(self, alerts_only: bool = False) -> None:
+        self.alerts_only = alerts_only
         if self.recording:
             return
         self.recording = True
@@ -117,7 +120,7 @@ class CallWatcher:
                 while not self._stop_rec.is_set():
                     data, _ = stream.read(rate // 10)
                     buf.append(data.copy())
-                    if time.time() - t0 >= CHUNK_S:
+                    if time.time() - t0 >= (ALERT_CHUNK_S if self.keywords() else CHUNK_S):
                         self._transcribe(np.concatenate(buf), rate)
                         buf, t0 = [], time.time()
         except Exception as exc:  # noqa: BLE001 - no microphone access...
@@ -144,10 +147,29 @@ class CallWatcher:
             text = clean_transcript(r.stdout)
             if text and len(text.split()) > 2:
                 self.transcript.append(text)
+            if text:
+                self._check_keywords(text)
         except Exception:  # noqa: BLE001
             pass
         finally:
             wav.unlink(missing_ok=True)  # the sound is never kept
+
+    # ---- dings for your name and keywords -------------------------------------------------------------------------
+    def keywords(self) -> list[str]:
+        return [str(w).lower() for w in (self.app.settings.get("call_keywords") or []) if str(w).strip()]
+
+    def _check_keywords(self, text: str) -> None:
+        hits = find_keywords(text, self.keywords())
+        now = time.time()
+        last = self.__dict__.setdefault("_dinged", {})
+        for word, context in hits:
+            if now - last.get(word, 0) < 60:
+                continue  # once a minute per word
+            last[word] = now
+            ding()
+            self.app.bridge.companionOffer.emit({"kind": "call_alert", "say": f"\U0001F514 Someone said \u201c{word}\u201d: "
+                                                 f"\u2026{context}\u2026", "label": "", "question": "ok", "info": True,
+                                                 "at": now, "rect": None, "stay_s": 15})
 
     def finish(self) -> None:
         """The call ended (or Stop and summarize): send the words to be summarized, forget them here."""
@@ -162,9 +184,62 @@ class CallWatcher:
         self.app.bridge.indicator.emit("listen", False)
         words = " ".join(self.transcript).strip()
         self.transcript = []
+        if getattr(self, "alerts_only", False):
+            return  # only listened for keywords: nothing to summarize, nothing kept
         if len(words.split()) < 15:
             self.app.bridge.voiceStatus.emit("The call was too short (or too quiet) to summarize.")
             return
         self.app.server.send_event_threadsafe("system", "call_summary", {
             "app": call or "the call", "started": self.started, "ended": time.time(), "transcript": words[:60000]})
         self.app.bridge.voiceStatus.emit("Writing your call summary…")
+
+
+def _norm(w: str) -> str:
+    w = w.lower().strip(".,!?;:'\"()")
+    for suf in ("'s", "ing", "ed", "es", "s"):
+        if len(w) > len(suf) + 2 and w.endswith(suf):
+            return w[: -len(suf)]
+    return w
+
+
+def _sound(w: str) -> str:
+    """A rough 'sounds like' key, so 'Jaxon' matches 'Jackson' and 'Kris' matches 'Chris'."""
+    w = w.lower()
+    for a, b in (("ck", "k"), ("x", "ks"), ("ph", "f"), ("ch", "k"), ("c", "k"), ("q", "k"), ("z", "s"), ("y", "i")):
+        w = w.replace(a, b)
+    key = w[:1] + re.sub(r"[aeiouhw]", "", w[1:])
+    return re.sub(r"(.)\1+", r"\1", key)
+
+
+def find_keywords(text: str, keywords: list[str]) -> list[tuple[str, str]]:
+    """(keyword, the words around it) for each keyword heard. Forgiving: plurals and -ing forms, and names that
+    speech-to-text spells a little differently ("Jaxon" for "Jackson")."""
+    import difflib
+
+    words = re.findall(r"[\w']+", text or "")
+    normed = [_norm(w) for w in words]
+    out = []
+    for kw in keywords:
+        parts = [_norm(p) for p in kw.split()]
+        if not parts:
+            continue
+        n = len(parts)
+        for i in range(len(normed) - n + 1):
+            window = normed[i:i + n]
+            same = all(a == b or (len(b) >= 4 and (difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+                                                   or _sound(a) == _sound(b)))
+                       for a, b in zip(window, parts))
+            if same:
+                lo, hi = max(0, i - 6), min(len(words), i + n + 6)
+                out.append((kw, " ".join(words[lo:hi])))
+                break
+    return out
+
+
+def ding() -> None:
+    """A soft 'ding' (macOS's Glass sound)."""
+    try:
+        if sys.platform == "darwin":
+            subprocess.Popen(["afplay", "/System/Library/Sounds/Glass.aiff"])
+    except Exception:  # noqa: BLE001
+        pass

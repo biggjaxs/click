@@ -40,6 +40,25 @@ READING = re.compile(
     r"magazine|journal|research|paper|arxiv|stack overflow|learn", re.I)
 
 
+_HOWTO = re.compile(r"\bhow\s+(?:to|i|we)\b|tutorial|guide|step[- ]by[- ]step|for beginners|beginner'?s?|learn|"
+                    r"\bmake\b|\bbuild\b|\bstart(?:ing)?\b|\bcreate\b|\bdiy\b|recipe|\bcook|\bfix\b|\bset ?up\b|"
+                    r"course|explained|masterclass|tips|\bways? to\b|\bgrow\b|\bearn\b|business|side hustle", re.I)
+_NOT_HOWTO = re.compile(r"official (?:music )?video|lyrics?|\btrailer\b|\bmv\b|\bft\.|\bfeat\.|reaction|prank|"
+                        r"highlights|#shorts|\blive stream\b|asmr", re.I)
+
+
+def video_title(title: str) -> str:
+    return re.sub(r"^\(\d+\)\s*", "", re.sub(r"\s[-–|]\s*YouTube$", "", title or "")).strip()
+
+
+def howto_video(app: str, title: str) -> bool:
+    """A YouTube video that teaches how to do something (any topic), not music, trailers or entertainment."""
+    if app not in BROWSERS or not re.search(r"\s[-–|]\s*YouTube$", title or ""):
+        return False
+    t = video_title(title)
+    return len(t.split()) >= 3 and bool(_HOWTO.search(t)) and not _NOT_HOWTO.search(t)
+
+
 def judge_content(app: str, title: str) -> str | None:
     """Is this worth offering a summary for? 'video', 'article' or None.
     Long YouTube videos and real articles: yes. Shorts, social feeds, messages, email, search, shopping: no."""
@@ -162,6 +181,7 @@ class Brain:
     GAP = 20 * 60
     DAILY_MAX = 15
     URGENT = {"battery", "meeting"}
+    TIMELY = {"video_do"}  # right after the moment, or it's pointless: skips the gap between offers
 
     def __init__(self, app, tick: float = 4.0):
         self.app = app
@@ -178,6 +198,9 @@ class Brain:
         self.cooldown: dict[str, float] = {}
         self.pending: dict | None = None
         self.day_seen = ""
+        self.fortune_day = ""
+        self.video_done: dict | None = None   # a how-to video they just finished watching
+        self.video_url = ""
         self.last_calendar = 0.0
         self.last_inventory = 0.0
         self.last_used: dict[str, float] = {}   # app -> when it was last in front (for "quit the apps I'm not using")
@@ -272,7 +295,18 @@ class Brain:
             if getattr(app, "habits", None) is not None and (name, title) != self.front and name != self.front[0]:
                 app.habits.saw(name, now)
         if (name, title) != self.front:
+            prev, watched = self.front, now - self.since
+            if howto_video(*prev) and watched >= 180:
+                self.video_done = {"title": video_title(prev[1]), "url": self.video_url, "at": now}
+            self.video_url = ""
             self.front, self.since = (name, title), now
+        elif howto_video(name, title) and not self.video_url and now - self.since >= 60:
+            try:
+                from .screenmem import browser_url
+
+                self.video_url = browser_url(name) or "-"
+            except Exception:  # noqa: BLE001
+                self.video_url = "-"
         if idle < 120:
             key = (name, title[:120])
             self.minute[key] = self.minute.get(key, 0.0) + self.tick
@@ -336,7 +370,7 @@ class Brain:
         relaxed = now - self.last_offer >= gap and self.offers_today[1] < daily
         cands = self._candidates(now, name, title)
         for kind_, label, question, say in cands:
-            if kind_ not in self.URGENT and not relaxed:
+            if kind_ not in self.URGENT and kind_ not in self.TIMELY and not relaxed:
                 continue
             if self.muted(kind_) or now - self.cooldown.get(kind_, float("-inf")) < self._cool(kind_):
                 continue
@@ -392,6 +426,18 @@ class Brain:
         if drift > 20 * 60 and 8 <= hour < 22:
             cands.append(("focus", "Focus for 25 minutes", "help me focus for 25 minutes",
                           "Lots of scrolling lately. Want a 25-minute focus timer?"))
+        vd = self.video_done
+        if vd and now - vd["at"] < 15 * 60:
+            self.video_done = None
+            url = vd["url"] if vd["url"].startswith("http") else ""
+            cands.append(("video_do", "Yes, let's do it",
+                          f"help me do what this video shows: \u201c{vd['title']}\u201d {url}".strip(),
+                          f"That video on \u201c{vd['title'][:70]}\u201d sounded good. Want me to help you actually "
+                          "do it? I'll make a step-by-step plan and do the parts I can."))
+        if today != self.fortune_day and 5 <= hour < 12 and now - getattr(self, "_began_at", now) >= 60:
+            self.fortune_day = today
+            cands.append(("fortune", "Crack it open", "open my fortune cookie",
+                          "Good morning! Your fortune cookie is ready \U0001F960"))
         if today != self.day_seen and 5 <= hour < 12:
             self.day_seen = today
             cands.append(("briefing", "Good morning briefing", "good morning", "Good morning! Want your briefing?"))
