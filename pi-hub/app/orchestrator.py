@@ -2488,8 +2488,14 @@ class Orchestrator:
         max_rounds = 3 if self.fast else deps.cfg.max_tool_rounds
         messages = [{"role": "system", "content": self._system_prompt(source, bool(tools))}]
         messages += self._history(conversation_id, incognito_key)
-        context = self._context_block(recalled, conversation_id, bool(tools), screen)
-        last = {**messages[-1], "content": f"{context}\n\n{messages[-1]['content']}"
+        if kind in ("explain", "fact") and not tools and not screen and not recalled.get("relevant") \
+                and not re.search(r"\b(?:my|me|i|i'?m|today|now|tonight|this|here|computer|mac|screen)\b", text, re.I):
+            # "why do cats purr?": general knowledge needs no time, habits or Mac details, and every extra word has to
+            # be read first (the 3B model reads ~90 words a second on an Intel Mac), so leave the block out
+            context = ""
+        else:
+            context = self._context_block(recalled, conversation_id, bool(tools), screen)
+        last = {**messages[-1], "content": (f"{context}\n\n" if context else "") + messages[-1]["content"]
                 + (f"\n\n{memory_note}" if memory_note else "")}
         if images and source == "pc":
             last["images"] = images
