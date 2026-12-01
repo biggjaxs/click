@@ -109,8 +109,17 @@ _SHORT_TIMES = [(r"\b(?:tmrw|tmr|tmw|tmrrw|tomoz|2moro|2morrow|tommorow|tomorow|
                 (r"\b(?:tonite|2nite|tonigh)\b", "tonight"), (r"\bl8r\b", "later"), (r"\b2day\b", "today")]
 
 
+_TEXTSPEAK = [  # texting shorthand in the request part ("remind me 2 call grandma", "can u open notes")
+    (r"\b(me|want|need|have|going|got|time|how)\s+2\s+(?=[a-z])", r"\1 to "), (r"^(can|could|will|would)\s+u\b", r"\1 you"),
+    (r"\b(pls|plz|plez)\b", "please"), (r"\b(?:2moro|2morrow|tmrw|tmr|tmro|tomoro|tommorow|tomorow)\b", "tomorrow"),
+    (r"\b(?:2nite|tonite)\b", "tonight"), (r"^(remind|tell|show|text|help)\s+(?:me|mi)\s+2\b", r"\1 me to"),
+]
+
+
 def rewrite(text: str) -> str:
     t = strip_clicky(text.strip())
+    for pat, rep in _TEXTSPEAK:
+        t = re.sub(pat, rep, t, flags=re.I)
     for pat, rep in _SHORT_TIMES:
         t = re.sub(pat, rep, t, flags=re.I)
     t = re.sub(r"\s+", " ", t)
@@ -585,8 +594,11 @@ def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
     if re.match(r"^play\s+(?:some\s+)?music$", low):
         return [{"skill": "open_app", "app": "Music"}, {"skill": "music_control", "action": "play"}]
     # new note (optionally with its contents)
-    m = re.match(rf"^(?:make|create|start|add|open|write|take|do|give|get|need|want)\s+{_NOTE_WORDS}"
+    m = re.match(rf"^(?:(?:make|create|start|add|open|write|take|do|give|get|need|want)\s+)?{_NOTE_WORDS}"
                  rf"(?P<rest>(?:\s*[,:]?\s+.+)?)$", c, re.I)
+    if m and not re.match(r"^(?:make|create|start|add|open|write|take|do|give|get|need|want)\b", low) and not (
+            re.match(r"^(?:a\s+|an\s+)?(?:new|quick|blank)\s+notes?\b", low) or m.group("rest")):
+        m = None  # "notes" on its own isn't "make a note"; "new note called groceries" / "a note saying hi" are
     if m and re.search(r"\bnotes?\b", low) and (m.group("rest") or not re.match(r"^open\s+notes?(?:\s+app)?$", low)):
         step = {"skill": "new_note"}
         rest = m.group("rest").strip(" ,:")
@@ -836,6 +848,8 @@ def describe(step: dict) -> str:
     if k == "email_draft":
         return f"write an email to {step['to']}" + (f" about {step['subject']}" if step.get("subject") else "")
     if k == "reminder":
+        if step.get("text") == "Timer done":  # "set a timer for 10 minutes"
+            return "set a timer" + (f" that goes off {step['when_text']}" if step.get("when_text") else "")
         return f"remind you to {step['text']}" + (f" {step['when_text']}" if step.get("when_text") else "")
     if k == "volume":
         return {"up": "turn the volume up", "down": "turn the volume down", "mute": "mute",

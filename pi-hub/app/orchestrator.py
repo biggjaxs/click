@@ -683,6 +683,8 @@ class Orchestrator:
                 point_note = Reply(follow)
         if not getattr(state, "route", None):
             state.route = think.classify(text, follow_up=bool(typed_in))
+        if point_note is None and think.day_riddle(text):
+            point_note = Reply(think.day_riddle(text))  # "Monday is two days after which day?": calendar math
         if point_note is None:
             clock = think.time_in(text)  # "what time is it in tokyo": the clock knows, the AI doesn't
             if clock:

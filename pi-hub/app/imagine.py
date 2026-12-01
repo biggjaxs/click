@@ -270,7 +270,7 @@ YES = re.compile(r"^\s*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|let'?s\s+(?:go|do\s+it
 _HOMEWORK = re.compile(
     r"\b(?:do|finish|complete|answer|solve|work\s+out|help\s+me\s+(?:with|do|finish))\s+(?:all\s+)?(?:of\s+)?"
     r"(?:my|this|the|these|those)\s+(?:math\s+|maths\s+|science\s+|english\s+|history\s+)?"
-    r"(?:homework|worksheet|assignment|questions?|problems?|exercises?|quiz)\b", re.I)
+    r"(?:homework|hw|homeworks|worksheet|assignment|questions?|problems?|exercises?|quiz)\b", re.I)
 
 
 def parse_homework(text: str) -> dict | None:

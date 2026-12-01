@@ -133,8 +133,8 @@ STYLE = {
     "fact": ("Answer in one short sentence (under 20 words).", "medium", 50),
     "personal": ("This is about the user. Answer ONLY from the context and memories above. If they don't say, "
                  "say you don't know (never guess about the user). One short sentence, talking to them as 'you' "
-                 "('your dentist is...').", "chat", 50),
-    "explain": ("Answer in two short sentences (under 30 words), plain and simple. They can ask for more.", "chat", 50),
+                 "('your dentist is...').", "medium", 50),
+    "explain": ("Answer in two short sentences (under 30 words), plain and simple. They can ask for more.", "medium", 50),
     "chat": ("Answer in one or two short sentences (under 20 words).", "chat", 40),
     "followup": ("Answer in one short sentence, using the conversation above.", "chat", 50),
     "current": ("", "medium", 90),
@@ -147,6 +147,29 @@ STYLE = {
 
 # no randomness where there's one right answer (facts, the user's own things, exact formats)
 EXACT = {"fact", "personal", "format", "word_problem", "reasoning", "followup", "notes"}
+
+
+_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+_NUMWORD = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+            "ten": 10, "a": 1}
+
+
+def day_riddle(text: str) -> str | None:
+    """'Monday is two days after which day?' / 'what day is 3 days after Friday?': calendar math, done exactly."""
+    t = (text or "").lower()
+    n_re = r"(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a)"
+    m = re.search(rf"\b(?P<d>{'|'.join(_DAYS)})\s+is\s+{n_re}\s+days?\s+(?P<w>after|before)\s+(?:which|what)\s+day", t)
+    if m:
+        n = int(m.group(2)) if m.group(2).isdigit() else _NUMWORD[m.group(2)]
+        i = _DAYS.index(m.group("d")) + (-n if m.group("w") == "after" else n)
+        return f"{_DAYS[i % 7].capitalize()}."
+    m = re.search(rf"\b(?:what|which)\s+day\s+(?:is|will\s+it\s+be)\s+{n_re}\s+days?\s+(?P<w>after|before|from)\s+"
+                  rf"(?P<d>{'|'.join(_DAYS)})\b", t)
+    if m:
+        n = int(m.group(1)) if m.group(1).isdigit() else _NUMWORD[m.group(1)]
+        i = _DAYS.index(m.group("d")) + (n if m.group("w") in ("after", "from") else -n)
+        return f"{_DAYS[i % 7].capitalize()}."
+    return None
 
 
 def style_for(kind: str) -> tuple[str, str, int]:
