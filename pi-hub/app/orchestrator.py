@@ -1252,6 +1252,7 @@ class Orchestrator:
                 from .websearch import fetch_page, scrub_query, web_search
 
                 await send({"type": "tool", "name": "web", "status": "running", "caption": f"Researching {topic}"})
+                await send({"type": "token", "text": f"*Searching the web for {topic}\u2026*\n"})
                 results = []
                 if deps.permissions.enabled("web_search"):
                     try:
@@ -1259,6 +1260,9 @@ class Orchestrator:
                     except Exception:  # noqa: BLE001
                         results = []
                 src = []
+                if results:
+                    await send({"type": "token", "text": f"*Reading {min(len(results), 5)} sources and writing your brief "
+                                                         "(about a minute)\u2026*\n\n"})
                 for i, r in enumerate(results[:5], 1):
                     body = r.get("snippet", "")
                     if i <= 2:
@@ -1271,10 +1275,14 @@ class Orchestrator:
                 await send({"type": "tool", "name": "web", "status": "done"})
                 if not src:
                     return None  # offline: the normal answer (and its 2024 note) instead
-                brief = await model(assist.RESEARCH_PROMPT.format(today=dt.date.today().strftime("%B %-d, %Y"),
-                                                                  topic=topic, sources="\n\n".join(src)), 600)
+                brief = await self._small_model(  # written where you can watch it, word by word
+                    assist.RESEARCH_PROMPT.format(today=dt.date.today().strftime("%B %-d, %Y"), topic=topic,
+                                                  sources="\n\n".join(src)), 600, role="medium", show=send)
                 links = "\n".join(f"[{i}] [{r.get('title', '')[:70]}]({r.get('url', '')})" for i, r in enumerate(results[:5], 1))
-                return Reply(f"{brief}\n\n**Sources**\n{links}")
+                await send({"type": "token", "text": f"\n\n**Sources**\n{links}"})
+                r = Reply(f"{brief}\n\n**Sources**\n{links}")
+                r.streamed = True
+                return r
             if kind == "software":
                 installed = ", ".join((db.get_setting("installed_apps", []) or [])[:80])
                 return Reply(await model(assist.SOFTWARE_PROMPT.format(q=text, installed=installed or "unknown"), 260))
