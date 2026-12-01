@@ -393,3 +393,11 @@ body.tile { background: radial-gradient(1200px 600px at 100% -10%, color-mix(in 
 @media (prefers-reduced-motion: reduce) { .msg, .step { animation: none; } .home-card:hover { transform: none; } }
 .home-section { margin: 22px 0 4px; font-size: 1.05em; }
 .home-card .btn { margin-top: 6px; }
+
+/* Roxxe's questions: tap an answer */
+.choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.choice { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 999px;
+  padding: 7px 14px; font: inherit; font-size: .92em; cursor: pointer; transition: background .15s, border-color .15s; }
+.choice:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface-2)); }
+.choice:disabled { opacity: .45; cursor: default; }
+.choice.picked { opacity: 1; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); }

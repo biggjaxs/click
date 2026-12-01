@@ -539,6 +539,14 @@ class Orchestrator:
             await send({"type": "conversation", "id": conversation_id})
         task_id = uuid.uuid4().hex[:12]
 
+        pending_q = self.__dict__.setdefault("_clarify", {}).pop(conversation_id or 0, None)
+        if pending_q and len(text.split()) <= 12 and not re.match(r"^(?:never\s*mind|cancel|forget\s+it|stop)\b", text, re.I):
+            if re.match(r"^\s*(?:no\s+(?:set\s+)?time|whenever|any\s*time|no\s+date|none|just\s+a\s+to-?do)\b", text, re.I):
+                text = pending_q["template"].replace("{a}", "").strip()
+                self._skip_clarify = True  # "No set time": save it without one, don't ask again
+            else:
+                text = pending_q["template"].format(a=text.strip().rstrip(".!"))  # their answer completes the request
+            self._turn_text = text
         plan_offer = self.__dict__.setdefault("_plan_offer", {}).pop(conversation_id or 0, None)
         if plan_offer and imagine.YES.match(text) and not getattr(state, "nested", False):
             return await self._start_plan(plan_offer, send=send, conversation_id=conversation_id,
@@ -629,6 +637,8 @@ class Orchestrator:
                 point_note = await self._study(kind, text, send, conversation_id)  # flashcards / practice test
         if point_note is None:
             point_note = await self._weather(text, conversation_id)  # real weather, never guessed
+        if point_note is None and not getattr(state, "nested", False):
+            point_note = await self._clarify_if_needed(text, conversation_id, send)  # ask instead of guessing
         if point_note is None and backend.source == "pc":
             point_note = await self._find_duplicates(text)  # "find duplicate files": list them, move nothing
         if point_note is None and backend.source == "pc" and SCREEN_WHAT_RE.match(text) \
@@ -780,7 +790,7 @@ class Orchestrator:
                 point_note = Reply("I don't know that one: you haven't told me, and it isn't in my memory. "
                                    "Tell me and I'll remember it.")
         if isinstance(point_note, Reply):
-            answer, source, model = str(point_note), "pc", "clicky"
+            answer, source, model = str(point_note), "pc", "Roxxe"
             tool_log = {"calls": [], "images": [], "first_ms": int((time.perf_counter() - t_start) * 1000)}
             if not getattr(point_note, "streamed", False):
                 await send({"type": "token", "text": answer})
@@ -842,6 +852,43 @@ class Orchestrator:
             return await self._homework(hw, send)
         if imagine.is_goal(text) and not self._really_a_command(text):
             return await self._make_plan(text, send, conv)
+        return None
+
+    async def _ask(self, conv, send, question: str, template: str, options: list[str] | None = None) -> "Reply":
+        """Ask a short question (with tap-to-answer choices); the answer fills {a} in `template`."""
+        self.__dict__.setdefault("_clarify", {})[conv or 0] = {"template": template}
+        if options:
+            await send({"type": "choices", "options": options[:6]})
+        return Reply(question)
+
+    async def _clarify_if_needed(self, text: str, conv, send) -> "Reply | None":
+        """When a request is missing something important, ask (like a person would) instead of guessing."""
+        if getattr(self, "_skip_clarify", False):
+            self._skip_clarify = False
+            return None
+        t = text.strip().rstrip("?.! ")
+        task = language.plan(t, language.DialogState())
+        if task and len(task["plan"]) == 1:
+            st = task["plan"][0]
+            if st.get("skill") == "reminder" and not st.get("when") and st.get("text") and st.get("text") != "Timer done":
+                what = st["text"]
+                return await self._ask(conv, send, f"When should I remind you to {_yours(what)}?",
+                                       f"remind me to {what} {{a}}",
+                                       ["In 1 hour", "Tonight at 7", "Tomorrow morning", "Tomorrow at 5 pm", "No set time"])
+            if st.get("skill") == "open_file" and len(str(st.get("query", "")).strip()) <= 3:
+                return await self._ask(conv, send, "Which file should I open? Tell me a word from its name.",
+                                       "open the file {a}")
+        m = re.match(r"^(?:(?:can|could)\s+(?:you|u)\s+|please\s+)?(?:send|write|draft|text|message)\s+(?:an?\s+)?"
+                     r"(?P<k>email|e-mail|text|message|someone|somebody)(?:\s+(?:to\s+)?(?:someone|somebody))?$", t, re.I)
+        if m:
+            kind = "email" if m.group("k").lower().startswith("e") else "text"
+            return await self._ask(conv, send, f"Who should the {kind} go to, and what should it say?",
+                                   ("write an email to {a}" if kind == "email" else "text {a}"))
+        m = re.match(r"^(?:help\s+me\s+|i\s+want\s+to\s+|i\s+wanna\s+|how\s+(?:do|can)\s+i\s+)(?:start|open|launch|make|run)\s+"
+                     r"(?:a|my\s+own|an)\s+(?:small\s+|online\s+|new\s+)?(?:business|company|side\s+hustle|startup)$", t, re.I)
+        if m:
+            return await self._ask(conv, send, "Happy to help! What kind of business?", "help me start a {a} business",
+                                   ["Online store", "Lawn care", "Baking", "Tutoring", "Social media"])
         return None
 
     async def _screen_material(self) -> tuple[str, str]:

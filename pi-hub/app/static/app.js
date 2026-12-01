@@ -236,6 +236,20 @@ function handleEvent(ev) {
     case "token":
       if (!msg) return;
       msg.text += ev.text; scheduleRender(msg); break;
+    case "choices": {  // Roxxe asks something: tap an answer (or just type one)
+      const box = el("div", { class: "choices" });
+      for (const label of ev.options || []) {
+        const b = el("button", { class: "choice", type: "button" }, label);
+        b.addEventListener("click", () => {
+          box.querySelectorAll("button").forEach(x => { x.disabled = true; });
+          b.classList.add("picked");
+          submit(label);
+        });
+        box.append(b);
+      }
+      if (msg) msg.content.after(box); else $("#messages").append(box);  // under the question
+      scrollDown(); break;
+    }
     case "notice":
       (msg ? msg.extras : $("#messages")).append(el("div", { class: "notice" }, icon("info"), ev.text)); scrollDown(); break;
     case "tool": {
