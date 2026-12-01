@@ -23,6 +23,7 @@ FACTS = ["my favorite color is green", "My name is Jaxon", "I'm 14 years old", "
     ("what school do i go to", "You go to Lincoln Middle School."),
     ("what is my dogs name", "Your dog's name is Biscuit."),
     ("whats my dog name", "Your dog's name is Biscuit."),
+    ("what's my dog called?", "Your dog's name is Biscuit."),
 ])
 def test_answers_from_saved_facts(q, expect):
     assert think.fact_answer(q, FACTS) == expect

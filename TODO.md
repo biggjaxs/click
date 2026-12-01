@@ -27,8 +27,22 @@ Fixed:
 - Tidying folders and moving duplicates always ask first, even with "Always allow" (209 files in Downloads were
   sorted on Dec 1 at 6:55 without a question).
 
+Smarter (Phase 3, measured with tools/evals/bench.py, "before-v135" vs "after-v135"):
+- Smarts 30/33 -> 32/33 (3B model for explanations and personal answers; exact day math; homework/word problems
+  with the calculator). Memory 6/6, instant. Follow-ups 7/10 questions, 7/7 actions.
+- 113 real-world phrasings (typos, slang, "remind me 2", "can u", "tmrw") all reach the right feature (tests).
+- Trade-off: explanation answers start in about 1.0-1.2 s on the 3B model (quick questions stay at about 0.5 s);
+  first word under 1 s went 26/28 -> 23/28. The owner decides: smarter or faster explanations.
+- The opt-in online "smart brain" is written up in docs/smart-brain-proposal.md (not built; waiting for a yes).
+
+Polish (Phase 4): mini chat and full chat checked on screen (nothing cut off; long words, tables and code wrap or
+scroll); scrollbar only shows on hover; suggestion cards at most every 30 min and 10 a day, mostly-dismissed cards
+stop, the low-battery card only comes back if the battery drops further; Stop ends research, lessons and plans in
+0.2-0.3 s.
+
 Not checked yet (need a real call, the microphone, a video, or an hour of use): call summaries and dings in a call,
-listen & take notes, the video-to-action card, pen homework, suggestion pacing, the Ctrl+Alt+Esc key.
+listen & take notes, the video-to-action card, pen homework, the Ctrl+Alt+Esc and Cmd+Shift+Space keys
+(they need the installed app's keyboard permission; the test copy run from the folder doesn't have it).
 Limits: answers are still from small local models (3B at best): facts can be wrong and research briefs mix things up.
 Pages, Numbers, Spotify and GoodNotes aren't installed on this Mac, so they weren't tested.
 

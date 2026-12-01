@@ -69,11 +69,12 @@ this folder, quitting the installed app), `tools/live/wait-ready.sh`, then `tool
 chat window) and `tools/live/lessons_check.py` (where the pointer really lands).
 
 Still open:
-1. **It's not smart enough.** Small local models (1.5B answers everyday chat, 3B for facts/homework). Plan: measure
-   (bench.py "before-v135": speed 26/28 first word < 1 s; smarts 30/33), pick better model sizes per question, and
-   offer an opt-in online "smart brain" for hard jobs. ASK the owner before anything that costs money or sends data.
+1. **Smarts are limited by the small local models.** v1.35: smarts 30/33 -> 32/33, but explanations on the 3B model
+   start in about 1.0-1.2 s (owner to choose smarter vs faster). The opt-in online "smart brain"
+   (docs/smart-brain-proposal.md) is NOT built: ASK the owner first (it costs money and sends some requests off the Mac).
 2. **Not checked on the Mac**: call summaries/dings in a real call, listen & take notes, video-to-action, pen
-   homework, suggestion pacing over an hour, Ctrl+Alt+Esc, the mini chat (tile) look.
+   homework, Ctrl+Alt+Esc and Cmd+Shift+Space (need the installed app's keyboard permission). To see the mini chat
+   from the source run: `ROXXE_OPEN_TILE=1 tools/live/run-source.sh`.
 3. **Signing**: the installed app is ad-hoc signed (selfsign failed: "password box cancelled"), so macOS can drop
    its permissions after an update. Worth fixing before the next release.
 4. Safari history needs Full Disk Access (Roxxe now says so). Time Machine isn't set up on this Mac.

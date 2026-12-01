@@ -285,8 +285,14 @@ def asks_about_me(question: str) -> str | None:
                                                    r"app|window|button|icon|tab|setting|settings|mouse|cursor|"
                                                    r"download|downloads|photo|picture|email|message)s?\b", x, re.I):
             return None  # "where is my budget folder?": finding something on the computer, not a fact about them
-        return "your " + x
+        return "your " + _called(x)
     return None
+
+
+def _called(x: str) -> str:
+    """'sister called' / 'dog named' -> "sister's name" / "dog's name" ('what's my sister called?')."""
+    m = re.match(r"^(?P<w>.+?)\s+(?:called|named)$", x.strip(), re.I)
+    return f"{m.group('w')}'s name" if m else x
 
 
 def _words_match(a: str, b: str) -> float:
@@ -326,7 +332,7 @@ def fact_answer(question: str, facts: list[str]) -> str | None:
     m = _ASK_MY.match(q) or _ASK_MY_IS.match(q)
     if not m:
         return None
-    want = _key(re.sub(r"\s+(?:is|are|was|were)$", "", m.group("x").strip(), flags=re.I))
+    want = _key(_called(re.sub(r"\s+(?:is|are|was|were)$", "", m.group("x").strip(), flags=re.I)))
     if not want:
         return None
     best, best_s = None, 0.0
