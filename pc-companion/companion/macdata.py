@@ -44,7 +44,12 @@ def _copy_db(path: Path) -> Path | None:
 def _words(q: str) -> list[str]:
     stop = {"the", "a", "an", "that", "this", "with", "about", "for", "from", "was", "were", "website", "site", "page",
             "tab", "i", "my", "me", "on", "of", "to", "in", "and", "looked", "visited", "saw", "at", "it", "where",
-            "what", "which", "last", "week", "yesterday", "today", "one", "had", "open", "opened"}
+            "what", "which", "last", "week", "yesterday", "today", "one", "had", "open", "opened",
+            # "what tabs did I forget?" has no topic: it means "my recent pages", not pages with "forget" in them
+            "tabs", "websites", "sites", "pages", "did", "do", "forget", "forgot", "forgotten", "close", "closed", "lose",
+            "lost", "visit", "see", "seen", "look", "looking", "go", "went", "show", "list", "find", "my", "browser",
+            "browsing", "history", "recent", "recently", "earlier", "ago", "morning", "afternoon", "night", "tonight",
+            "can", "you", "please", "again", "reopen", "back", "get", "be", "been", "have", "i've", "ive"}
     return [w for w in re.findall(r"[a-z0-9]{2,}", (q or "").lower()) if w not in stop]
 
 

@@ -192,6 +192,9 @@ _ABOUT_ME = [  # (question, the saved fact it needs, the answer)
 ]
 
 
+# "I was born in 1990. How old am I in 2026?" carries its own information: work it out, don't look in memory
+_HAS_ITS_OWN_INFO = re.compile(r"\d|\bif\b|\bborn\b|[.!]\s+\S", re.I)
+
 _ABOUT_LABEL = {"You're {v} years old.": "how old you are", "You live in {v}.": "where you live",
                 "You're from {v}.": "where you're from", "You're in {v}.": "what grade you're in",
                 "You go to {v}.": "what school you go to", "You work at {v}.": "where you work",
@@ -246,6 +249,8 @@ def asks_about_me(question: str) -> str | None:
     """'what's my favorite food?' -> 'your favorite food'; 'how old am I?' -> 'how old you are'. None if it
     isn't a question about them."""
     q = (question or "").strip()
+    if _HAS_ITS_OWN_INFO.search(q):
+        return None
     ql = re.sub(r"[?.!]+$", "", q.lower()).strip()
     for ask, _fact_re, reply in _ABOUT_ME:
         if re.search(ask, ql):
@@ -285,6 +290,8 @@ def fact_answer(question: str, facts: list[str]) -> str | None:
     import difflib
 
     q = (question or "").strip()
+    if _HAS_ITS_OWN_INFO.search(q):
+        return None
     ql = re.sub(r"[?.!]+$", "", q.lower()).strip()
     for ask, fact_re, reply in _ABOUT_ME:
         if re.search(ask, ql):
@@ -429,7 +436,7 @@ def money(sentence: str) -> bool:
     return "$" in sentence or bool(re.search(r"\b(?:dollars?|pay|cost|price|bill|tip|salary|earn|save)\b", sentence, re.I))
 
 
-def pal_answer(raw: str) -> str | None:
+def pal_answer(raw: str, question: str = "") -> str | None:
     """JSON from the model -> the finished sentence, or None if it isn't usable arithmetic."""
     try:
         d = json.loads(raw)
@@ -439,6 +446,9 @@ def pal_answer(raw: str) -> str | None:
         return None
     if "{result}" not in sentence or abs(value) > 1e12:
         return None
+    if question and not re.search(r"\$|\b(?:dollars?|bucks|cents?|cost|costs|price|pay|paid|spend|spent|money|earn|"
+                                  r"save|saved|tip|tax|budget|wage|salary|change)\b", question, re.I):
+        sentence = sentence.replace("${result}", "{result}")  # apples aren't dollars: "$29 left" -> "29 left"
     if money(sentence) and not float(value).is_integer():
         shown = f"{value:,.2f}"
     else:

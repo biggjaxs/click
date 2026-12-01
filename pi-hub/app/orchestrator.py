@@ -223,6 +223,7 @@ class Orchestrator:
         self.deps = deps
         self.incognito_sessions: dict[str, list[dict]] = {}
         self.lesson_active = False  # a live lesson is running (questions and "next" can come in meanwhile)
+        self.lesson_cmds: list[str] = []  # "next" / "repeat" / "stop" said during a Terminal lesson
         self.dialog: dict = {}  # conversation -> what "it" / "that" / "again" refer to (language.DialogState)
         self.screen_context: dict | None = None  # filled by watch mode
         self.background: set[asyncio.Task] = set()
@@ -331,6 +332,9 @@ class Orchestrator:
         style = self.deps.db.get_setting("style", None)
         if style in assist.STYLES:
             parts.append("Your style (chosen by the user): " + assist.STYLES[style] + " Stay just as accurate.")
+        elif isinstance(style, str) and style.startswith("custom:"):
+            parts.append(f"Your style (chosen by the user, for fun): talk like {style[7:]}. Keep the facts just as "
+                         "accurate and the answers just as useful.")
         parts.append("Each user message may start with a <context> block (time, memories, screen). "
                      "Use it when relevant; never repeat it back.")
         return "\n\n".join(parts)
@@ -593,6 +597,8 @@ class Orchestrator:
                               "step in one to three short, friendly sentences. Don't call any tools.)")
         if point_note is None:
             point_note = self._live_answer(text, conversation_id)  # "how long is left on my timer?"
+        if point_note is None:
+            point_note = await self._weather(text, conversation_id)  # real weather, never guessed
         if point_note is None and not incognito:  # "what's my favorite color?" straight from a saved fact (instant)
             try:
                 facts = [r["text"] for r in deps.db.query("SELECT text FROM facts WHERE superseded_by IS NULL")]
@@ -694,6 +700,8 @@ class Orchestrator:
                 point_note = Reply(f"I couldn't take it out of the Trash: {exc}")
         if point_note is None and backend.source == "pc" and (crossapp.parse_cross(text) or crossapp.parse_research(text)):
             point_note = await self._cross_app(text, send)  # moving information between apps / research to a sheet
+        if point_note is None and backend.source == "pc":
+            point_note = await self._terminal_lesson(text, send, state)  # typing lessons for Terminal
         if point_note is None and backend.source == "pc":
             point_note = await self._guide(text, send)  # "show me how to send an email": a guided lesson
         if point_note is None and backend.source == "pc" and mentions_clicky(text):
@@ -947,7 +955,11 @@ class Orchestrator:
                 notes = buddy.good_hits(await deps.memory.search(text, ("screen",), limit=40), text)
                 when = buddy.parse_when(text)
                 days = 60 if not when else max(1, int((time.time() - when[0]) / 86400) + 1)
-                hist = (await mac("mac.history", {"query": text, "days": days})).get("pages", [])
+                got = await mac("mac.history", {"query": text, "days": days})
+                hist = got.get("pages", [])
+                safari_note = ("\n\n(I can't see your **Safari** history yet: it needs Full Disk Access. System Settings "
+                               "\u203a Privacy & Security \u203a Full Disk Access \u203a turn on **Roxxe**.)"
+                               if got.get("safari_blocked") else "")
                 if when:
                     hist = [h for h in hist if when[0] <= h["at"] <= when[1]] or hist
                 lines = [f"- [{h['title'] or h['url'][:60]}]({h['url']}) ({h['browser']}, {assist.when_text(h['at'])})"
@@ -961,8 +973,8 @@ class Orchestrator:
                         lines.append(f"- {title} (seen {assist.when_text(n['created_at'])})")
                 if not lines:
                     return Reply("I couldn't find a page like that in your browser history or what I remember. Can you "
-                                 "describe it differently (a word from the title, the site's name)?")
-                return Reply("Is it one of these?\n" + "\n".join(lines[:6]))
+                                 "describe it differently (a word from the title, the site's name)?" + safari_note)
+                return Reply("Is it one of these?\n" + "\n".join(lines[:6]) + safari_note)
             if kind == "search":
                 plan = await model(assist.SEARCH_PROMPT.format(q=text), 80, role="chat", fmt=assist.SEARCH_SCHEMA)
                 import json as _json
@@ -1058,6 +1070,8 @@ class Orchestrator:
                 if not st:
                     return None
                 db.set_setting("style", None if st == "normal" else st)
+                if st.startswith("custom:"):
+                    return Reply(f"Okay! I'll talk like {st[7:]} from now on. Say \u201ctalk normal\u201d to switch back.")
                 return Reply("Back to my normal self." if st == "normal" else
                              f"Got it, I'll be more {st}{' from now on' if st != 'teacher' else ', like a teacher'}.")
             if kind == "research":
@@ -1208,6 +1222,40 @@ class Orchestrator:
             r.streamed = True
             return r
         return Reply(msg)
+
+    async def _terminal_lesson(self, text: str, send, state) -> "Reply | None":
+        """'show me how to use the Terminal' / 'how do I make a folder in terminal': a typing lesson. Roxxe shows each
+        command and what it does, the person types it, and Roxxe checks the Terminal window (termlesson.py)."""
+        from . import termlesson
+
+        deps = self.deps
+        found = termlesson.find(text)
+        if not (found and deps.link.connected):
+            return None
+        title, steps = found
+        await send({"type": "tool", "name": "click", "status": "running", "caption": f"{title}: you type, I watch"})
+        self.lesson_active, self.lesson_cmds = True, []
+        shown: list[str] = []
+
+        async def show(ev):
+            if ev.get("type") == "token":
+                shown.append(ev["text"])
+            await send(ev)
+
+        try:
+            await termlesson.TerminalLesson(title, steps, deps.link, show, state.cancel, self.lesson_cmds).run()
+        except PcError as exc:
+            await show({"type": "token", "text": f"\n\nI can't read the Terminal window: {exc}"})
+        finally:
+            self.lesson_active = False
+            try:
+                await deps.link.request("cursor", "hide", {}, timeout=5)
+            except Exception:  # noqa: BLE001
+                pass
+        await send({"type": "tool", "name": "click", "status": "done"})
+        r = Reply("".join(shown))
+        r.streamed = True
+        return r
 
     async def _guide(self, text: str, send) -> "Reply | None":
         """A live lesson: Roxxe looks at the real screen at every step and points; the user clicks (tutor.py)."""
@@ -1863,14 +1911,14 @@ class Orchestrator:
         await send({"type": "tool", "name": "think", "status": "running", "caption": "Working it out\u2026"})
         out = []
         try:
-            async for ev in self.deps.pc_backend.chat_stream(msgs, None, fmt=think.PAL_SCHEMA, role="chat",
+            async for ev in self.deps.pc_backend.chat_stream(msgs, None, fmt=think.PAL_SCHEMA, role="medium",
                                                              options={"num_predict": 100, "temperature": 0}):
                 if ev["type"] == "token":
                     out.append(ev["text"])
         except Exception:  # noqa: BLE001
             return None
         await send({"type": "tool", "name": "think", "status": "done"})
-        answer = think.pal_answer("".join(out))
+        answer = think.pal_answer("".join(out), text)
         return Reply(answer) if answer else None
 
     async def _reason(self, text: str, send, conv=None) -> "Reply | None":
@@ -2268,6 +2316,47 @@ class Orchestrator:
                 await deps.memory.summarize_conversation(self._memory_backend(), conv_id)
         except Exception:  # noqa: BLE001 - background work must never break chat
             log.exception("after-reply work failed")
+
+    async def _weather(self, text: str, conv) -> "Reply | None":
+        """'wats the wether tmrw', 'do I need a jacket?': the real forecast (Open-Meteo, free, only the city name
+        leaves the computer). The city comes from the question, from 'I live in ...', or Roxxe asks once."""
+        from . import weather
+
+        deps = self.deps
+        pending = self.__dict__.setdefault("_weather_ask", {})
+        asked = pending.pop(conv or 0, None)
+        if asked and not weather.is_weather(text) and len(text.split()) <= 5 and not text.strip().endswith("?"):
+            place, question = re.sub(r"^(?:i\s+live\s+in|in|it'?s|its)\s+", "", text.strip(), flags=re.I).strip(" .!"), asked
+            remember = True
+        elif weather.is_weather(text):
+            place, question, remember = weather.place_in(text), text, False
+        else:
+            return None
+        if not deps.permissions.enabled("web_search"):
+            return Reply("I can't check the weather while web search is turned off (Settings > Permissions). "
+                         "Turn it on and ask again.")
+        if not place:
+            place = deps.db.get_setting("weather_place", "") or ""
+        if not place:
+            lives = [r["text"] for r in deps.db.query("SELECT text FROM facts WHERE superseded_by IS NULL")
+                     if re.match(r"^i\s+live\s+in\s+", r["text"], re.I)]
+            place = re.sub(r"^i\s+live\s+in\s+", "", lives[0], flags=re.I) if lives else ""
+        if not place:
+            pending[conv or 0] = question
+            return Reply("Which city should I check? (Just the city name. I'll remember it for next time.)")
+        try:
+            spot = await asyncio.to_thread(weather.geocode, place)
+            if not spot:
+                pending[conv or 0] = question
+                return Reply(f"I couldn't find a place called “{place}”. Which city should I check?")
+            data = await asyncio.to_thread(weather.forecast, spot["lat"], spot["lon"])
+        except Exception as exc:  # noqa: BLE001
+            log.warning("weather failed: %s", exc)
+            return Reply("I couldn't reach the weather service just now (no internet?). Try again in a minute.")
+        if remember or not weather.place_in(question):
+            deps.db.set_setting("weather_place", place)  # their usual place, for next time
+        day, day_word = weather.which_day(question)
+        return Reply(weather.describe(data, spot["label"], day, day_word, question))
 
     async def _quick_learn(self, user_text: str, user_msg_id) -> list[dict]:
         """Remember clear things people say about themselves ('my dog's name is Max', 'I live in Duluth') without

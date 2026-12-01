@@ -55,6 +55,22 @@ def _attr(element, name):
     return value if err == 0 else None
 
 
+def _own_window_at(x: float, y: float) -> bool:
+    """Is the top window under this point one of Roxxe's own?"""
+    try:
+        opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+        for w in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:  # front to back
+            b = w.get("kCGWindowBounds", {})
+            if int(w.get("kCGWindowLayer", 0)) > 1000 or float(w.get("kCGWindowAlpha", 1)) < 0.05:
+                continue  # Roxxe's click-through pointer layer and invisible windows
+            if b.get("X", 0) <= x <= b.get("X", 0) + b.get("Width", 0) and \
+                    b.get("Y", 0) <= y <= b.get("Y", 0) + b.get("Height", 0):
+                return int(w.get("kCGWindowOwnerPID", 0)) == _OWN_PID
+    except Exception:  # noqa: BLE001
+        return True  # can't tell: don't risk it
+    return False
+
+
 def _rect_of(element) -> Rect | None:
     pos, size = _attr(element, "AXPosition"), _attr(element, "AXSize")
     if pos is None or size is None:
@@ -211,7 +227,11 @@ class MacPlatform(Platform):
                 menus += 1  # an open menu, pop-up, sheet or popover
         typed = 0
         try:
-            el = _attr(AXUIElementCreateSystemWide(), "AXFocusedUIElement")
+            # Ask only the app in front, and never Roxxe itself: asking the whole system which box has the focus
+            # while you type in Roxxe's own chat (mid-lesson) made macOS close Roxxe (crash log, Nov 30).
+            if fpid <= 0 or fpid == _OWN_PID:
+                raise LookupError("Roxxe is in front")
+            el = _attr(AXUIElementCreateApplication(fpid), "AXFocusedUIElement")
             if el is not None and (_attr(el, "AXRole") or "") in ("AXTextField", "AXTextArea", "AXComboBox",
                                                                   "AXSearchField") \
                     and (_attr(el, "AXSubrole") or "") != "AXSecureTextField":
@@ -398,6 +418,8 @@ class MacPlatform(Platform):
         return err == 0 and str(_attr(el, "AXValue") or "") == value
 
     def element_at(self, x: float, y: float) -> Element | None:
+        if threading.current_thread() is not threading.main_thread() and _own_window_at(x, y):
+            return None  # asking macOS about Roxxe's own window from a background thread closes Roxxe
         err, el = AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), float(x), float(y), None)
         if err != 0 or el is None:
             return None
@@ -415,7 +437,13 @@ class MacPlatform(Platform):
 
     def focused_is_sensitive(self) -> bool:
         try:
-            el = _attr(AXUIElementCreateSystemWide(), "AXFocusedUIElement")
+            front = NSWorkspace.sharedWorkspace().frontmostApplication()
+            fpid = front.processIdentifier() if front else -1
+            if fpid == _OWN_PID:
+                return False  # Roxxe's own chat box (asking about it from a background thread would close Roxxe)
+            if fpid <= 0:
+                return True
+            el = _attr(AXUIElementCreateApplication(fpid), "AXFocusedUIElement")
             if el is None:
                 return False
             if (_attr(el, "AXSubrole") or "") == "AXSecureTextField":

@@ -33,7 +33,10 @@ _PATTERNS = [
     ("tabs", r"\b(?:that|the|a)\s+(?:website|site|web\s*page|page|tab|article|video|link)\b.{0,60}\b(?:i|that\s+i)\s+"
              r"(?:visited|saw|was\s+(?:on|reading|looking\s+at|watching)|looked\s+at|opened|had\s+open|found|read)|"
              r"\b(?:find|reopen|get\s+back|recover)\s+(?:that|the|my)\s+(?:closed\s+)?tab|\bforgotten\s+tab|"
-             r"\bwhat\s+was\s+(?:that|the)\s+(?:website|site|page|tab)\b"),
+             r"\bwhat\s+was\s+(?:that|the)\s+(?:website|site|page|tab)\b|"
+             r"\b(?:what|which)\s+(?:tabs?|websites?|sites?|pages?)\s+(?:did|have)\s+i\s+(?:forget|forgot|close|closed|"
+             r"lose|lost|visit|visited|open|opened|look\s+at|see|saw)\b|\b(?:tabs?|websites?|sites?|pages?)\s+i\s+"
+             r"(?:forgot|closed|lost|visited|opened)\b|\b(?:my\s+)?(?:browser|browsing|search)\s+history\b"),
     ("recover", r"\b(?:i\s+)?(?:deleted|lost|trashed|misplaced|can'?t\s+find|cannot\s+find|accidentally\s+deleted|"
                 r"where\s+did)\b.{0,40}\b(?:file|document|doc|pdf|photo|picture|folder|spreadsheet|resume|essay|"
                 r"presentation|my\s+\w+)|\b(?:recover|restore|undelete|get\s+back)\s+(?:my|the|a|that)\s+\w+"),
@@ -55,7 +58,14 @@ _PATTERNS = [
     ("style", r"\b(?:be\s+(?:more\s+)?(?:casual|professional|formal|concise|brief|short|detailed|technical|friendly|"
               r"funny|serious)|talk\s+(?:like|as)\s+(?:a\s+)?(?:teacher|friend|professional|pro)|"
               r"(?:change|switch|set)\s+your\s+(?:personality|style|tone|voice)|explain\s+things\s+like\s+(?:a\s+)?"
-              r"teacher|your\s+(?:personality|style)\s+(?:to|should\s+be))\b"),
+              r"teacher|your\s+(?:personality|style)\s+(?:to|should\s+be))\b|"
+              r"^(?:(?:can|could)\s+(?:you|u)\s+|please\s+|pls\s+|from\s+now\s+on,?\s+|ok\s+|now\s+)*"
+              r"(?:talk|speak|act|respond|answer|reply|sound|write)\s+(?:like|as)\s+(?:a|an|the)?\s*[a-z][a-z' -]{1,30}"
+              r"(?:\s+from\s+now\s+on|\s+please|\s+pls|\s+now)?\s*[.!]*$|"
+              r"^(?:(?:can|could)\s+(?:you|u)\s+|please\s+|ok\s+|now\s+)*(?:talk|speak|act|be)\s+normal(?:ly)?"
+              r"(?:\s+again)?(?:\s+please)?\s*[.!]*$|^(?:go\s+)?back\s+to\s+normal\b|"
+              r"^stop\s+(?:talking|speaking|acting)\s+like\b|^(?:be\s+)?(?:your|ur)\s*self\s+again\b|"
+              r"^(?:normal|default)\s+(?:mode|style|voice|personality)\b"),
     ("research", r"^(?:please\s+|can\s+you\s+)?(?:research|do\s+(?:some\s+)?research\s+on|dig\s+into|look\s+into|"
                  r"find\s+out\s+(?:everything|all)\s+about|give\s+me\s+a\s+(?:report|rundown|brief)\s+on)\b"),
     ("software", r"\b(?:is\s+there\s+an?\s+app|what\s+(?:app|software|program|tool)\s+(?:should|can|could)\s+i|"
@@ -85,6 +95,13 @@ STYLES = {
 
 def style_from(text: str) -> str | None:
     t = (text or "").lower()
+    if re.search(r"\bnormal(?:ly)?\b|\bdefault\b|\b(?:your|ur)\s*self\b|^stop\s+(?:talking|speaking|acting)\s+like", t):
+        return "normal"
+    m = re.search(r"^(?:(?:can|could)\s+(?:you|u)\s+|please\s+|pls\s+|from\s+now\s+on,?\s+|ok\s+|now\s+)*"
+                  r"(?:talk|speak|act|respond|answer|reply|sound|write)\s+(?:like|as)\s+(?:a|an|the)?\s*"
+                  r"(?P<who>[a-z][a-z' -]{1,30}?)(?:\s+from\s+now\s+on|\s+please|\s+pls|\s+now)?\s*[.!]*$", t)
+    if m and not re.fullmatch(r"teacher|friend|professional|pro", m.group("who").strip()):
+        return "custom:" + m.group("who").strip()
     for key, words in (("casual", r"casual|friend|chill|relaxed"), ("professional", r"professional|formal|pro\b"),
                        ("concise", r"concise|brief|short|to\s+the\s+point"), ("detailed", r"detailed|more\s+detail"),
                        ("technical", r"technical|nerdy|precise"), ("teacher", r"teacher|teach|explain\s+things"),

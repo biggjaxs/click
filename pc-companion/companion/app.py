@@ -1347,7 +1347,16 @@ class App:
             return {"pages": [], "off": True}
         from . import macdata
 
-        return {"pages": macdata.browser_history(str(p.get("query", "")), int(p.get("days", 60)))}
+        pages = macdata.browser_history(str(p.get("query", "")), int(p.get("days", 60)))
+        safari_blocked = False
+        if macdata._SAFARI.exists():
+            import shutil
+
+            tmp = macdata._copy_db(macdata._SAFARI)  # readable only with Full Disk Access
+            safari_blocked = tmp is None
+            if tmp is not None:
+                shutil.rmtree(tmp.parent, ignore_errors=True)
+        return {"pages": pages, "safari_blocked": bool(safari_blocked)}
 
     def mac_search(self, p: dict) -> dict:
         from . import macdata
@@ -1370,6 +1379,47 @@ class App:
         from . import macdata
 
         return {"restored_to": macdata.restore_from_trash(str(p.get("path", "")))}
+
+    def mac_terminal(self, p: dict) -> dict:
+        """For Terminal lessons (READ ONLY: Roxxe never types in Terminal for you): is Terminal open, where its
+        window is, the end of what's in it, whether a command is still running, and whether a path exists
+        (to check 'mkdir' worked). Only paths inside your home folder are checked."""
+        import os
+        import subprocess
+
+        op = p.get("op", "state")
+        if op == "exists":
+            path = os.path.realpath(os.path.expanduser(str(p.get("path", ""))))
+            home = os.path.realpath(os.path.expanduser("~"))
+            ok = path.startswith(home + os.sep) or path == home
+            return {"exists": bool(ok and os.path.exists(path)), "is_dir": bool(ok and os.path.isdir(path))}
+        running = subprocess.run(["pgrep", "-x", "Terminal"], capture_output=True).returncode == 0
+        if not running:
+            return {"running": False, "windows": 0}
+        script = """tell application "Terminal"
+    if (count of windows) is 0 then return "0"
+    set w to front window
+    set t to selected tab of w
+    set b to bounds of w
+    set h to history of t
+    if (length of h) > 4000 then set h to text -4000 thru -1 of h
+    return (count of windows as text) & (ASCII character 30) & ((item 1 of b) as text) & "," & ((item 2 of b) as text) ¬
+        & "," & ((item 3 of b) as text) & "," & ((item 4 of b) as text) & (ASCII character 30) & ((busy of t) as text) ¬
+        & (ASCII character 30) & h
+end tell"""
+        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=15)
+        if r.returncode != 0:
+            err = r.stderr.strip()
+            if "-1743" in err or "not allowed" in err.lower():
+                raise PermissionError("Roxxe isn't allowed to read Terminal yet: System Settings > Privacy & Security > "
+                                      "Automation > Roxxe > turn on Terminal.")
+            raise RuntimeError(err or "couldn't read Terminal")
+        parts = r.stdout.rstrip("\n").split("\x1e")
+        if parts[0].strip() == "0":
+            return {"running": True, "windows": 0}
+        x1, y1, x2, y2 = (int(v) for v in parts[1].split(","))
+        return {"running": True, "windows": int(parts[0]), "rect": [x1, y1, x2 - x1, y2 - y1],
+                "busy": parts[2].strip() == "true", "text": parts[3] if len(parts) > 3 else ""}
 
     def mac_backup(self, p: dict) -> dict:
         from . import macdata

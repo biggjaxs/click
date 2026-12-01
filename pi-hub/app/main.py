@@ -889,6 +889,7 @@ async def chat_ws(ws: WebSocket):
                         continue
                     cmd = _lesson_cmd(text_in) if s.orchestrator.lesson_active else None
                     if cmd:
+                        s.orchestrator.lesson_cmds.append(cmd)  # a Terminal lesson (run here) reads these
                         await s.link.send_event("system", "lesson_cmd", {"cmd": cmd})
                         if cmd == "stop":
                             await stop_all_turns(s)

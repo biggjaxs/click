@@ -320,10 +320,10 @@ def test_where_is_x_on_my_home_screen_points(services):
 def test_general_where_question_is_answered_normally(services):
     calls = _wire(services, {("screen", "find_ui_element"): {"matches": []}})
     services.pc_backend = FakeBackend([[{"type": "token", "text": "Check a weather site."}]])
-    run(services.orchestrator.handle(send=Recorder(), text="where is the weather today?", conversation_id=None,
-                                     upload_ids=[], incognito_key=None, state=_state()))
-    first = [c for c in services.pc_backend.calls if c.get("fmt") != "json"][0]
-    assert "couldn't find" not in first["messages"][-1]["content"]
+    out = run(services.orchestrator.handle(send=Recorder(), text="where is the weather today?", conversation_id=None,
+                                           upload_ids=[], incognito_key=None, state=_state()))
+    # v1.35: the real weather feature answers (no city saved yet, so it asks which one); never "couldn't find it"
+    assert "couldn't find" not in out["answer"] and "Which city" in out["answer"]
 
 
 def test_mentioning_clicky_makes_it_appear(services):
