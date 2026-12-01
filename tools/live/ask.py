@@ -53,14 +53,26 @@ async def ask_one(ws, text: str, conv: int | None, brief: bool, timeout: float) 
             "errors": errors, "events": others[:12]}
 
 
+def find_port() -> int:
+    """The chat part's port, from the newest start line in Roxxe's log."""
+    import re
+    from pathlib import Path
+
+    log = Path.home() / "Library/Application Support/Roxxe/companion.log"
+    hits = re.findall(r"Embedded Roxxe hub running at http://127\.0\.0\.1:(\d+)", log.read_text(errors="ignore")[-3_000_000:])
+    return int(hits[-1]) if hits else 47391
+
+
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("messages", nargs="+")
-    ap.add_argument("--port", type=int, default=47391)
+    ap.add_argument("--port", type=int, default=0, help="default: read it from Roxxe's log")
     ap.add_argument("--brief", action="store_true")
     ap.add_argument("--timeout", type=float, default=90)
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
+    if not a.port:
+        a.port = find_port()
     async with websockets.connect(f"ws://127.0.0.1:{a.port}/ws", max_size=None) as ws:
         conv = None
         for m in a.messages:

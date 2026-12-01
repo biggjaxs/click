@@ -88,7 +88,16 @@ on run argv
             return "NOTFOUND"
         end if
         if (count of ts) is 0 then return "NOTFOUND"
-        duplicate ts to p
+        -- one at a time: copying the whole list at once fails on Apple Music (subscription) songs
+        set n to 0
+        repeat with t in ts
+            try
+                duplicate t to p
+                set n to n + 1
+            end try
+            if n is 150 then exit repeat
+        end repeat
+        if n is 0 then return "NOTFOUND"
         set shuffle enabled to shuf
         play p
         return (count of ts) as text
@@ -192,6 +201,17 @@ def choose(req: dict, idx: dict) -> dict:
     return {"how": "catalog", "term": q, "entity": "musicArtist" if req.get("hint") == "artist" else "song", "want": q}
 
 
+SYSTEM_PLAYLISTS = {"Music", "Library", "Music Videos", "Recently Added", "Recently Played", "Top 25 Most Played",
+                    "My Top Rated", "90’s Music", "90's Music", "Classical Music", "Favorite Songs", "Roxxe Mix",
+                    "Clicky Mix"}
+
+
+def closest(q: str, names, n: int = 2, cutoff: float = 0.55) -> list[str]:
+    """Up to n names that are close to q ("workout" -> "Workout Mix"), best first."""
+    scored = sorted(((score(q, x), x) for x in names), reverse=True)
+    return [x for s, x in scored[:n] if s >= cutoff]
+
+
 def parse_index(raw: str) -> dict:
     parts = raw.split("\x1e")
     while len(parts) < 5:
@@ -201,6 +221,131 @@ def parse_index(raw: str) -> dict:
     tracks = [(cols[0][i], cols[1][i] if i < len(cols[1]) else "", cols[2][i] if i < len(cols[2]) else "",
                cols[3][i] if i < len(cols[3]) else "") for i in range(n)]
     return {"tracks": tracks, "playlists": [p for p in cols[4] if p and p != "Roxxe Mix"], "at": time.time()}
+
+
+def now_playing() -> tuple[str, str, str]:
+    """(state, song, artist) from Music, e.g. ("playing", "God's Plan", "Drake")."""
+    import subprocess
+
+    r = subprocess.run(["osascript", "-e", 'tell application "Music" to get {player state as text, name of current '
+                        'track, artist of current track}'], capture_output=True, text=True, timeout=10)
+    parts = [p.strip() for p in r.stdout.strip().split(", ")]
+    return (parts + ["", "", ""])[0], (parts + ["", "", ""])[1], (parts + ["", "", ""])[2]
+
+
+def play_opened_page(want: str, is_song: bool, wait: float = 15.0, url: str = "") -> bool:
+    """After a song/album/artist page was opened in Music (music:// link): start it, and check it really plays.
+    An album or artist: the page's Play button (only once that page has loaded). A song (the page's big Play button
+    would start the whole album from track 1), tried in order until Music really plays THAT song:
+      1. it's already the current (paused) song: play;
+      2. select its row and press Return (twice, letting the page settle; the link is opened again if needed);
+      3. its row's More menu > Play Next, then skip to it.
+    Uses the Accessibility interface directly (fast). Found by testing on a real Mac with Apple Music."""
+    import subprocess
+
+    from AppKit import NSWorkspace
+    from ApplicationServices import (AXUIElementCopyAttributeValue, AXUIElementCreateApplication,
+                                     AXUIElementPerformAction, AXUIElementSetAttributeValue, kAXChildrenAttribute,
+                                     kAXDescriptionAttribute, kAXRoleAttribute, kAXTitleAttribute)
+
+    def attr(e, a):
+        err, v = AXUIElementCopyAttributeValue(e, a, None)
+        return v if err == 0 else None
+
+    def find(e, test, depth=0):
+        if depth > 30:
+            return None
+        if test(attr(e, kAXRoleAttribute), attr(e, kAXDescriptionAttribute) or attr(e, kAXTitleAttribute) or ""):
+            return e
+        for c in attr(e, kAXChildrenAttribute) or []:
+            hit = find(c, test, depth + 1)
+            if hit is not None:
+                return hit
+        return None
+
+    def root():
+        apps = [a for a in NSWorkspace.sharedWorkspace().runningApplications()
+                if a.bundleIdentifier() == "com.apple.Music"]
+        return AXUIElementCreateApplication(apps[0].processIdentifier()) if apps else None
+
+    def is_row(r, d):
+        return r == "AXGroup" and bool(d) and score(want, d) >= 0.85
+
+    def wait_for(test, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            r = root()
+            hit = find(r, test) if r is not None else None
+            if hit is not None:
+                return hit
+            time.sleep(0.3)
+        return None
+
+    def playing_it() -> bool:
+        for _ in range(10):
+            time.sleep(0.25)
+            state, song, _ = now_playing()
+            if state == "playing" and (not is_song or score(want, song) >= 0.8):
+                return True
+        return False
+
+    def resume_if_current() -> bool:
+        state, song, _ = now_playing()
+        if is_song and song and score(want, song) >= 0.8:
+            if state != "playing":
+                subprocess.run(["osascript", "-e", 'tell application "Music" to play'], capture_output=True, timeout=10)
+            time.sleep(0.5)
+            return now_playing()[0] == "playing"
+        return False
+
+    if not is_song:
+        # never press Play on the page that was open before: wait until the asked-for page is showing
+        if wait_for(lambda r, d: r != "AXGroup" and bool(d) and score(want, d) >= 0.85, wait) is None:
+            return False
+        button = wait_for(lambda r, d: r == "AXButton" and d == "Play", 3)
+        if button is None:
+            return False
+        AXUIElementPerformAction(button, "AXPress")
+        return playing_it()
+
+    if resume_if_current():
+        return True
+    row = wait_for(is_row, wait)
+    if row is None and url:
+        subprocess.run(["open", url], capture_output=True)  # Music sometimes ignores a link: open it again
+        row = wait_for(is_row, 8)
+    if row is None:
+        return False
+    # first way: the row's More menu > Play Next, then skip to it (the most reliable in testing)
+    time.sleep(0.8)  # let the page finish scrolling to the song
+    row = wait_for(is_row, 3) or row
+    more = next((c for c in attr(row, kAXChildrenAttribute) or []
+                 if attr(c, kAXRoleAttribute) == "AXButton" and attr(c, kAXDescriptionAttribute) == "More"), None)
+    if more is not None:
+        AXUIElementPerformAction(more, "AXPress")
+        item = wait_for(lambda r, d: r == "AXMenuItem" and d == "Play Next", 2)
+        if item is not None:
+            AXUIElementPerformAction(item, "AXPress")
+            time.sleep(0.4)
+            subprocess.run(["osascript", "-e", 'tell application "Music"', "-e", "next track", "-e", "play", "-e",
+                            "end tell"], capture_output=True, timeout=10)
+            if playing_it():
+                return True
+        else:
+            subprocess.run(["osascript", "-e", 'tell application "System Events" to key code 53'],
+                           capture_output=True, timeout=10)  # close the menu
+    # then: select its row and press Return
+    time.sleep(0.5)
+    row = wait_for(is_row, 3) or row
+    AXUIElementSetAttributeValue(row, "AXFocused", True)
+    AXUIElementPerformAction(row, "AXPress")
+    time.sleep(0.2)
+    subprocess.run(["osascript", "-e", 'tell application "Music" to activate', "-e", "delay 0.4", "-e",
+                    'tell application "System Events" to key code 36'], capture_output=True, timeout=10)
+    if playing_it() or resume_if_current():
+        return True
+    log.info("Music didn't start %r", want)
+    return False
 
 
 def catalog_search(term: str, entity: str = "song", want: str = "", by: str = "") -> dict | None:
@@ -219,7 +364,8 @@ def catalog_search(term: str, entity: str = "song", want: str = "", by: str = ""
         return None
 
     alt = (r"remix|karaoke|instrumental|cover|tribute|bossa nova|lullaby|piano|acoustic|8-bit|made famous|"
-           r"in the style|originally performed|workout|cover version")
+           r"in the style|originally performed|workout|cover version|for babies|for kids|baby|babies|kids|children|lullab|"
+           r"sleep|study music|8 bit")
 
     def fit(i_res):
         i, res = i_res
@@ -236,4 +382,6 @@ def catalog_search(term: str, entity: str = "song", want: str = "", by: str = ""
     url = res.get("trackViewUrl") or res.get("collectionViewUrl") or res.get("artistLinkUrl") or ""
     name = res.get("trackName") or res.get("collectionName") or res.get("artistName") or term
     artist = res.get("artistName") if (res.get("trackName") or res.get("collectionName")) else ""
-    return {"url": re.sub(r"[?&]uo=\d+", "", url).replace("https://", "music://", 1) if url else "", "name": name, "by": artist}
+    kind = "song" if res.get("trackName") else "album" if res.get("collectionName") else "artist"
+    return {"url": re.sub(r"[?&]uo=\d+", "", url).replace("https://", "music://", 1) if url else "", "name": name,
+            "by": artist, "kind": kind}

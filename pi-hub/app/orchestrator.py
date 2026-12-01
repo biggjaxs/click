@@ -102,6 +102,28 @@ class Reply(str):
     (this is what makes "where is X" / "open X" / "show me Roxxe" answer in about a second)."""
 
 
+def _plain(s: str) -> str:
+    return re.sub(r"[\W_]+", " ", str(s).lower()).strip()
+
+
+def report_steps(summary: str, steps: list[dict]) -> str:
+    """Say what really happened. Each step reports a result; when it's more than a repeat of the step's own
+    name (e.g. "Drake isn't in your library; opened it in Apple Music (press Play there)"), say that instead
+    of a plain "Done", so a half-done or failed step is never hidden."""
+    told = []
+    for i, d in enumerate(steps):
+        res = str(d.get("result") or "").strip()
+        if not res or _plain(res) == _plain(d.get("step", "")) or _plain(res) in _plain(d.get("step", "")):
+            continue
+        if _plain(d.get("step", "")).startswith("open ") and i < len(steps) - 1 and \
+                _plain(res).startswith(("opened", "open")):
+            continue  # "Opened Music" before "Playing ...": the next step says it all
+        told.append(res[0].upper() + res[1:] + ("" if res.endswith((".", "!", "?", ")")) else "."))
+    if not told:
+        return f"Done: {summary}."
+    return " ".join(dict.fromkeys(told))
+
+
 SCREEN_INTENT = re.compile(
     r"\b(screen|window|monitor|on my (pc|computer|mac|laptop)|what am i (looking at|doing)|what('s| is) this|"
     r"this (error|page|message|window|app|popup|pop-up|dialog|button|icon|menu|tab|setting)|"
@@ -1118,6 +1140,9 @@ class Orchestrator:
             return None
         st = self.dialog.setdefault(conversation_id or 0, language.DialogState())
         task = language.plan(text, st)
+        if task is None and st.nothing_running:  # "pause" / "stop it" with nothing going on: say so, never guess
+            st.nothing_running = False
+            return Reply("Nothing is playing or running right now, so there's nothing to stop.")
         if task is None and language.looks_like_command(text) and not st.nothing_running \
                 and not getattr(st, "no_plan", False):
             task = await self._llm_plan(text, st, send, conversation_id)
@@ -1147,13 +1172,7 @@ class Orchestrator:
         await send({"type": "tool", "name": "click", "status": "done"})
         language.remember(st, task["plan"], task["summary"])
         deps.audit.log("input", "skills.run", f"{task['summary']} -> {res.get('steps')}")
-        extra = [d["result"] for d in res.get("steps", []) if "not in the library" in str(d.get("result"))]
-        msg = f"Done: {task['summary']}."
-        if all(st["skill"] in ("focus", "listen", "organize_files", "quit_apps", "make_file") for st in task["plan"]) \
-                and res.get("steps"):
-            msg = str(res["steps"][-1].get("result") or msg)  # the focus start message or the summary
-        if extra:
-            msg += " That song isn't in your library, so I opened Apple Music search for it."
+        msg = report_steps(task["summary"], res.get("steps") or [])  # what really happened, never a blind "Done"
         if any(st["skill"] == "email_draft" for st in task["plan"]):
             msg += " It's open in Mail: check it and press Send when you're happy (I never send email myself)."
         if streamed:  # the writing was already shown as it happened: just add the result

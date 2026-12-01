@@ -278,6 +278,10 @@ class Skills:
                                             hx, hy, {"risk": risk, "task_id": ""})
         done = []
         undo_group = []
+        # "open Music, then play X": Music opens by itself when it's told to play, so skip the slow open step
+        plan = [s for i, s in enumerate(plan)
+                if not (s.get("skill") == "open_app" and str(s.get("app", "")).lower() in ("music", "spotify")
+                        and i + 1 < len(plan) and plan[i + 1].get("skill") in ("play_music", "music_control"))]
         for step in plan:
             if self.app.actions.killed.is_set():
                 raise SkillError("Stopped by the kill switch.")
@@ -1275,6 +1279,15 @@ end run""", step.get("text", ""), *parts)
                 log.warning("couldn't read the Music library: %s", exc)
                 idx = {"tracks": [], "playlists": []}
         pick = music.choose(req, idx)
+        if req.get("kind") == "playlist" and pick["how"] == "catalog":
+            # a playlist is always one of YOURS: searching the store for songs with that word in them is wrong
+            mine = [p for p in idx.get("playlists") or [] if p not in music.SYSTEM_PLAYLISTS]
+            close = music.closest(req.get("playlist", ""), mine)
+            if close:
+                return (f"you don't have a playlist called “{req.get('playlist')}”. Did you mean "
+                        + " or ".join(f"“{p}”" for p in close) + "?")
+            return (f"you don't have a playlist called “{req.get('playlist')}”. Your playlists: "
+                    + (", ".join(mine[:12]) or "none yet") + ".")
         if pick["how"] != "catalog":
             shuffle = "1" if (req.get("shuffle") or pick["how"] in ("artist", "genre", "favorites")) else "0"
             res = await self._script(music.PLAY_SCRIPT, pick["how"], pick.get("value") or "", pick.get("artist") or "",
@@ -1287,11 +1300,25 @@ end run""", step.get("text", ""), *parts)
                 self.app.bridge.narrate.emit(f"Playing {what}")
                 return f"playing {what}"
         # not in the library: find it in Apple Music and open it there
-        found = await asyncio.to_thread(music.catalog_search, pick.get("term") or step["query"],
-                                        pick.get("entity", "song"), pick.get("want", ""), pick.get("by", ""))
+        found = None
+        genre = music.norm(step["query"]).removeprefix("some ").strip()
+        if req.get("kind") == "any" and genre in music.GENRES:  # "play some jazz" with no jazz in the library
+            found = await asyncio.to_thread(music.catalog_search, f"best of {genre}", "album")
+        if not found and req.get("kind") == "any":  # "play Drake": if that's an artist's exact name, open the artist
+            art = await asyncio.to_thread(music.catalog_search, step["query"], "musicArtist", step["query"])
+            if art and music.score(step["query"], art["name"]) >= 0.92:
+                found = art
+        if not found:
+            found = await asyncio.to_thread(music.catalog_search, pick.get("term") or step["query"],
+                                            pick.get("entity", "song"), pick.get("want", ""), pick.get("by", ""))
         if found and found["url"]:
             await asyncio.to_thread(subprocess.run, ["open", found["url"]])
-            pressed = await self._press_play_in_music()
+            try:
+                pressed = await asyncio.to_thread(music.play_opened_page, found["name"], found.get("kind") == "song",
+                                                    15.0, found["url"])
+            except Exception as exc:  # noqa: BLE001
+                log.warning("couldn't start it in Music: %s", exc)
+                pressed = False
             label = found["name"] + (f" by {found['by']}" if found.get("by") else "")
             if pressed:
                 self.app.bridge.narrate.emit(f"Playing {label} from Apple Music")
@@ -1339,29 +1366,6 @@ return "no"'''
             return f"playing {what} on Spotify"
         await self._point("Play", f"{what} is ready in Spotify: press Play", fallback_center=False)
         return f"opened {what} in Spotify (press Play there)"
-
-    async def _press_play_in_music(self) -> bool:
-        """After opening a song, album or artist page in Apple Music, press its Play button (Accessibility)."""
-        script = r'''
-tell application "System Events"
-    tell process "Music"
-        repeat 8 times
-            try
-                set bs to (every button of entire contents of front window whose description is "Play" or name is "Play")
-                if bs is not {} then
-                    click item 1 of bs
-                    return "ok"
-                end if
-            end try
-            delay 0.5
-        end repeat
-    end tell
-end tell
-return "no"'''
-        try:
-            return (await self._script(script, timeout=20)) == "ok"
-        except Exception:  # noqa: BLE001
-            return False
 
     async def new_note(self, step: dict) -> str:
         """A new note in Apple Notes with an optional title and text. The words are handed to Notes as

@@ -34,7 +34,8 @@ def parse(q: str) -> dict:
                 r"\s+i\s+(?:like|love)$", q, re.I):
         out.update(kind="favorites")
         return _done(out, True)
-    if re.match(r"^(?:my\s+)?(?:music|library|songs)(?:\s+library)?$|^anything$|^something$", q, re.I):
+    if re.match(r"^(?:my\s+)?(?:music|library|songs)(?:\s+library)?$|^(?:any|some)(?:thing|thin|thn)$|^somthin$|^sumthin$",
+                q, re.I):
         out.update(kind="library")
         return _done(out, True)
     m = re.match(r"^(?:my\s+|the\s+)?(?P<p>.+?)\s+playlist$|^(?:my\s+|the\s+)?playlist\s+(?:called\s+|named\s+)?(?P<p2>.+)$",
@@ -49,7 +50,8 @@ def parse(q: str) -> dict:
         if m.group("ar") or m.group("ar2"):
             out["artist"] = (m.group("ar") or m.group("ar2")).strip()
         return _done(out, shuffle)
-    m = re.match(rf"^(?:{_FILLER}\s+)?(?:songs?|music|tracks|stuff|hits|anything|something)\s+(?:by|from)\s+(?P<ar>.+)$",
+    m = re.match(rf"^(?:{_FILLER}\s+)?(?:songs?|music|tracks|stuff|hits|tunes|jams|anything|something|somethin|somthin|smthn?|sth|sumthin|sumthing|"
+                 r"anythin|nething)\s+(?:by|from|of)\s+(?P<ar>.+)$",
                  q, re.I)
     if m:
         out.update(kind="artist", artist=m.group("ar").strip())

@@ -25,8 +25,13 @@ def authorized(timeout: float = 30.0) -> bool:
     if sys.platform != "darwin":
         return False
     try:
+        import Foundation
         import Speech
     except Exception:  # noqa: BLE001
+        return False
+    # macOS kills the whole app if it asks for speech permission without the explanation text in Info.plist
+    # (true when Roxxe runs from the source folder). Without it, use the fallback listener instead.
+    if not Foundation.NSBundle.mainBundle().objectForInfoDictionaryKey_("NSSpeechRecognitionUsageDescription"):
         return False
     status = Speech.SFSpeechRecognizer.authorizationStatus()
     if status == 3:  # authorized

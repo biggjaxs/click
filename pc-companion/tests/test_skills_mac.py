@@ -318,7 +318,7 @@ def test_companion_judges_what_deserves_a_summary():
     assert judge_content("Pages", "Essay draft") is None                        # your own documents
 
 
-def test_companion_brain_offers_politely_and_learns(monkeypatch):
+def test_companion_brain_offers_politely_and_learns(monkeypatch, tmp_path):
     import types as _t
 
     from companion import brain as bmod
@@ -345,6 +345,7 @@ def test_companion_brain_offers_politely_and_learns(monkeypatch):
                              bridge=_t.SimpleNamespace(companionOffer=_t.SimpleNamespace(emit=offers.append)),
                              server=_t.SimpleNamespace(send_event_threadsafe=lambda *a: events.append(a)), focus=None)
     monkeypatch.setattr(bmod.sys, "platform", "linux")  # no calendar lookups in the test
+    monkeypatch.setenv("HOME", str(tmp_path))  # an empty pretend home: the real Downloads may be messy
     b = bmod.Brain(app)
     t0 = 1_800_000_000.0
     b.day_seen = __import__("time").strftime("%Y-%m-%d", __import__("time").localtime(t0))  # morning briefing done

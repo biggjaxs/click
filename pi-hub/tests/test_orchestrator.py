@@ -695,9 +695,9 @@ def test_nothing_running_stop_it_is_not_guessed(services):
     services.pc_backend = FakeBackend([[{"type": "token", "text": "There's nothing running to stop right now."}]])
     out = _say(services, "stop it")
     assert not any(c[:2] == ("skills", "run") for c in calls)
-    first = [c for c in services.pc_backend.calls if c.get("fmt") != "json"][-1]
-    assert "Right now on the computer: nothing special" in first["messages"][-1]["content"]
-    assert out["answer"].startswith("There's nothing running")
+    # v1.35: Roxxe knows nothing is running, so it says so itself (the small AI used to make things up here)
+    assert not [c for c in services.pc_backend.calls if c.get("fmt") != "json"]
+    assert out["answer"].startswith("Nothing is playing or running")
 
 
 def test_the_ai_always_knows_whats_going_on(services):
