@@ -63,22 +63,20 @@ The hub and the Mac app talk over a local connection. The hub asks the Mac app t
 
 ## What's broken right now (start here)
 
-The owner uses Roxxe every day and says it feels "dumb" and many features don't work. Reported broken:
+v1.35 work (Dec 1) fixed the owner's top 5 (music, memory, chat, lessons incl. Terminal, homework) and most of the
+Phase 1 report card; see TODO.md "v1.35". Test any change for real with `tools/live/run-source.sh` (runs Roxxe from
+this folder, quitting the installed app), `tools/live/wait-ready.sh`, then `tools/live/ask.py "..."` (chats like the
+chat window) and `tools/live/lessons_check.py` (where the pointer really lands).
 
-1. **Music** ("play ..." does nothing or the wrong thing). Look at `play_music`/`music_control` in
-   `pc-companion/companion/skills.py`; check the Automation permission for Music and how songs are searched.
-2. **Homework** ("do my homework in Pages" / "...with the pen"). Flow: `_homework` in `pi-hub/app/orchestrator.py`
-   reads the screen, the model writes answers, then the `type_text` or `handwrite` skill writes them. Each part can fail
-   (screen reading, wrong answers from a small model, typing permission, pointer position).
-3. **Terminal lessons** ("show me how to use the Terminal"). Lessons point at buttons, but Terminal is almost all
-   typing, so they need a "type this command, here's what it does" style instead.
-4. **It feels dumb in general.** The local models are small (Qwen 2.5 3B/7B class) on an Intel Mac. A big
-   improvement under discussion: keep the local model for quick/private things and let the owner opt in to a
-   powerful online AI for the hard jobs (homework, plans, understanding the screen, lessons). Ask the owner before
-   building this: it sends some requests off the Mac and needs an API key that usually costs money.
-
-Suggested approach: pick the owner's top ~5 everyday features, make each one work every time **on this Mac**, then
-improve the brain. Fix before adding anything new.
+Still open:
+1. **It's not smart enough.** Small local models (1.5B answers everyday chat, 3B for facts/homework). Plan: measure
+   (bench.py "before-v135": speed 26/28 first word < 1 s; smarts 30/33), pick better model sizes per question, and
+   offer an opt-in online "smart brain" for hard jobs. ASK the owner before anything that costs money or sends data.
+2. **Not checked on the Mac**: call summaries/dings in a real call, listen & take notes, video-to-action, pen
+   homework, suggestion pacing over an hour, Ctrl+Alt+Esc, the mini chat (tile) look.
+3. **Signing**: the installed app is ad-hoc signed (selfsign failed: "password box cancelled"), so macOS can drop
+   its permissions after an update. Worth fixing before the next release.
+4. Safari history needs Full Disk Access (Roxxe now says so). Time Machine isn't set up on this Mac.
 
 ## Version history (short)
 

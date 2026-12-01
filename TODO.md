@@ -1,7 +1,36 @@
 # Roxxe: what it can't do yet (to fix later)
 
-Written after v1.26 (build-53), updated for v1.32. Each item says what's wrong, what we know, and an idea for the fix.
+Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
+
+## v1.35 (in progress, not uploaded yet): everything checked on the real Mac (2018 MacBook Pro, Intel)
+
+Each item was tried on this Mac through the live chat (tools/live/ask.py) and the real result checked (Music's
+player, Notes, Reminders, TextEdit, the Terminal window, what's under Roxxe's pointer).
+
+Fixed:
+- **Replies say what really happened** (no more blind "Done": "Drake isn't in your library...", "no such playlist").
+- **Music**: songs not in the library really play from Apple Music (checked 6/6 and 8/8 end to end); artist mixes
+  (broken since Nov 27); missing playlists named; genres; casual wordings ("somthin by"); much faster.
+- **Memory**: instant answers from saved facts, typos ok; learns what you say about yourself (it never did on Intel
+  Macs); a new value replaces the old; honest "I don't know your X yet"; "save this to my brain: ..." saves your words.
+- **Terminal lessons**: you type, Roxxe watches the Terminal window and checks each command (never types itself).
+- **Lessons**: crash when typing in Roxxe mid-lesson fixed; named menus, keyboard steps, Dark Mode, wallpaper, Trash;
+  10 common lessons checked with what's really under the pointer. "Click" no longer says "Roxxe".
+- **Homework**: reads the document's exact text, the calculator does the math, every question answered, words answers
+  checked on the web, typed under "Answers:" (TextEdit 4/4, 5/5; Notes 3/3).
+- **"mac" requests were blocked by the protocol**: forgotten tabs, backup check, file recovery, copy-again, focus
+  hiding all work again. Backup check found: Time Machine isn't set up on this Mac.
+- Weather (Open-Meteo, real), talking styles incl. "talk normal", big-goal plans (no more "open app A Dropshipping
+  Business"), file search (1 s, names first), email drafts without a contact, find-only duplicates, workflow list,
+  connections, screen buddy (exact app and window), research progress and streaming, focus minimum explained.
+- Tidying folders and moving duplicates always ask first, even with "Always allow" (209 files in Downloads were
+  sorted on Dec 1 at 6:55 without a question).
+
+Not checked yet (need a real call, the microphone, a video, or an hour of use): call summaries and dings in a call,
+listen & take notes, the video-to-action card, pen homework, suggestion pacing, the Ctrl+Alt+Esc key.
+Limits: answers are still from small local models (3B at best): facts can be wrong and research briefs mix things up.
+Pages, Numbers, Spotify and GoodNotes aren't installed on this Mac, so they weren't tested.
 
 ## v1.33: fortune cookie, call dings, big plans, video to action, homework
 
