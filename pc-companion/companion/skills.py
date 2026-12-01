@@ -102,7 +102,7 @@ SKILL_NAMES = ("open_app", "play_music", "new_note", "type_text", "open_settings
                "dark_mode", "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
                "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates", "handwrite", "call_alerts")
 LOW_RISK = {"focus", "undo", "listen", "call_alerts"}  # nothing to approve: it only watches which app is in front and nudges
-HIGH_RISK = {"send_message", "empty_trash"}  # these always ask first, even with "Always allow"
+HIGH_RISK = {"send_message", "empty_trash", "organize_files", "move_duplicates"}  # always ask first, even with "Always allow"
 
 
 class SkillError(RuntimeError):
