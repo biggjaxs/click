@@ -593,6 +593,26 @@ class Orchestrator:
                               "step in one to three short, friendly sentences. Don't call any tools.)")
         if point_note is None:
             point_note = self._live_answer(text, conversation_id)  # "how long is left on my timer?"
+        if point_note is None and not incognito:  # "what's my favorite color?" straight from a saved fact (instant)
+            try:
+                facts = [r["text"] for r in deps.db.query("SELECT text FROM facts WHERE superseded_by IS NULL")]
+                known = think.fact_answer(text, facts)
+            except Exception:  # noqa: BLE001
+                known = None
+            if not known:
+                try:
+                    known = think.note_answer(text, facts)  # "where is the school wifi password?"
+                except Exception:  # noqa: BLE001
+                    known = None
+            if known:
+                point_note = Reply(known)
+            elif think.statement_ack(text) and deps.permissions.enabled("memory_saving"):
+                point_note = Reply(think.statement_ack(text))  # "my dog's name is Biscuit": saved right after this
+            elif think.asks_about_me(text) and not RECALL_RE.search(text):
+                # about them, and nothing saved: say so (the small AI would guess, or claim it "saw" something)
+                what = think.asks_about_me(text)
+                tip = f" (for example \u201c{what.replace('your ', 'my ', 1)} is \u2026\u201d)" if what.startswith("your ") else ""
+                point_note = Reply(f"I don't know {what} yet. Tell me{tip} and I'll remember it.")
         if point_note is None and backend.source == "pc":
             point_note = await self._skills_talk(text, send)  # recording / saved skills
         if point_note is None and re.match(r"^\s*(?:suggest|recommend|any ideas for)\s+(?:a\s+|some\s+)?routines?\b", text, re.I):
@@ -999,6 +1019,13 @@ class Orchestrator:
                              f"{tm.get('destination') or 'your drive'}." + ("" if age < 3 else
                                                                             " Plug in the backup drive soon."))
             if kind == "save":
+                said = re.search(r"(?:brain|later|this|that)\s*[:\-–—]\s*(?P<t>.{3,})$", text, re.I)
+                if said:  # "save this to my brain: the wifi password is on the fridge": save THOSE words
+                    res = await deps.memory.add_fact(said.group("t").strip().rstrip("."), "other", 1.0, "chat",
+                                                     "save to brain", explicit=True)
+                    if res["status"] in ("saved", "updated", "duplicate"):
+                        return Reply(f"Saved to your brain: “{res['text']}”. Ask me about it any time.")
+                    return Reply(f"I didn't save that: {res.get('reason', 'it looked private')}.")
                 res = await mac("screen.context", {"target": "active_window"}, 60)
                 aw = res.get("active_window") or {}
                 rid = await deps.memory.add_screen_note({"app": aw.get("app", ""), "title": "Saved: " + aw.get("title", ""),
@@ -2227,8 +2254,11 @@ class Orchestrator:
         try:
             await deps.memory.index("message", user_msg_id, user_text)
             await deps.memory.index("message", asst_id, answer[:1500])
-            if deps.permissions.enabled("memory_saving") and not skip_extract and not self.fast:
-                saved = await deps.memory.extract_from_exchange(self._memory_backend(), user_text, answer, user_msg_id)
+            if deps.permissions.enabled("memory_saving") and not skip_extract:
+                saved = await self._quick_learn(user_text, user_msg_id)  # instant, no AI (works on every Mac)
+                if not self.fast:
+                    saved += await deps.memory.extract_from_exchange(self._memory_backend(), user_text, answer,
+                                                                     user_msg_id) or []
                 if saved and deps.broadcast:
                     await deps.broadcast({"type": "memory_saved", "facts": saved, "conversation_id": conv_id})
             conv = deps.db.one("SELECT last_episode_msg_id FROM conversations WHERE id = ?", (conv_id,))
@@ -2238,6 +2268,22 @@ class Orchestrator:
                 await deps.memory.summarize_conversation(self._memory_backend(), conv_id)
         except Exception:  # noqa: BLE001 - background work must never break chat
             log.exception("after-reply work failed")
+
+    async def _quick_learn(self, user_text: str, user_msg_id) -> list[dict]:
+        """Remember clear things people say about themselves ('my dog's name is Max', 'I live in Duluth') without
+        the AI. A new fact about the same thing replaces the old one (a new favorite color, a new age)."""
+        mem = self.deps.memory
+        saved = []
+        for fact, cat in think.quick_facts(user_text):
+            key = think.fact_key(fact)
+            old = next((f for f in mem.active_facts() if key and think.fact_key(f["text"]) == key), None)
+            if old and think.fact_value(old["text"]) == think.fact_value(fact):
+                continue  # already known (maybe in other words)
+            res = await mem.add_fact(fact, cat, 0.9, "chat", f"message:{user_msg_id}",
+                                     replaces=old["id"] if old else None)
+            if res.get("status") in ("saved", "updated"):
+                saved.append(res)
+        return saved
 
     async def summarize_previous(self, conv_id: int) -> None:
         """Called when the user starts a new chat: write an episode note for the old one."""

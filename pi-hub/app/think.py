@@ -157,6 +157,247 @@ _STOP = set("what whats where when which who whos whose does that this those the
             "were was been there their they them then than just like know tell remember recall again".split())
 
 
+_ASK_MY = re.compile(
+    r"^(?:(?:hey|yo|ok|so|um|uh)\s+)?(?:(?:do|did)\s+(?:you|u)\s+(?:know|remember)|(?:can|could)\s+(?:you|u)\s+(?:tell\s+me|"
+    r"remind\s+me(?:\s+of)?)|tell\s+me|remind\s+me(?:\s+of)?|(?:i\s+)?forgot)?\s*,?\s*"
+    r"(?:what|wat|wht|whats|wats|what'?s|who|who'?s|whos|when|when'?s|where|where'?s|which|how\s+old)"
+    r"(?:\s+(?:is|are|was|were|r|s))?\s+(?:my|mah|ma|me)\s+(?P<x>[a-z][a-z' -]{1,40}?)\s*(?:again|tho|though|lol|pls|please)?"
+    r"\s*[?.!]*$", re.I)
+_FACT_MY = re.compile(r"^(?:the\s+user'?s?|user'?s|my|i\s+have\s+a)\s+(?P<x>[a-z][a-z' -]{1,40}?)\s+(?:is|are|was|=|:)\s+"
+                      r"(?P<v>.+?)\.?$", re.I)
+_FACT_NAME = re.compile(r"^(?:my\s+name\s+is|i'?m\s+called|call\s+me|the\s+user'?s?\s+name\s+is|user'?s?\s+name\s+is)\s+"
+                        r"(?P<v>.+?)\.?$", re.I)
+
+
+_ASK_MY_IS = re.compile(
+    r"^(?:(?:do|did)\s+(?:you|u)\s+(?:know|remember)|(?:can|could)\s+(?:you|u)\s+tell\s+me|tell\s+me|remind\s+me)\s+"
+    r"(?:what|who|when|where|which)\s+(?:my|mah)\s+(?P<x>[a-z][a-z' -]{1,40}?)\s+(?:is|are|was|were)\s*[?.!]*$", re.I)
+
+
+_ABOUT_ME = [  # (question, the saved fact it needs, the answer)
+    (r"\bhow\s+old\s+(?:am|r)\s+i\b|\bwhat'?s?\s+(?:is\s+)?my\s+age\b", r"^i(?:'m| am)\s+(?P<v>\d{1,3})\s+years?\s+old",
+     "You're {v} years old."),
+    (r"\bwhere\s+(?:do|did)\s+i\s+live\b", r"^i\s+live\s+in\s+(?P<v>.+)$", "You live in {v}."),
+    (r"\bwhere\s+(?:am|r)\s+i\s+from\b", r"^i'?m\s+from\s+(?P<v>.+)$", "You're from {v}."),
+    (r"\bwhat\s+grade\s+(?:am|r)\s+i\s+in\b|\bwhat\s+grade\s+(?:am|r)\s+i\b", r"^i'?m\s+in\s+(?P<v>.+grade)$",
+     "You're in {v}."),
+    (r"\b(?:what|which)\s+school\s+(?:do|did)\s+i\s+(?:go\s+to|attend)\b|\bwhere\s+do\s+i\s+go\s+to\s+school\b",
+     r"^i\s+go\s+to\s+(?P<v>.+)$", "You go to {v}."),
+    (r"\bwhere\s+do\s+i\s+work\b", r"^i\s+work\s+at\s+(?P<v>.+)$", "You work at {v}."),
+    (r"\bwhat\s+(?:do|things\s+do|stuff\s+do)\s+i\s+(?:like|love|enjoy)\b", r"^i\s+like\s+(?P<v>.+)$", "You like {v}."),
+    (r"\bwhat\s+do(?:n'?t|\s+i\s+not)\s+(?:i\s+)?like\b|\bwhat\s+do\s+i\s+hate\b", r"^i\s+don'?t\s+like\s+(?P<v>.+)$",
+     "You don't like {v}."),
+    (r"\bwhat'?s?\s+(?:is\s+)?my\s+name\b|\bwho\s+am\s+i\b|\bdo\s+(?:you|u)\s+know\s+my\s+name\b",
+     r"^(?:my\s+name\s+is|i'?m\s+called|call\s+me)\s+(?P<v>.+)$", "Your name is {v}."),
+]
+
+
+_ABOUT_LABEL = {"You're {v} years old.": "how old you are", "You live in {v}.": "where you live",
+                "You're from {v}.": "where you're from", "You're in {v}.": "what grade you're in",
+                "You go to {v}.": "what school you go to", "You work at {v}.": "where you work",
+                "You like {v}.": "what you like", "You don't like {v}.": "what you don't like",
+                "Your name is {v}.": "your name"}
+
+
+def note_answer(question: str, facts: list[str]) -> str | None:
+    """'where is the school wifi password?' answered from a saved note that has all its main words
+    ('the school wifi password is taped to the fridge')."""
+    m = re.match(r"^(?:where(?:'s|\s+is|\s+are|\s+did\s+i\s+(?:put|leave))|what(?:'s|\s+is|\s+was)|when(?:'s|\s+is))\s+"
+                 r"(?:the|my|our|a)?\s*(?P<x>[a-z][a-z0-9' -]{2,50}?)\s*[?.!]*$", (question or "").strip(), re.I)
+    if not m:
+        return None
+    words = [w for w in re.findall(r"[a-z0-9]{3,}", m.group("x").lower())
+             if w not in _STOP and w not in ("the", "my", "for", "and", "our", "its", "his", "her", "put", "leave")]
+    if len(words) < 2:
+        return None
+    for f in facts:
+        low = str(f or "").lower()
+        if all(re.search(rf"\b{re.escape(w[:max(3, len(w) - 1)])}", low) for w in words):
+            said = re.sub(r"\bmy\b", "your", str(f).strip().rstrip("."), flags=re.I)
+            return f"You told me: {said[0].upper() + said[1:]}."
+    return None
+
+
+def statement_ack(text: str) -> str | None:
+    """'my dog's name is Biscuit' (just telling Roxxe something): a short, right reply instead of the AI's guess."""
+    facts = quick_facts(text)
+    if not facts or "?" in text or len(text) > 140:
+        return None
+    rest = text
+    for f, _ in facts:
+        for w in re.findall(r"[a-z0-9']{3,}", f.lower()):
+            rest = re.sub(rf"\b{re.escape(w)}\b", " ", rest, flags=re.I)
+    leftover = [w for w in re.findall(r"[a-z]{3,}", rest.lower())
+                if w not in ("yo", "lol", "and", "the", "also", "btw", "remember", "that", "this", "just", "you", "know",
+                             "old", "years", "name", "really", "love", "like", "hate", "grade", "live", "from", "dont",
+                             "forget", "okay", "please")]
+    if len(leftover) > 2:
+        return None  # there's more to the message than the facts: let the chat answer it
+    def you(f: str) -> str:
+        f = re.sub(r"\bI'm\b", "you're", f)
+        f = re.sub(r"\b[Mm]y\b", "your", f)
+        return re.sub(r"\bI\b", "you", f)
+    parts = [you(f) for f, _ in facts]
+    said = ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1]
+    return f"Got it: {said}. I'll remember that."
+
+
+def asks_about_me(question: str) -> str | None:
+    """'what's my favorite food?' -> 'your favorite food'; 'how old am I?' -> 'how old you are'. None if it
+    isn't a question about them."""
+    q = (question or "").strip()
+    ql = re.sub(r"[?.!]+$", "", q.lower()).strip()
+    for ask, _fact_re, reply in _ABOUT_ME:
+        if re.search(ask, ql):
+            return _ABOUT_LABEL.get(reply, "that")
+    m = _ASK_MY.match(q) or _ASK_MY_IS.match(q)
+    if m:
+        x = re.sub(r"\s+(?:is|are|was|were)$", "", m.group("x").strip(), flags=re.I)
+        if re.match(r"^\s*where", ql) or re.search(r"\b(?:on|in)\s+my\b|\b(?:folder|file|document|doc|screen|desktop|"
+                                                   r"app|window|button|icon|tab|setting|settings|mouse|cursor|"
+                                                   r"download|downloads|photo|picture|email|message)s?\b", x, re.I):
+            return None  # "where is my budget folder?": finding something on the computer, not a fact about them
+        return "your " + x
+    return None
+
+
+def _words_match(a: str, b: str) -> float:
+    """Every word must match a word on the other side (typos allowed): 'favrite colr' = 'favorite color', but
+    'favorite food' != 'favorite color'."""
+    import difflib
+
+    wa, wb = a.split(), b.split()
+    if not wa or not wb or abs(len(wa) - len(wb)) > 1:
+        return 0.0
+    def side(xs, ys):
+        return min(max(difflib.SequenceMatcher(None, x, y).ratio() for y in ys) for x in xs)
+    return min(side(wa, wb), side(wb, wa))
+
+
+def _key(s: str) -> str:
+    s = re.sub(r"[^a-z ]", "", (s or "").lower().replace("favourite", "favorite").replace("fav ", "favorite "))
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def fact_answer(question: str, facts: list[str]) -> str | None:
+    """'what's my favorite color?' answered straight from a saved fact like 'my favorite color is green'
+    (forgiving typos: 'whats my favrite colr'). None when no saved fact clearly answers it."""
+    import difflib
+
+    q = (question or "").strip()
+    ql = re.sub(r"[?.!]+$", "", q.lower()).strip()
+    for ask, fact_re, reply in _ABOUT_ME:
+        if re.search(ask, ql):
+            hits = [fm for fm in (re.match(fact_re, str(f or "").strip(), re.I) for f in facts) if fm]
+            if hits:
+                vals = list(dict.fromkeys(h.group("v").strip().rstrip(".") for h in hits))
+                return reply.format(v=", ".join(vals[:-1]) + (" and " if len(vals) > 1 else "") + vals[-1])
+            return None
+    m = _ASK_MY.match(q) or _ASK_MY_IS.match(q)
+    if not m:
+        return None
+    want = _key(re.sub(r"\s+(?:is|are|was|were)$", "", m.group("x").strip(), flags=re.I))
+    if not want:
+        return None
+    best, best_s = None, 0.0
+    for f in facts:
+        f = str(f or "").strip()
+        n = _FACT_NAME.match(f)
+        if n:
+            x, v = "name", n.group("v")
+        else:
+            fm = _FACT_MY.match(f)
+            if not fm:
+                continue
+            x, v = fm.group("x"), fm.group("v")
+        k = _key(x)
+        s = 1.0 if k == want else _words_match(k, want)
+        if s > best_s:
+            best, best_s = (x, v), s
+    if not best or best_s < 0.8:
+        return None
+    x, v = best
+    v = re.sub(r"\bmy\b", "your", v.strip().rstrip("."), flags=re.I)
+    x = re.sub(r"\bmy\b", "your", x.strip(), flags=re.I)
+    verb = "are" if re.search(r"(?<!s)s$", x) and not x.endswith(("ss", "us")) else "is"
+    return f"Your {x} {verb} {v}."
+
+
+_QUICK_FACTS = [
+    # (pattern on one sentence, fact template, category)
+    (r"^(?:my\s+name\s+is|call\s+me|my\s+name'?s)\s+(?P<v>[a-z][a-z' -]{0,40})$", "My name is {v}", "identity"),
+    (r"^i\s+(?:live|stay)\s+in\s+(?P<v>[a-z][a-z' ,.-]{1,50})$", "I live in {v}", "identity"),
+    (r"^i'?m\s+from\s+(?P<v>[a-z][a-z' ,.-]{1,50})$", "I'm from {v}", "identity"),
+    (r"^i'?m\s+(?P<v>\d{1,2})(?:\s+years?\s+old|\s+yrs?\s+old|\s+y/?o)?$", "I'm {v} years old", "identity"),
+    (r"^i\s+am\s+(?P<v>\d{1,2})(?:\s+years?\s+old)?$", "I'm {v} years old", "identity"),
+    (r"^i\s+(?:go\s+to|attend)\s+(?P<v>[a-z][a-z0-9' .-]{2,60}(?:school|academy|college|university|high|middle|elementary)"
+     r"[a-z' .-]{0,20})$", "I go to {v}", "work"),
+    (r"^i'?m\s+in\s+(?P<v>(?:\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|"
+     r"eleventh|twelfth)\s+grade)$", "I'm in {v}", "work"),
+    (r"^i\s+(?:work\s+(?:at|for))\s+(?P<v>[a-z0-9][a-z0-9' &.-]{1,50})$", "I work at {v}", "work"),
+    (r"^i\s+(?:really\s+)?(?:love|like|enjoy)\s+(?P<v>[a-z][a-z0-9' &-]{1,40})$", "I like {v}", "preferences"),
+    (r"^i\s+(?:really\s+)?(?:hate|don'?t\s+like|can'?t\s+stand)\s+(?P<v>[a-z][a-z0-9' &-]{1,40})$", "I don't like {v}",
+     "preferences"),
+    (r"^my\s+(?P<x>(?:[a-z']+\s+){0,3}[a-z']+)\s+(?:is|are)\s+(?P<v>[a-z0-9][a-z0-9' ,.&/-]{0,60})$", "My {x} is {v}",
+     "other"),
+]
+_NOT_A_FACT = re.compile(r"\b(?:what|who|where|when|why|how|which|is it|are you|can you|could you|should|would|maybe|"
+                         r"if|might|probably|think|guess|not sure|kinda|sorta|broken|not working|slow|dead|low|"
+                         r"computer|mac|laptop|screen|wifi|internet|battery|phone|password)\b", re.I)
+
+
+def quick_facts(text: str) -> list[tuple[str, str]]:
+    """Clear statements about the person, picked out without the AI (instant): 'my dog's name is Max',
+    'I live in Duluth', 'I'm 14', 'I love pizza'. Questions, guesses and complaints are skipped."""
+    out = []
+    for sent in re.split(r"(?<=[.!?])\s+|\s*(?:,\s*)?\band\s+(?=(?:my|i|i'?m)\b)|;\s*", (text or "").strip(),
+                         flags=re.I):
+        s = re.sub(r"^(?:(?:oh|well|so|also|btw|by the way|fyi|hey|yo|yeah|yes|lol|um|uh|ok|okay|and)[,\s]+)+", "",
+                   sent.strip(), flags=re.I)
+        s = re.sub(r"(?:[,\s]+(?:lol|lmao|haha|tho|though|btw|fr|rn|now|ok|okay|"
+                   r"(?:please\s+|pls\s+|so\s+)?(?:remember|save|note|keep)\s+(?:it|that|this)(?:\s+please)?|"
+                   r"(?:don'?t|dont)\s+forget(?:\s+(?:it|that))?))+\s*[.!]*$", "", s, flags=re.I)
+        s = re.sub(r"[.!]+$", "", s).strip()
+        if not s or s.endswith("?") or len(s) > 90:
+            continue
+        for pat, tpl, cat in _QUICK_FACTS:
+            m = re.match(pat, s, re.I)
+            if not m:
+                continue
+            x = (m.groupdict().get("x") or "").strip()
+            if _NOT_A_FACT.search(x) or (cat != "identity" and _NOT_A_FACT.search(m.group("v"))):
+                break
+            v = re.split(r",|\s+(?:because|cuz|cause|since|but|so)\s+", m.group("v"), maxsplit=1)[0].strip()
+            if cat == "identity" and "name" in tpl:
+                v = " ".join(w.capitalize() for w in v.split())
+            out.append((tpl.format(x=x, v=v), cat))
+            break
+    return out
+
+
+def fact_value(fact: str) -> str:
+    """What a fact SAYS, in plain lowercase words ('My favourite colour is Purple.' -> 'purple')."""
+    m = _FACT_NAME.match(fact or "") or _FACT_MY.match(fact or "")
+    v = m.group("v") if m else re.sub(r"^i(?:'m| am| live in| go to| work at| like| don'?t like)\s+", "", fact or "",
+                                         flags=re.I)
+    return _key(v)
+
+
+def fact_key(fact: str) -> str:
+    """What a fact is ABOUT ('my favorite color is green' -> 'favorite color'), so a new one replaces the old."""
+    n = _FACT_NAME.match(fact or "")
+    if n:
+        return "name"
+    m = _FACT_MY.match(fact or "")
+    if m:
+        return _key(m.group("x"))
+    m = re.match(r"^i(?:'m| am)\s+(\d+)\s+years\s+old$|^i\s+live\s+in\b|^i'?m\s+in\s+\w+\s+grade$|^i\s+go\s+to\b",
+                 fact or "", re.I)
+    if m:
+        return re.sub(r"\d+", "N", re.sub(r"\s+(?:in|to)\s+.*$", "", (fact or "").lower()))
+    return ""
+
+
 def evidence(text: str, *sources: str) -> bool:
     """Is there anything about this personal question in what Roxxe knows (memories, this chat, the screen)?"""
     words = {w for w in re.findall(r"[a-z]{4,}", (text or "").lower()) if w not in _STOP}

@@ -276,6 +276,8 @@ class Memory:
         vecs = await self._embed([text])
         if vecs is not None:
             for r in await self.search(text, ("fact",), limit=3):
+                if replaces and r["ref_id"] == replaces:
+                    continue  # the fact this one replaces ("snack is takis" replacing "snack is hot cheetos")
                 if r["sim"] >= DUPLICATE_SIM:
                     existing = self.db.one("SELECT * FROM facts WHERE id = ? AND superseded_by IS NULL", (r["ref_id"],))
                     if existing:

@@ -38,7 +38,10 @@ def test_fallback_when_pc_offline(services):
     assert [m["role"] for m in msgs] == ["user", "assistant"]
 
 
-def test_tool_loop_remember_then_answer(services):
+def test_tool_loop_remember_then_answer(services, monkeypatch):
+    from app import think
+    monkeypatch.setattr(think, "statement_ack", lambda t: None)  # this test is about the AI's remember tool
+    monkeypatch.setattr(think, "quick_facts", lambda t: [])
     services.link.connected = True
     services.pc_backend = FakeBackend([
         [{"type": "tool_calls", "calls": [{"name": "remember", "arguments": {"fact": "User's favourite colour is purple", "category": "preferences"}}]}],
