@@ -635,6 +635,12 @@ class Orchestrator:
             kind = study.wants(text)
             if kind:
                 point_note = await self._study(kind, text, send, conversation_id)  # flashcards / practice test
+        if point_note is None and backend.source == "pc":
+            from . import coding
+
+            ckind = coding.wants(text)
+            if ckind:
+                point_note = await self._coding(ckind, text, send)  # small programs, one-page sites, fix/explain
         if point_note is None:
             point_note = await self._weather(text, conversation_id)  # real weather, never guessed
         if point_note is None and not getattr(state, "nested", False):
@@ -890,6 +896,64 @@ class Orchestrator:
             return await self._ask(conv, send, "Happy to help! What kind of business?", "help me start a {a} business",
                                    ["Online store", "Lawn care", "Baking", "Tutoring", "Social media"])
         return None
+
+    async def _coding(self, kind: str, text: str, send) -> "Reply":
+        """Write a small program (checked for mistakes), make a one-page website/game/tool that opens in Safari, or
+        explain/fix the code on screen. Roxxe never runs the code it writes."""
+        from . import coding
+
+        if kind in ("fix", "explain"):
+            title, code = await self._screen_material()
+            if len(code.split()) < 5:
+                return Reply("I can't see any code on your screen. Open it (or paste it here) and ask again.")
+            prompt = (coding.FIX_PROMPT.format(code=code[:5000], ask="Find and fix the mistakes") if kind == "fix"
+                      else coding.EXPLAIN_PROMPT.format(code=code[:5000]))
+            out = await self._small_model(prompt, 900, role="medium", show=send)
+            r = Reply(out)
+            r.streamed = True
+            return r
+        lang, what, task = coding.details(text)
+        web = kind == "web"
+        await send({"type": "token", "text": f"*Writing {('a one-page ' + what) if web else ('the ' + lang + ' ' + what)}"
+                                             f"{' (about a minute or two)' if web else ''}\u2026*\n\n"})
+        prompt = coding.WRITE_PROMPT.format(what=f"a {what}", task=task, lang=lang,
+                                            extra=coding.WEB_EXTRA if web else "")
+        reply = await self._small_model(prompt, 2400 if web else 900, role="medium", show=send)
+        tag, code = coding.code_block(reply)
+        note = ""
+        if (lang == "Python" or tag in ("python", "py")) and code:
+            err = coding.python_error(code)
+            if err:  # a mistake: fix it once, then show the fixed version
+                await send({"type": "token", "text": f"\n\n*Found a mistake ({err}); fixing it\u2026*\n\n"})
+                fixed = await self._small_model(coding.FIX_PROMPT.format(code=code, ask=f"It has this error: {err}. "
+                                                                         "Fix it"), 900, role="medium", show=send)
+                _, code2 = coding.code_block(fixed)
+                if code2 and not coding.python_error(code2):
+                    code, reply = code2, reply + "\n\n" + fixed
+                else:
+                    note = "\n\n(Heads up: I couldn't fully fix a mistake in it, so check it before running.)"
+            else:
+                note = "\n\n\u2705 Checked: no mistakes in the code."
+        if code:
+            ext = "html" if web or tag == "html" else {"python": "py", "py": "py", "javascript": "js", "js": "js",
+                                                        "bash": "sh", "shell": "sh", "sh": "sh"}.get(tag or lang.lower(), "txt")
+            name = coding.file_name(task, ext)
+            step = {"skill": "make_file", "name": name, "text": code + "\n"}
+            if ext == "html":
+                step["app"] = "Safari"  # see it working right away
+            else:
+                step["open"] = False
+            try:
+                await self.deps.link.request("skills", "run", {"plan": [step], "summary": f"Save {name}",
+                                                               "preapproved": True}, timeout=30)
+                note += (f"\n\nSaved as **Documents/Roxxe/{name}**" +
+                         (" and opened it in Safari." if ext == "html" else ". (I didn't run it: you decide.)"))
+            except PcError as exc:
+                note += f"\n\n(I couldn't save it: {exc})"
+        await send({"type": "token", "text": note})
+        r = Reply(reply + note)
+        r.streamed = True
+        return r
 
     async def _screen_material(self) -> tuple[str, str]:
         """(title, text) of what they're looking at: the document's exact text, else the web page, else what's on

@@ -42,3 +42,21 @@ def test_math_engine_leaves_other_things_alone(text):
 def test_teaching_shows_the_steps():
     out = mathsolve.format_answer(mathsolve.solve("teach me how to solve x^2 - 5x + 6 = 0"), teach=True)
     assert "Step by step" in out and "Factor it" in out and "x = 2 or x = 3" in out
+
+
+@pytest.mark.parametrize("text,kind", [
+    ("write a python program that counts vowels in a word", "write"), ("make me a simple calculator website", "web"),
+    ("make a game where you click a moving circle", "web"), ("fix this code", "fix"), ("explain this code", "explain"),
+    ("make a note", None), ("make a quiz", None), ("write a poem about dogs", None)])
+def test_coding_requests(text, kind):
+    from app import coding
+
+    assert coding.wants(text) == kind
+
+
+def test_python_is_checked_not_run():
+    from app import coding
+
+    assert coding.python_error("print('hi')") == ""
+    assert "line 1" in coding.python_error("print('hi'")
+    assert coding.code_block("Here:\n```python\nx = 1\n```\nDone") == ("python", "x = 1")
