@@ -22,7 +22,8 @@ from pathlib import Path
 log = logging.getLogger("click.calls")
 
 CHUNK_S = 30.0
-ALERT_CHUNK_S = 8.0  # with keywords to listen for, shorter pieces so the ding comes within seconds
+ALERT_WINDOW_S = 3.0   # dings without live recognition: 3-second pieces...
+ALERT_OVERLAP_S = 1.0  # ...overlapping by 1 second, so a word cut at the edge is still heard
 GONE_S = 20.0  # the call's window has been gone this long: the call is over
 
 # (app name pattern, window title pattern): a window that means a call is happening right now
@@ -65,6 +66,7 @@ class CallWatcher:
         self._stop_rec = threading.Event()
         self._stop = threading.Event()
         self._rec_thread: threading.Thread | None = None
+        self.live = None
 
     def start(self) -> None:
         threading.Thread(target=self._loop, name="click-calls", daemon=True).start()
@@ -109,26 +111,71 @@ class CallWatcher:
         self.app.bridge.indicator.emit("listen", True)
 
     def _record(self) -> None:
+        """The microphone, read in tenths of a second. Summaries: 30-second pieces. Dings: live recognition (about
+        1 second), or if that's unavailable, 3-second pieces that overlap by 1 second so no word is cut in half.
+        Turning sound into text happens on worker threads, so listening never pauses."""
+        import queue
+
         import numpy as np
         import sounddevice as sd
 
         rate = 16000
+        summary_q: queue.Queue = queue.Queue()
+        alert_q: queue.Queue = queue.Queue(maxsize=2)  # if it falls behind, old pieces are skipped (dings stay fresh)
+        workers = [threading.Thread(target=self._worker, args=(summary_q, "summary", rate), daemon=True),
+                   threading.Thread(target=self._worker, args=(alert_q, "alert", rate), daemon=True)]
+        for w in workers:
+            w.start()
+        self.live = None
+        if self.keywords():
+            try:
+                from .livehear import LiveHearer
+
+                live = LiveHearer(self._check_keywords, self.keywords())
+                self.live = live if live.start() else None
+            except Exception:  # noqa: BLE001
+                self.live = None
+            log.info("call dings: %s", "live (about 1 s)" if self.live else "3-second pieces")
         buf: list = []
+        win: list = []
         try:
             with sd.InputStream(samplerate=rate, channels=1, dtype="int16", blocksize=rate // 10) as stream:
                 t0 = time.time()
                 while not self._stop_rec.is_set():
                     data, _ = stream.read(rate // 10)
-                    buf.append(data.copy())
-                    if time.time() - t0 >= (ALERT_CHUNK_S if self.keywords() else CHUNK_S):
-                        self._transcribe(np.concatenate(buf), rate)
-                        buf, t0 = [], time.time()
+                    piece = data.copy()
+                    if not getattr(self, "alerts_only", False):
+                        buf.append(piece)
+                        if time.time() - t0 >= CHUNK_S:
+                            summary_q.put(np.concatenate(buf))
+                            buf, t0 = [], time.time()
+                    if self.live is None and self.keywords():
+                        win.append(piece)
+                        if len(win) >= int(ALERT_WINDOW_S * 10):
+                            try:
+                                alert_q.put_nowait(np.concatenate(win))
+                            except queue.Full:
+                                pass
+                            win = win[-int(ALERT_OVERLAP_S * 10):]
         except Exception as exc:  # noqa: BLE001 - no microphone access...
             log.warning("call listening stopped: %s", exc)
+        if self.live is not None:
+            self.live.stop()
+            self.live = None
         if buf:
-            self._transcribe(np.concatenate(buf), rate)
+            summary_q.put(np.concatenate(buf))
+        summary_q.put(None)
+        alert_q.put(None)
+        workers[0].join(timeout=150)  # the last summary piece is finished before the summary is written
 
-    def _transcribe(self, audio, rate: int) -> None:
+    def _worker(self, q, kind: str, rate: int) -> None:
+        while True:
+            audio = q.get()
+            if audio is None:
+                return
+            self._transcribe(audio, rate, kind)
+
+    def _transcribe(self, audio, rate: int, kind: str = "summary") -> None:
         from .voice import clean_transcript, engine_path
 
         exe = engine_path()
@@ -142,12 +189,13 @@ class CallWatcher:
                 w.setsampwidth(2)
                 w.setframerate(rate)
                 w.writeframes(audio.tobytes())
-            r = subprocess.run([str(exe), "-m", str(v.model), "-f", str(wav), "-nt", "-np", "-l", "en", "-t", "4"],
+            r = subprocess.run([str(exe), "-m", str(v.model), "-f", str(wav), "-nt", "-np", "-l", "en",
+                                "-t", "4" if kind == "summary" else "6"],
                                capture_output=True, text=True, timeout=120)
             text = clean_transcript(r.stdout)
-            if text and len(text.split()) > 2:
+            if kind == "summary" and text and len(text.split()) > 2:
                 self.transcript.append(text)
-            if text:
+            if kind == "alert" and text:
                 self._check_keywords(text)
         except Exception:  # noqa: BLE001
             pass
@@ -159,6 +207,10 @@ class CallWatcher:
         return [str(w).lower() for w in (self.app.settings.get("call_keywords") or []) if str(w).strip()]
 
     def _check_keywords(self, text: str) -> None:
+        with self.__dict__.setdefault("_kw_lock", threading.Lock()):
+            self._check_keywords_locked(text)
+
+    def _check_keywords_locked(self, text: str) -> None:
         hits = find_keywords(text, self.keywords())
         now = time.time()
         last = self.__dict__.setdefault("_dinged", {})

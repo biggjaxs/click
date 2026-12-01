@@ -4,3 +4,5 @@ pyobjc-framework-Quartz>=10.0              # MIT
 pyobjc-framework-ApplicationServices>=10.0 # MIT
 pyobjc-framework-Vision>=10.0               # MIT (fast on-device text recognition)
 sounddevice>=0.4.6                          # MIT (microphone, for talking to Roxxe; bundles PortAudio)
+pyobjc-framework-Speech>=10.0               # MIT (live, on-device speech-to-text for fast call dings)
+pyobjc-framework-AVFoundation>=10.0         # MIT (the microphone for live listening)

@@ -39,7 +39,8 @@ hiddenimports = (
 )
 # Packages that load parts of themselves dynamically or read their own metadata at runtime.
 for pkg in ("ddgs", "pypdf", "docx", "openpyxl", "Vision", "Quartz", "ApplicationServices", "AppKit", "pynput",
-            "sounddevice", "_sounddevice_data", "HersheyFonts", "youtube_transcript_api"):
+            "sounddevice", "_sounddevice_data", "HersheyFonts", "youtube_transcript_api",
+            "Speech", "AVFoundation"):
     try:
         d, b, h = collect_all(pkg)
         datas += d
@@ -105,6 +106,8 @@ app = BUNDLE(
         "NSAppleEventsUsageDescription": "Roxxe opens apps and makes notes, reminders and emails when you ask.",
         "NSMicrophoneUsageDescription": "So you can talk to Roxxe. Your voice is turned into text on this Mac "
                                         "and is never sent anywhere.",
+        "NSSpeechRecognitionUsageDescription": "So Roxxe can ding you within a second when someone says your name or "
+                                               "keywords on a call. It runs on this Mac only and nothing is saved.",
         "NSLocalNetworkUsageDescription": "Roxxe connects to your Roxxe box (Raspberry Pi) on your home network.",
         "NSBonjourServices": ["_click._tcp"],
     },

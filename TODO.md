@@ -25,8 +25,9 @@ Limits:
 - Homework answers come from the medium model: check them, especially long math.
 - Pen writing uses a plain single-line font (it looks neat, not like your own handwriting), and the app must accept
   mouse drawing.
-- Call dings come from the 8-second transcription pieces, so a ding arrives about 5 to 15 seconds after the word is
-  said. With headphones, Roxxe only hears your side.
+- Call dings (v1.34): the Mac's own live, on-device speech recognition dings about 1 second after the word (it asks
+  once for Speech Recognition permission). If that's unavailable it checks 3-second pieces that overlap by 1 second
+  (about 2 to 4 seconds). With headphones, Roxxe only hears your side.
 
 ## v1.32: smarter, current, and much more helpful on its own
 

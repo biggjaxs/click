@@ -23,3 +23,50 @@ def test_handwrite_strokes_on_screen():
     ys = [y for st in s for _, y in st]
     xs = [x for st in s for x, _ in st]
     assert min(xs) >= 99 and min(ys) >= 195 and max(ys) > 230  # two lines, top-down
+
+
+def test_ding_fallback_uses_short_overlapping_pieces(monkeypatch):
+    import sys
+    import threading
+    import time
+    import types
+
+    import numpy as np
+
+    reads = {"n": 0}
+
+    class FakeStream:
+        def __init__(self, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n):
+            reads["n"] += 1
+            time.sleep(0.001)
+            return np.full((n, 1), reads["n"], dtype="int16"), False
+
+    monkeypatch.setitem(sys.modules, "sounddevice", types.SimpleNamespace(InputStream=FakeStream))
+
+    class Settings(dict):
+        pass
+
+    app = types.SimpleNamespace(settings=Settings(call_keywords=["budget"]))
+    w = calls.CallWatcher(app)
+    w.alerts_only = True
+    pieces = []
+    monkeypatch.setattr(w, "_transcribe", lambda audio, rate, kind="summary": pieces.append((kind, len(audio), int(audio[0][0]))))
+    t = threading.Thread(target=w._record)
+    t.start()
+    while reads["n"] < 75:
+        time.sleep(0.01)
+    w._stop_rec.set()
+    t.join(5)
+    alerts = [p for p in pieces if p[0] == "alert"]
+    assert alerts and all(n == 16000 * 3 for _, n, _ in alerts)       # 3-second pieces
+    assert alerts[1][2] == alerts[0][2] + 20                           # each starts 1 second before the last ended
+    assert not [p for p in pieces if p[0] == "summary"]                # "just ding me": nothing kept for a summary
