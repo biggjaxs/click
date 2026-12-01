@@ -619,6 +619,14 @@ class Orchestrator:
                               "step in one to three short, friendly sentences. Don't call any tools.)")
         if point_note is None:
             point_note = self._live_answer(text, conversation_id)  # "how long is left on my timer?"
+        if point_note is None and not incognito and (self.__dict__.get("_quiz", {}).get(conversation_id or 0)):
+            point_note = await self._quiz_answer(text, conversation_id)  # an answer to the practice test going on
+        if point_note is None and backend.source == "pc":
+            from . import study
+
+            kind = study.wants(text)
+            if kind:
+                point_note = await self._study(kind, text, send, conversation_id)  # flashcards / practice test
         if point_note is None:
             point_note = await self._weather(text, conversation_id)  # real weather, never guessed
         if point_note is None and backend.source == "pc":
@@ -835,6 +843,114 @@ class Orchestrator:
         if imagine.is_goal(text) and not self._really_a_command(text):
             return await self._make_plan(text, send, conv)
         return None
+
+    async def _screen_material(self) -> tuple[str, str]:
+        """(title, text) of what they're looking at: the document's exact text, else the web page, else what's on
+        screen (read from the pixels)."""
+        deps = self.deps
+        try:
+            doc = await deps.link.request("screen", "document", {}, timeout=30)
+            if len(str(doc.get("text", "")).split()) >= 25:
+                return str(doc.get("title") or doc.get("app") or "your document"), str(doc["text"])
+        except PcError:
+            pass
+        try:
+            page = await deps.link.request("screen", "page", {}, timeout=15)
+            if str(page.get("url", "")).startswith("http"):
+                from .websearch import fetch_page
+
+                text = (await asyncio.wait_for(fetch_page(page["url"], 8000), 15)).get("text", "")
+                if len(text.split()) >= 40:
+                    return str(page.get("title") or "the page"), text
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            res = await deps.link.request("screen", "context", {"image": False, "target": "active_window"}, timeout=30)
+            return str((res.get("active_window") or {}).get("title") or "your screen"), str(res.get("text", ""))
+        except PcError:
+            return "", ""
+
+    async def _study(self, kind: str, text: str, send, conv) -> "Reply":
+        """'make flashcards from this' / 'quiz me on this': cards from what's on screen; a quiz asks them one by one."""
+        from . import study
+
+        await send({"type": "tool", "name": "click", "status": "running", "caption": "Reading what's on your screen"})
+        title, material = await self._screen_material()
+        await send({"type": "tool", "name": "click", "status": "done"})
+        if len(material.split()) < 25:
+            return Reply("I can't see enough to study from. Open the textbook page, worksheet or notes so they're "
+                         "showing, then ask again.")
+        n = study.how_many(text, 10 if kind == "flashcards" else 8)
+        await send({"type": "token", "text": f"*Making {n} {'flashcards' if kind == 'flashcards' else 'questions'} from "
+                                             f"\u201c{title[:60]}\u201d (about half a minute)\u2026*\n\n"})
+        try:
+            raw = await asyncio.wait_for(self._small_model(study.CARDS_PROMPT.format(n=n, title=title,
+                                                                                    text=material[:6000]),
+                                                           120 * n // 2 + 200, role="medium",
+                                                           fmt=study.CARDS_SCHEMA), 180)
+        except Exception:  # noqa: BLE001
+            raw = ""
+        cards = study.parse_cards(raw)[:n]
+        if not cards:
+            return Reply("I couldn't make cards from that. Try scrolling so the main text is showing, then ask again.")
+        if kind == "quiz":
+            self.__dict__.setdefault("_quiz", {})[conv or 0] = {"cards": cards, "i": 0, "right": 0, "title": title}
+            r = Reply(f"**Practice test: {title[:60]}** ({len(cards)} questions). Answer in your own words; say "
+                      f"\u201cskip\u201d to skip or \u201cstop the quiz\u201d to end.\n\n**Question 1:** {cards[0]['q']}")
+            await send({"type": "token", "text": str(r)})
+            r.streamed = True
+            return r
+        shown = study.show_cards(cards, title[:60])
+        saved = ""
+        try:
+            name = "Flashcards - " + re.sub(r"[^\w .()-]+", "", title)[:50].strip()
+            res = await self.deps.link.request("skills", "run", {"plan": [{"skill": "make_file", "name": name + ".txt",
+                                                                           "text": study.tsv(cards), "open": False}],
+                                                                 "summary": "Save the flashcards", "preapproved": True},
+                                               timeout=30)
+            if res.get("steps"):
+                saved = (f"\n\nSaved to **Documents/Roxxe/{name}.txt** (one card per line: question, then answer). "
+                         "Quizlet and Anki can import it. Say \u201cquiz me on this\u201d to practice.")
+        except PcError:
+            pass
+        await send({"type": "token", "text": shown + saved})
+        r = Reply(shown + saved)
+        r.streamed = True
+        return r
+
+    async def _quiz_answer(self, text: str, conv) -> "Reply":
+        """Check one answer in the practice test, then ask the next question (or give the score)."""
+        from . import study
+
+        q = self._quiz[conv or 0]
+        card = q["cards"][q["i"]]
+        if study.STOP_RE.match(text):
+            self._quiz.pop(conv or 0, None)
+            return Reply("Quiz ended. " + study.score_line(q["right"], q["i"]) if q["i"] else "Quiz ended.")
+        if study.SKIP_RE.match(text):
+            verdict = f"Skipped. The answer: **{card['a']}**."
+        else:
+            ok = study.quick_grade(text, card["a"])
+            why = ""
+            if ok is None:
+                try:
+                    raw = await asyncio.wait_for(self._small_model(study.GRADE_PROMPT.format(q=card["q"], a=card["a"],
+                                                                                            s=text[:300]), 60,
+                                                                   role="medium", fmt=study.GRADE_SCHEMA), 30)
+                    d = json.loads(raw)
+                    ok, why = bool(d.get("correct")), str(d.get("why", ""))
+                except Exception:  # noqa: BLE001
+                    ok = False
+            if ok:
+                q["right"] += 1
+                verdict = "\u2705 Correct!" + (f" {why}" if why and len(why) < 140 else "")
+            else:
+                verdict = f"\u274c Not quite. The answer: **{card['a']}**."
+        q["i"] += 1
+        if q["i"] >= len(q["cards"]):
+            self._quiz.pop(conv or 0, None)
+            return Reply(f"{verdict}\n\n{study.score_line(q['right'], len(q['cards']))}")
+        return Reply(f"{verdict}\n\n**Question {q['i'] + 1}:** {q['cards'][q['i']]['q']}")
 
     async def _from_screen(self, what: str, send) -> str:
         """Write `what` ('the main points of this page') from the page or window in front, shown as it's written."""

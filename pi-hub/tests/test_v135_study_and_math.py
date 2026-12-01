@@ -1,0 +1,44 @@
+"""v1.35: flashcards/practice tests from the screen, and the exact math engine."""
+import pytest
+
+from app import mathsolve, study
+
+
+@pytest.mark.parametrize("text,kind", [("make flashcards from this", "flashcards"), ("make 6 flashcards from this page",
+                                       "flashcards"), ("quiz me on this", "quiz"), ("make a practice test", "quiz"),
+                                      ("test me on chapter 3", "quiz"), ("what is a flashlight", None)])
+def test_study_requests(text, kind):
+    assert study.wants(text) == kind
+
+
+def test_cards_and_grading():
+    cards = study.parse_cards('{"cards": [{"q": "Main gas plants take in?", "a": "Carbon dioxide"}, '
+                              '{"q": "main gas plants take in?", "a": "dup"}]}')
+    assert len(cards) == 1
+    assert study.tsv(cards) == "Main gas plants take in?\tCarbon dioxide\n"
+    assert study.quick_grade("carbon dioxide", "Carbon dioxide") is True
+    assert study.quick_grade("", "Carbon dioxide") is False
+    assert study.quick_grade("42", "42") is True and study.quick_grade("41", "42") is False
+    assert study.how_many("make 6 flashcards") == 6
+
+
+@pytest.mark.parametrize("problem,answer", [
+    ("solve 3x + 5 = 20", "x = 5"), ("solve x^2 - 5x + 6 = 0", "x = 2 or x = 3"),
+    ("solve 2x + y = 7 and x - y = 2", "x = 3, y = 1"), ("what is the derivative of 3x^2 + 4x - 7", "f'(x) = 6x + 4"),
+    ("d/dx e^(2x)", "f'(x) = 2e^(2x)"), ("integrate x^2 from 0 to 3", "9"), ("integral of 1/x dx", "ln(x) + C"),
+    ("limit of sin(x)/x as x approaches 0", "1"), ("factor x^2 - 9", "(x - 3)·(x + 3)"),
+    ("simplify (x^2-1)/(x-1)", "x + 1"), ("what is sqrt(50)", "5√(2) ≈ 7.07107"), ("2/3 + 5/6", "3/2 ≈ 1.5"),
+    ("solve x^2 + 2x + 5 = 0", "x = -1 - 2i or x = -1 + 2i"),
+])
+def test_math_engine_is_exact(problem, answer):
+    assert mathsolve.solve(problem)["answer"] == answer
+
+
+@pytest.mark.parametrize("text", ["what is the capital of france", "hi", "tell me a joke", "play drake"])
+def test_math_engine_leaves_other_things_alone(text):
+    assert mathsolve.solve(text) is None
+
+
+def test_teaching_shows_the_steps():
+    out = mathsolve.format_answer(mathsolve.solve("teach me how to solve x^2 - 5x + 6 = 0"), teach=True)
+    assert "Step by step" in out and "Factor it" in out and "x = 2 or x = 3" in out

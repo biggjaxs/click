@@ -533,6 +533,8 @@ class Skills:
             n += 1
         path.write_text(str(step.get("text") or ""), encoding="utf-8")
         app = step.get("app")
+        if step.get("open") is False:  # saved quietly (e.g. flashcards: the page you're studying stays in front)
+            return f"saved {path.name} in Documents/Roxxe"
         if sys.platform == "darwin":
             cmd = ["open", "-a", app_name(app), str(path)] if app else ["open", str(path)]
             r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, timeout=20)
