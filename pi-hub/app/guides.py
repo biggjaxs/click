@@ -40,17 +40,28 @@ BUILT_IN: list[tuple[str, str, list[dict]]] = [
         {"target": "Wi-Fi", "say": "Click the Wi-Fi icon in the top-right of your screen."},
         {"say": "Pick your network from the list, then type its password if it asks.", "wait_text": 10},
     ]),
-    (r"(?:change|set)\s+(?:my\s+|the\s+)?(?:wallpaper|background|desktop picture)", "How to change your wallpaper", [
-        {"url": "x-apple.systempreferences:com.apple.Wallpaper-Settings.extension", "say": "This is Wallpaper in System Settings."},
+    (r"(?:change|set)\s+(?:my\s+|the\s+)?(?:wallpaper|background|desktop\s+(?:picture|background|image))",
+     "How to change your wallpaper", [
+        {"app": "System Settings", "say": "Open System Settings."},
+        {"target": "View", "say": "Click View in the menu bar."},
+        {"target": "Wallpaper", "say": "Choose Wallpaper."},
         {"say": "Click any picture you like. It changes right away.", "wait_text": 10},
     ]),
-    (r"empty\s+(?:the\s+)?(?:trash|bin)", "How to empty the Trash", [
-        {"target": "Trash", "say": "Right-click (or Control-click) the Trash in your Dock."},
-        {"say": "Choose Empty Trash, then confirm.", "wait_text": 8},
+    (r"(?:turn\s+on|switch\s+(?:to|on)|use|enable|get|change\s+to)\s+(?:the\s+)?(?:dark|light)\s+mode|"
+     r"(?:dark|light)\s+mode", "How to turn on Dark Mode", [
+        {"app": "System Settings", "say": "Open System Settings."},
+        {"target": "Appearance", "say": "Click Appearance in the list on the left."},
+        {"target": "Dark", "say": "Click Dark (or Light, or Auto to follow the time of day). It changes right away."},
+    ]),
+    (r"empty\s+(?:the\s+|my\s+)?(?:trash|bin|recycle\s+bin)", "How to empty the Trash", [
+        {"app": "Trash", "say": "Click the Trash at the right end of your Dock. It opens in a Finder window."},
+        {"target": "Empty", "say": "Click Empty at the top right of the window."},
+        {"say": "Your Mac asks to make sure (this can't be undone). Click Empty Trash if you're sure.",
+         "wait_text": 9},
     ]),
     (r"(?:bookmark|save)\s+(?:a\s+|this\s+)?(?:web\s*)?(?:page|site|website)", "How to bookmark a page", [
         {"app": "Safari", "say": "Open Safari and go to the page you want to keep."},
-        {"target": "Bookmarks", "say": "Roxxe Bookmarks in the menu bar."},
+        {"target": "Bookmarks", "say": "Click Bookmarks in the menu bar."},
         {"target": "Add Bookmark", "say": "Choose Add Bookmark, then click Add."},
     ]),
     (r"(?:close|quit|force\s+quit)\s+(?:an?\s+)?(?:app|program)", "How to close an app", [

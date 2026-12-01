@@ -93,3 +93,27 @@ def test_reads_what_was_typed():
     after = before + "pwd\n/Users/jax\n" + PROMPT + "lss\nzsh: command not found: lss\n" + PROMPT
     assert termlesson.new_commands(before, after) == [("pwd", "/Users/jax", True),
                                                       ("lss", "zsh: command not found: lss", True)]
+
+
+@pytest.mark.parametrize("ask,title,first", [
+    ("how do i turn on dark mode", "How to turn on Dark Mode", {"app": "System Settings"}),
+    ("how do i change my wallpaper", "How to change your wallpaper", {"app": "System Settings"}),
+    ("show me how to empty the trash", "How to empty the Trash", {"app": "Trash"}),
+    ("show me how to make a new folder", "How to make a folder", {"app": "Finder"}),
+])
+def test_built_in_lessons_start_by_opening_the_right_thing(ask, title, first):
+    from app import guides
+
+    t, steps = guides.find(ask)
+    assert t == title
+    assert all(steps[0].get(k) == v for k, v in first.items())
+    assert not any(s.get("url") for s in steps)  # lessons never open things for you
+
+
+def test_no_lesson_sentence_says_roxxe_instead_of_click():
+    import inspect
+
+    from app import guides, tutor
+
+    for mod in (guides, tutor):
+        assert 'f"Roxxe {' not in inspect.getsource(mod) and '"say": "Roxxe ' not in inspect.getsource(mod)

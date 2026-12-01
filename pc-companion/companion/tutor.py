@@ -147,6 +147,23 @@ def read_window_text(screen, win: Rect) -> list[Element]:
     return out
 
 
+_MENUS = r"(?:File|Edit|View|Insert|Format|Arrange|Go|Window|Help|History|Bookmarks|Tools|Image|Table|Share|Mailbox|" \
+         r"Message|Controls|Song|Account|Conversation|Note|Shell|Develop|Profiles|Debug|Run|Selection|Text|Font)"
+
+
+def menu_named(say: str) -> str:
+    """'Click File in the menu bar' / 'Open the View menu' -> 'File' / 'View' ('' when no menu is named)."""
+    m = re.search(rf"\b(?:click|open|choose|go\s+to|select)\s+(?:on\s+)?(?:the\s+)?\**[\"\u201c']?(?P<m>{_MENUS})"
+                  rf"[\"\u201d']?\**\s+(?:in\s+the\s+menu\s+bar|menu)\b", say or "", re.I)
+    return m.group("m").capitalize() if m else ""
+
+
+def keys_only(say: str) -> bool:
+    """A keyboard step ('Press Shift + Command + 3'): there's nothing on screen to point at."""
+    return bool(re.search(r"\bpress\b[^.]*\b(?:command|cmd|shift|option|control|ctrl|fn|\u2318|\u21e7|\u2325)\b",
+                          say or "", re.I)) and not re.search(r"\bclick\b", say or "", re.I)
+
+
 def area_rect(area: str, win: Rect) -> Rect:
     """A region of the window to point at when the thing has no label ('left side', 'top'...)."""
     a = (area or "").lower()
@@ -214,8 +231,12 @@ class Tutor:
         want_app = p.get("open_app")
         if want_app and rect is None:
             rect = await asyncio.to_thread(self._dock_icon, want_app)
+        if rect is None and menu_named(say):  # "Click File in the menu bar": that menu, in the app in front
+            rect = await asyncio.to_thread(self._menu_bar_item, menu_named(say))
         if rect is not None:
             x, y = rect.x + rect.w / 2, rect.y + rect.h / 2
+        elif keys_only(say):  # "Press Shift + Command + 3": nothing to point at; show it in the middle
+            x, y = app.ghost.primary_center()
         else:
             w = await asyncio.to_thread(app.platform.active_window)
             x, y = (w.rect.x + min(w.rect.w / 2, 240), w.rect.y + 16) if w and w.rect.w > 60 else \
@@ -250,7 +271,8 @@ class Tutor:
                 if lesson["interrupt"].is_set():
                     return {"result": lesson.get("cmd") or "next"}
                 w = await asyncio.to_thread(app.platform.active_window)
-                if w and want_app.lower() in (w.app or "").lower():
+                if w and (want_app.lower() in (w.app or "").lower() or
+                          want_app.lower() in (w.title or "").lower()):  # the Trash opens as a Finder window
                     await asyncio.sleep(0.5)  # let its window finish appearing
                     return {"result": "app_open"}
                 await asyncio.sleep(0.25)
@@ -318,6 +340,16 @@ class Tutor:
                         return "changed"
             time.sleep(0.12)
         return "timeout"
+
+    def _menu_bar_item(self, name: str) -> Rect | None:
+        """The menu called `name` in the menu bar of the app in front (never Roxxe's own)."""
+        try:
+            for el in self.app.platform.app_menus():
+                if el.role == "MenuBarItem" and el.name.lower() == name.lower():
+                    return el.rect
+        except Exception:  # noqa: BLE001
+            pass
+        return None
 
     def _dock_icon(self, name: str) -> Rect | None:
         try:

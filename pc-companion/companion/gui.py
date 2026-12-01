@@ -6,6 +6,7 @@ own pointer. It never takes over or blocks your real mouse.
 """
 from __future__ import annotations
 
+import logging
 import threading
 
 import math
@@ -20,6 +21,8 @@ from PySide6.QtWidgets import (
     QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel,
     QLineEdit, QListWidget, QMenu, QMessageBox, QPushButton, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget,
 )
+
+log = logging.getLogger("click.gui")
 
 
 # --------------------------------------------------------------------------------------------------
@@ -487,6 +490,7 @@ class GhostController(QObject):
         self.bubble = ""
 
     def move_to(self, x: float, y: float, label: str):
+        log.info("Roxxe points at (%d, %d): %s", int(x), int(y), (label or "")[:80])  # for checking lessons land right
         self.last_active = time.time()
         self.docked = False
         if not self.overlays:

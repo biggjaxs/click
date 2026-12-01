@@ -23,3 +23,13 @@ def test_artist_mix_copies_songs_one_at_a_time():
     # copying the whole list at once fails on Apple Music songs ("Can't set user playlist ... to {shared track ...}")
     assert "repeat with t in ts" in music.PLAY_SCRIPT
     assert "duplicate ts to p" not in music.PLAY_SCRIPT
+
+
+def test_lesson_steps_point_at_named_menus_and_not_at_keyboard_steps():
+    from companion import tutor
+
+    assert tutor.menu_named("Click File in the menu bar.") == "File"
+    assert tutor.menu_named("Open the View menu.") == "View"
+    assert tutor.menu_named("Click the New Folder button.") == ""
+    assert tutor.keys_only("Press Shift + Command + 3 together to capture the whole screen.")
+    assert not tutor.keys_only("Click Send.")
