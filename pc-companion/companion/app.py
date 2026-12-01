@@ -1569,9 +1569,22 @@ end tell"""
         import subprocess as _sp
 
         w = await asyncio.to_thread(self.platform.active_window)
-        out = {"app": w.app if w else "", "title": w.title if w else ""}
         from .brain import BROWSERS
         from .safety import is_blocked
+
+        if sys.platform == "darwin" and (not w or w.app not in BROWSERS):
+            # "this page" means the page in the browser, even if Roxxe's chat (or another app) is in front
+            from types import SimpleNamespace
+
+            import Quartz
+
+            opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+            for cw in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:  # front to back
+                owner = str(cw.get("kCGWindowOwnerName", ""))
+                if owner in BROWSERS and int(cw.get("kCGWindowLayer", 0)) == 0 and cw.get("kCGWindowName"):
+                    w = SimpleNamespace(app=owner, title=str(cw.get("kCGWindowName")))
+                    break
+        out = {"app": w.app if w else "", "title": w.title if w else ""}
 
         if not w or is_blocked(w.title, w.app, self.settings["blocklist"]):
             return {"app": "", "title": "", "url": ""}

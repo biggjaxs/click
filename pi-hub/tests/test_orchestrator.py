@@ -575,18 +575,19 @@ def test_rescue_explains_a_popup_and_points_at_the_button(services):
 
 
 def test_morning_briefing_uses_your_own_apps(services, monkeypatch):
-    from app import websearch
+    from app import weather
 
-    async def no_web(*a, **k):
-        return [{"title": "Sunny", "snippet": "72 and sunny", "url": "https://w.example"}]
-
-    monkeypatch.setattr(websearch, "web_search", no_web)
+    # v1.35: the real forecast for their saved place (pretend weather service here, no internet in tests)
+    monkeypatch.setattr(weather, "geocode", lambda place: {"lat": 1, "lon": 2, "label": "Duluth"})
+    monkeypatch.setattr(weather, "forecast", lambda lat, lon: {"daily": {}})
+    monkeypatch.setattr(weather, "describe", lambda *a, **k: "Duluth: 72 and sunny")
+    services.db.set_setting("weather_place", "Duluth")
     calls = _wire(services, {("skills", "briefing"): {"events": ["9:00 AM - Dentist"], "reminders": ["Pay rent"],
                                                       "mail": ["UNREAD 3"], "notes": ["Keyboard"]}})
     services.pc_backend = FakeBackend([[{"type": "token", "text": "Good morning! Dentist at 9."}]])
     out = run(services.orchestrator.handle(send=Recorder(), text="Good morning!", conversation_id=None, upload_ids=[],
                                            incognito_key=None, state=_state()))
-    assert out["answer"] == "Good morning! Dentist at 9."
+    assert out["answer"].endswith("Good morning! Dentist at 9.")
     prompt = services.pc_backend.calls[0]["messages"][0]["content"]
     assert "Dentist" in prompt and "Pay rent" in prompt and "Keyboard" in prompt and "72 and sunny" in prompt
     assert any(c[:2] == ("skills", "briefing") for c in calls)

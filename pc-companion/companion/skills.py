@@ -674,8 +674,12 @@ return out"""),
 set out to ""
 tell application "Notes"
     try
-        repeat with n in (notes whose modification date > ((current date) - 2 * days))
-            set out to out & (name of n) & linefeed
+        repeat with f in (every folder)
+            if name of f is not "Recently Deleted" then
+                repeat with n in (notes of f whose modification date > ((current date) - 2 * days))
+                    set out to out & (name of n) & linefeed
+                end repeat
+            end if
         end repeat
     end try
 end tell

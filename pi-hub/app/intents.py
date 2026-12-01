@@ -48,7 +48,8 @@ _CLICKY_WORDS = [
     r"\b(?:use|have|let|get)\s+(?:clicky|roxxe|roxy|roxie|roxi|rocksy|your cursor|the cursor)\s+(?:to\s+)?",
     r"\b(?:clicky|roxxe|roxy|roxie|roxi|rocksy),?\s+(?:please\s+|can you\s+|could you\s+)?(?=open|show|where|point|find|play|type|make|write|click)",
 ]
-SUMMON = re.compile(r"^(?:hey|hi|hello|yo|ok|okay)?[,!\s]*(?:show me |where(?:'s| is| are) |find |bring (?:out|up) |"
+SUMMON = re.compile(r"^(?:hey|hi|hello|yo|ok|okay)?[,!\s]*(?:show me |show |open |summon |call |where(?:'s| is| are) |find |"
+                    r"bring (?:out|up) |"
                     r"come (?:here|out|back)[,!\s]*)?(?:the\s+|my\s+|your\s+)?(?:clicky|roxxe|roxy|roxie|roxi|rocksy)(?:\s+(?:come (?:here|out|back)|"
                     r"appear|show yourself|are you there|wake up))?[\s?!.]*$", re.I)
 

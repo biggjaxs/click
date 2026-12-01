@@ -22,7 +22,7 @@ ALLOWED = {"open_app", "quit_app", "open_settings", "play_music", "music_control
            "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume", "dark_mode",
            "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
            "night_shift", "undo", "routine", "sleep", "organize_files", "quit_apps", "move_window", "listen", "move_duplicates",
-           "handwrite", "call_alerts"}
+           "handwrite", "call_alerts", "make_file"}
 
 
 @dataclass
@@ -427,6 +427,18 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
     if re.match(r"^(?:put|send)\s+(?:my\s+|the\s+)?(?:mac|computer|laptop|macbook|it)\s+to\s+sleep$|^sleep(?:\s+(?:my|the)\s+"
                 r"(?:mac|computer|laptop))?(?:\s+now)?$|^go\s+to\s+sleep$", low):
         return [{"skill": "sleep"}]
+    # a file: "make a file called shopping list with eggs, milk and bread", "create a text file called notes"
+    m = re.match(r"^(?:make|create|start|new)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:text\s+|txt\s+|plain\s+)?"
+                 r"(?:file|document|doc|text\s+file)\s+(?:called|named|titled)\s+[\"\u201c']?(?P<n>[^\"\u201d']+?)[\"\u201d']?"
+                 r"(?:\s+(?:with|that\s+says|saying|containing|that\s+has|and\s+(?:write|put))\s+(?P<t>.+))?$", c, re.I)
+    if m:
+        body = (m.group("t") or "").strip()
+        items = [x.strip() for x in re.split(r",\s*|\s+and\s+", body) if x.strip()]
+        if "," not in body and re.search(r"\s+and\s+", body) and len(body.split()) <= 9:
+            items = [w for w in re.split(r"\s+and\s+|\s+", body) if w]  # "eggs milk and bread": a list of words
+        if len(items) > 1 and all(len(x.split()) <= 4 for x in items):
+            body = "\n".join(items)  # "eggs, milk and bread" -> a list, one per line
+        return [{"skill": "make_file", "name": m.group("n").strip(), "text": body, "app": "TextEdit"}]
     # duplicates: "find duplicate files in my downloads", "get rid of the duplicates on my desktop"
     m = re.match(r"^(?:remove|clean\s+up|get\s+rid\s+of|move|sort\s+out|deal\s+with)\s+(?:all\s+)?(?:the\s+|my\s+)?"
                  r"(?:duplicat\w*|identical)\s*(?:files|copies|photos|pictures|downloads)?(?:\s+(?:in|on|from)\s+"
@@ -464,7 +476,9 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
                 r"i didn'?t (?:mean|want) (?:to do )?(?:that|it)|that was a mistake)$", low):
         return [{"skill": "undo"}]
     # routines: "every morning at 8 open mail and calendar", "list my routines", "stop my morning routine"
-    if re.match(r"^(?:what are|show me|list|show)\s+(?:my\s+)?(?:daily\s+)?routines?$|^my routines$", low):
+    if re.match(r"^(?:what are|show me|list|show|see)\s+(?:my\s+|all\s+(?:my\s+)?)?(?:daily\s+)?routines?$|^my routines$|"
+                r"^(?:what|which)\s+routines?\s+(?:do\s+i\s+have|have\s+i\s+(?:got|set\s+up)|are\s+(?:there|set\s+up))$|"
+                r"^do\s+i\s+have\s+any\s+routines?$", low):
         return [{"skill": "routine", "op": "list"}]
     m = re.match(r"^(?:stop|delete|remove|cancel|turn off|get rid of)\s+(?:my\s+|the\s+)?(?P<x>.*?)\s*routines?(?:\s+(?P<n>\d+))?$", low)
     if m:
@@ -847,6 +861,8 @@ def describe(step: dict) -> str:
         return f"message {step['to']}"
     if k == "email_draft":
         return f"write an email to {step['to']}" + (f" about {step['subject']}" if step.get("subject") else "")
+    if k == "make_file":
+        return f"make a file called \u201c{step.get('name')}\u201d" + (" and open it" if step.get("app") else "")
     if k == "reminder":
         if step.get("text") == "Timer done":  # "set a timer for 10 minutes"
             return "set a timer" + (f" that goes off {step['when_text']}" if step.get("when_text") else "")
@@ -1027,6 +1043,11 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
     """Everyday English -> {"plan": [...], "summary": "..."} or None (then it's a normal chat question)."""
     st = st or DialogState()
     st.nothing_running = False
+    if re.match(r"^\s*(?:i\s+(?:need|have|gotta|got|ought)\s+to|i\s+(?:should|must)|i'?ve\s+got\s+to|i\s+still\s+need\s+to)\b",
+                text or "", re.I) and re.search(r"\b(?:tomorrow|tmrw|tonight|later|next\s+week|this\s+week(?:end)?|on\s+"
+                                               r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|by\s+\w+|soon|before)\b",
+                                               text or "", re.I) and not re.search(r"\b(?:remember|remind)", text or "", re.I):
+        return None  # "I need to email my teacher tomorrow": a to-do to offer a reminder for, not something to do now
     st.no_plan = False
     t = rewrite(text)
     if not t:
@@ -1066,6 +1087,8 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
     for s in steps:
         if s["skill"] == "open_app":
             s["app"] = nice_app(s["app"])
+            if re.fullmatch(r"(?:clicky|click|roxxe|roxy|roxie|roxi|rocksy)(?:\s+app)?", s["app"], re.I):
+                continue  # Roxxe is already here: "open Roxxe and play Drake" just plays Drake
         if out and out[-1] == s:
             continue
         out.append(s)
