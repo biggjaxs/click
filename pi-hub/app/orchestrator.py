@@ -104,6 +104,10 @@ SCREEN_WHAT_RE = re.compile(
     r"^what\s+(?:is|'s)\s+(?:this|that)\s+(?:window|page|app)\s*\??$", re.I)
 
 
+LIST_RE_JOBS = re.compile(r"\b(?:what|which)\s+(?:jobs?|companies|applications?)\s+(?:did|have)\s+(?:i|you)\s+"
+                          r"(?:apply|applied|send|sent|submit|submitted)", re.I)
+
+
 class Reply(str):
     """A finished answer from Roxxe's own quick paths: sent straight to the user, no AI model needed
     (this is what makes "where is X" / "open X" / "show me Roxxe" answer in about a second)."""
@@ -627,6 +631,8 @@ class Orchestrator:
                               "step in one to three short, friendly sentences. Don't call any tools.)")
         if point_note is None:
             point_note = self._live_answer(text, conversation_id)  # "how long is left on my timer?"
+        if point_note is None and not incognito and backend.source == "pc":
+            point_note = await self._jobs_flow(text, send, conversation_id, attach_text)  # job applications
         if point_note is None and not incognito and (self.__dict__.get("_quiz", {}).get(conversation_id or 0)):
             point_note = await self._quiz_answer(text, conversation_id)  # an answer to the practice test going on
         if point_note is None and backend.source == "pc":
@@ -898,6 +904,179 @@ class Orchestrator:
             return await self._ask(conv, send, "Happy to help! What kind of business?", "help me start a {a} business",
                                    ["Online store", "Lawn care", "Baking", "Tutoring", "Social media"])
         return None
+
+    async def _jobs_flow(self, text: str, send, conv, attach_text: str) -> "Reply | None":
+        """Job applications (see jobs.py): resume, search, the person approves the list, then one at a time: open,
+        cover letter, fill in, and 'Submit to <Company>?' before anything is sent."""
+        from . import jobs
+
+        db, deps = self.deps.db, self.deps
+        flows = self.__dict__.setdefault("_jobs", {})
+        job = flows.get(conv or 0)
+        if job and job.get("stage") == "pick":
+            if re.match(r"^\s*(?:no|cancel|stop|never\s*mind|none)\b", text, re.I):
+                flows.pop(conv or 0, None)
+                return Reply("Okay, I won't apply to any of them.")
+            idx = jobs.picked(text, len(job["found"]))
+            if idx is None:
+                return None
+            job["queue"], job["stage"], job["done"] = [job["found"][i] for i in idx], "go", []
+            return await self._jobs_next(send, conv)
+        if job and job.get("stage") == "confirm":
+            cur = job["current"]
+            if re.match(r"^\s*(?:stop|cancel|quit|end)\b", text, re.I):
+                flows.pop(conv or 0, None)
+                jobs.record(db, cur, "not sent")
+                return Reply(f"Stopped. Nothing was sent to {cur['company']}.")
+            if re.match(r"^\s*(?:skip|no|next|not\s+this)\b", text, re.I):
+                jobs.record(db, cur, "skipped")
+                return await self._jobs_next(send, conv, note=f"Skipped {cur['company']}. ")
+            if re.match(r"^\s*(?:i\s+(?:sent|submitted|pressed)|done|sent)\b", text, re.I):
+                jobs.record(db, cur, "submitted by you")
+                return await self._jobs_next(send, conv, note=f"Great, {cur['company']} is done. ")
+            if re.match(r"^\s*(?:submit|send|yes|go|apply)\b", text, re.I):
+                if cur["linkedin"]:
+                    return Reply("On LinkedIn I don't press Submit (LinkedIn forbids automated applying). Please press "
+                                 "**Submit** yourself, then say \u201cdone\u201d.")
+                note = await self._press_submit(cur)
+                return await self._jobs_next(send, conv, note=note)
+            return None
+        if LIST_RE_JOBS.search(text):
+            apps = db.get_setting("job_applications", []) or []
+            if not apps:
+                return Reply("You haven't applied to any jobs through me yet.")
+            lines = [f"- **{a['title']}** at **{a['company']}**: {a['status']} "
+                     f"({dt.datetime.fromtimestamp(a['at']).strftime('%b %-d')})" for a in apps[-20:]]
+            return Reply("Your applications:\n" + "\n".join(lines))
+        m = jobs.RESUME_RE.search(text)
+        if m:
+            resume = attach_text.strip() if attach_text else ""
+            if not resume and m.group("name"):
+                try:
+                    hits = (await deps.link.request("mac", "search", {"queries": [m.group("name").strip(" .\"")]},
+                                                    timeout=30)).get("files", [])
+                    if hits:
+                        resume = (await deps.link.request("files", "read_file", {"path": hits[0]["path"]},
+                                                          timeout=30)).get("text", "")
+                except PcError:
+                    resume = ""
+            if not resume and re.search(r"\bon\s+(?:my|the)\s+screen\b", text, re.I):
+                resume = (await self._screen_material())[1]
+            if len(resume.split()) < 40:
+                return Reply("I couldn't read a resume from that. Attach it as a PDF or Word file with the paperclip "
+                             "(pictures of a resume can't be read reliably), or open it and say \u201cuse what's on my "
+                             "screen as my resume\u201d.")
+            db.set_setting("resume_text", resume[:12000])
+            b = jobs.basics(resume)
+            return Reply("Saved your resume (privately, on this Mac)." + (f" I see: {', '.join(b.values())}." if b else "")
+                         + " Say \u201capply to jobs for me\u201d whenever you're ready.")
+        if not jobs.APPLY_RE.search(text):
+            return None
+        resume = db.get_setting("resume_text", "") or ""
+        if not resume:
+            return Reply("First I need your resume. Attach it (PDF or Word) with the paperclip and say \u201cthis is my "
+                         "resume\u201d, or tell me its file name: \u201cmy resume is called ...\u201d.")
+        mr = re.search(r"(?:as\s+an?|for\s+(?:an?\s+)?)(?P<r>[a-z][a-z /&-]{2,40}?)(?:\s+(?:jobs?|positions?|roles?|internships?))?"
+                       r"(?:\s+in\s+(?P<p>[a-z .,-]{2,40}))?\s*[?.!]*$", text, re.I)
+        role = (mr.group("r").strip() if mr else "")
+        place = (mr.group("p").strip() if mr and mr.group("p") else "")
+        if not role or role.lower() in ("me", "jobs", "some jobs"):
+            try:
+                d = json.loads(await asyncio.wait_for(self._small_model(jobs.ROLE_PROMPT.format(resume=resume[:3000]), 60,
+                                                                        role="medium", fmt="json"), 40))
+                role, place = str(d.get("role", "")).strip(), place or str(d.get("place", "")).strip()
+            except Exception:  # noqa: BLE001
+                role = ""
+        if not role:
+            return await self._ask(conv, send, "What kind of job should I look for, and where?",
+                                   "apply to jobs as a {a}")
+        await send({"type": "tool", "name": "web", "status": "running", "caption": f"Finding {role} jobs"})
+        await send({"type": "token", "text": f"*Looking for **{role}** jobs{(' in ' + place) if place else ''} on company career "
+                                             "sites and LinkedIn\u2026*\n\n"})
+        from .websearch import web_search
+
+        found, seen = [], set()
+        for q in jobs.queries(role, place):
+            try:
+                res = await asyncio.wait_for(web_search(q, max_results=8), 15)
+            except Exception:  # noqa: BLE001
+                res = []
+            for r in res or []:
+                j = jobs.parse_result(r)
+                if j and j["url"] not in seen and jobs.matches_role(j, role):
+                    seen.add(j["url"])
+                    found.append(j)
+        await send({"type": "tool", "name": "web", "status": "done"})
+        found = sorted(found, key=lambda j: -jobs.fit(j, resume, role))[:8]
+        if not found:
+            return Reply(f"I couldn't find {role} jobs to apply to right now. Try a different title or place "
+                         "(for example \u201capply to jobs as a cashier in Duluth\u201d).")
+        flows[conv or 0] = {"stage": "pick", "found": found, "role": role}
+        await send({"type": "choices", "options": ["Apply to all", "Cancel"]})
+        return Reply(jobs.show_list(found))
+
+    async def _jobs_next(self, send, conv, note: str = "") -> "Reply":
+        """Open the next approved job, write its cover letter, fill the form, and ask before submitting."""
+        from . import jobs
+
+        flow = self._jobs[conv or 0]
+        if not flow["queue"]:
+            self._jobs.pop(conv or 0, None)
+            return Reply(note + "That's all of them. Say \u201cwhat jobs did I apply to\u201d any time to see the list.")
+        cur = flow["queue"].pop(0)
+        flow["current"], flow["stage"] = cur, "confirm"
+        resume = self.deps.db.get_setting("resume_text", "") or ""
+        await send({"type": "token", "text": f"{note}**{cur['title']}** at **{cur['company']}**: opening it in Safari and "
+                                             "writing your cover letter\u2026\n\n"})
+        try:
+            await self.deps.link.request("skills", "run", {"plan": [{"skill": "open_url", "url": cur["url"]}],
+                                                           "summary": f"Open the {cur['company']} job", "preapproved": True},
+                                         timeout=30)
+        except PcError:
+            pass
+        letter = await self._small_model(jobs.COVER_PROMPT.format(title=cur["title"], company=cur["company"],
+                                                                   snippet=cur["snippet"], resume=resume[:3500]),
+                                         320, role="medium", show=send)
+        try:
+            await self.deps.link.request("skills", "run", {"plan": [{"skill": "new_note", "title": f"Cover letter: "
+                                                                     f"{cur['company']}", "text": letter}],
+                                                           "summary": "Save the cover letter", "preapproved": True},
+                                         timeout=60)
+            await asyncio.sleep(2.5)  # let the job page finish loading
+            await self.deps.link.request("skills", "run", {"plan": [{"skill": "fill_form"}],
+                                                           "summary": "Fill in your details", "preapproved": True},
+                                         timeout=90)
+            filled = "I filled in your details where I could (highlighted boxes are yours to check). "
+        except PcError as exc:
+            filled = f"I couldn't fill the form by myself ({exc}). "
+        await send({"type": "choices", "options": (["Done, I sent it", "Skip", "Stop"] if cur["linkedin"]
+                                                   else ["Submit it", "Skip", "Stop"])})
+        tail = ("This is LinkedIn: please check everything and press **Submit** yourself, then say \u201cdone\u201d."
+                if cur["linkedin"] else f"Check the page (attach your resume file if it asks). **Submit to {cur['company']}?**")
+        r = Reply(f"\n\nThe cover letter is saved in Notes (\u201cCover letter: {cur['company']}\u201d) to paste in. "
+                  f"{filled}{tail}")
+        await send({"type": "token", "text": str(r)})
+        r.streamed = True
+        return r
+
+    async def _press_submit(self, cur: dict) -> str:
+        """Press the page's Submit button, after one more confirmation on screen (high risk: it always asks)."""
+        from . import jobs
+
+        try:
+            found = await self.deps.link.request("screen", "find_ui_element", {"query": "Submit application"}, timeout=20)
+            if not found.get("matches"):
+                found = await self.deps.link.request("screen", "find_ui_element", {"query": "Submit"}, timeout=20)
+            if not found.get("matches"):
+                return f"I couldn't find the Submit button for {cur['company']}: please press it yourself. "
+            await self.deps.link.request("cursor", "click", {"element_id": found["matches"][0]["id"], "risk": "high",
+                                                             "description": f"Submit the application to {cur['company']}"},
+                                         timeout=120, requires_confirmation=True)
+            jobs.record(self.deps.db, cur, "submitted")
+            return f"Submitted to {cur['company']}. "
+        except PcError as exc:
+            jobs.record(self.deps.db, cur, "not sent")
+            return f"I didn't submit to {cur['company']} ({exc}). "
 
     async def _web_build(self, text: str, send, conv, state) -> "Reply | None":
         """'build me a website for my bakery' / 'set up HighLevel for me': pick the online tool, ask guide-or-do, open
