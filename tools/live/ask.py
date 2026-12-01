@@ -1,0 +1,83 @@
+"""Talk to the running Roxxe like the chat window does, and print what happens.
+
+Usage (from the click folder):
+    pc-companion/.venv/bin/python tools/live/ask.py "play Drake" ["next message" ...]
+Options:
+    --port 47391     the chat part's port (the Mac app prints it in companion.log: "Chat part using port")
+    --brief          ask like the small Ask box (short answers)
+    --timeout 90     seconds to wait for each answer
+    --json           print one JSON line per message (for scripts)
+
+Each message is sent in the same conversation, one after another. For each one it prints how long the
+first words took, the whole answer, any actions (tools) Roxxe ran, and errors.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import time
+
+import websockets
+
+
+async def ask_one(ws, text: str, conv: int | None, brief: bool, timeout: float) -> dict:
+    await ws.send(json.dumps({"type": "send", "text": text, "conversation_id": conv, "brief": brief}))
+    t0 = time.monotonic()
+    first = None
+    answer, tools, errors, others = "", [], [], []
+    while True:
+        try:
+            raw = await asyncio.wait_for(ws.recv(), timeout=max(1.0, timeout - (time.monotonic() - t0)))
+        except asyncio.TimeoutError:
+            errors.append(f"no 'done' after {timeout:.0f}s")
+            break
+        ev = json.loads(raw)
+        kind = ev.get("type")
+        if kind == "token":
+            if first is None and ev.get("text", "").strip():
+                first = time.monotonic() - t0
+            answer += ev.get("text", "")
+        elif kind == "conversation":
+            conv = ev.get("id")
+        elif kind == "tool":
+            tools.append({k: ev.get(k) for k in ("name", "status", "caption", "summary", "label", "detail", "result") if ev.get(k)})
+        elif kind == "error":
+            errors.append(ev.get("message"))
+        elif kind == "done":
+            break
+        elif kind not in ("status",):
+            others.append({k: (str(v)[:200]) for k, v in ev.items()})
+    return {"text": text, "conv": conv, "first_s": None if first is None else round(first, 2),
+            "total_s": round(time.monotonic() - t0, 2), "answer": answer.strip(), "tools": tools,
+            "errors": errors, "events": others[:12]}
+
+
+async def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("messages", nargs="+")
+    ap.add_argument("--port", type=int, default=47391)
+    ap.add_argument("--brief", action="store_true")
+    ap.add_argument("--timeout", type=float, default=90)
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    async with websockets.connect(f"ws://127.0.0.1:{a.port}/ws", max_size=None) as ws:
+        conv = None
+        for m in a.messages:
+            r = await ask_one(ws, m, conv, a.brief, a.timeout)
+            conv = r["conv"]
+            if a.json:
+                print(json.dumps(r), flush=True)
+                continue
+            print(f"\n>>> {m}\n    first words: {r['first_s']}s   done: {r['total_s']}s")
+            for t in r["tools"]:
+                print(f"    [action] {t}")
+            for e in r["errors"]:
+                print(f"    [ERROR] {e}")
+            for e in r["events"]:
+                print(f"    [event] {e}")
+            print("    " + r["answer"].replace("\n", "\n    ")[:3000], flush=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
