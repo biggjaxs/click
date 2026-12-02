@@ -197,7 +197,7 @@ def describe(step: dict) -> str:
         return f"Close {app_name(step['app'])}"
     if k == "music_control":
         return {"pause": "Pause the music", "play": "Play music", "next": "Next song",
-                "previous": "Previous song"}.get(step.get("action"), "Control the music")
+                "previous": "Previous song", "restart": "Start this song over"}.get(step.get("action"), "Control the music")
     if k == "open_url":
         u = step.get("url", "")
         return "Search Google" if "google.com/search" in u else f"Open {u.split('//')[-1].split('/')[0]}"
@@ -878,7 +878,8 @@ return out"""),
     async def music_control(self, step: dict) -> str:
         if sys.platform != "darwin":
             raise SkillError("Music controls are Mac-only for now.")
-        cmd = {"pause": "pause", "play": "play", "next": "next track", "previous": "previous track"}.get(step.get("action"))
+        cmd = {"pause": "pause", "play": "play", "next": "next track", "previous": "previous track",
+               "restart": "set player position to 0"}.get(step.get("action"))
         if not cmd:
             raise SkillError("Unknown music control.")
         player = await asyncio.to_thread(_active_player)  # Spotify if that's what's playing, else Music

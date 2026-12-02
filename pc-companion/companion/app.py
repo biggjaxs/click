@@ -305,6 +305,12 @@ class App:
         self.tile.url and self.tile.show_chat()  # load the full chat in the background, ready when wanted
         # the Ask box stays closed until you click the orb (less in your way)
         QTimer.singleShot(1400, self.ghost.hello)
+        if not self.selftest:  # a fortune cookie when you open your computer (start, wake, unlock)
+            from .fortune import FortuneOnOpen
+
+            self.fortune = FortuneOnOpen(self)
+            self.fortune.watch()
+            QTimer.singleShot(7000, self.fortune.show)
         QTimer.singleShot(2500, self._report_permissions)
 
     def _report_permissions(self) -> None:

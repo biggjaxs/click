@@ -558,6 +558,14 @@ class Orchestrator:
             else:
                 text = pending_q["template"].format(a=text.strip().rstrip(".!"))  # their answer completes the request
             self._turn_text = text
+        last_cmd = self.__dict__.setdefault("_last_cmd", {}).get(conversation_id or 0)
+        if last_cmd and time.time() - last_cmd[1] < 900 and re.match(
+                r"^\s*(?:(?:and|ok|okay|now|please|yeah|yes|also)[,\s]+)*(?:again|do\s+(?:it|that)\s+again|one\s+more(?:\s+time)?|"
+                r"once\s+more|same\s+(?:thing|again)|(?:this|that|the\s+next)\s+one\s+too|(?:and\s+)?this\s+one(?:\s+too)?|"
+                r"this\s+too|that\s+too|me\s+too|more|a\s+(?:bit|little)\s+more|even\s+more|keep\s+going|another(?:\s+one)?|"
+                r"repeat(?:\s+that)?)\s*(?:please|pls|too|again)?\s*[.!]*$", text, re.I):
+            text = last_cmd[0]  # a follow-up to the last command ("skip" ... "this one too"): do it again
+            self._turn_text = text
         plan_offer = self.__dict__.setdefault("_plan_offer", {}).pop(conversation_id or 0, None)
         if plan_offer and imagine.YES.match(text) and not getattr(state, "nested", False):
             return await self._start_plan(plan_offer, send=send, conversation_id=conversation_id,
@@ -881,6 +889,12 @@ class Orchestrator:
                 await deps.link.send_event("cursor", "rest", {})
             except Exception:  # noqa: BLE001
                 pass
+        try:  # remember the last command, for "again" / "this one too"
+            if not getattr(state, "nested", False) and language.plan(text, language.DialogState()) and not re.match(
+                    r"^\s*(?:remind|text|email|send|empty|delete|organi[sz]e|move|tidy)\b", text, re.I):
+                self.__dict__.setdefault("_last_cmd", {})[conversation_id or 0] = (text, time.time())
+        except Exception:  # noqa: BLE001
+            pass
         task = assist.detect_task(text) if not incognito and not language.plan(text, language.DialogState()) \
             and not getattr(self, "_offered_now", False) else None
         self._offered_now = False

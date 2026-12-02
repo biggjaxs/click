@@ -588,10 +588,34 @@ def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
         return [{"skill": "music_control", "action": "pause"}]
     if re.match(r"^(?:resume|unpause|keep playing|continue(?: playing)?)(?:\s+(?:the\s+)?(?:music|song))?$", low):
         return [{"skill": "music_control", "action": "play"}]
-    if re.match(r"^(?:skip|next)(?:\s+(?:this\s+)?(?:song|track))?$|^(?:play\s+)?(?:the\s+)?next (?:song|track)$", low):
-        return [{"skill": "music_control", "action": "next"}]
-    if re.match(r"^(?:previous|go back|last)(?:\s+(?:a\s+)?(?:song|track))$|^play the (?:previous|last) (?:song|track)$|"
-                r"^(?:go\s+)?back\s+(?:a|one)\s+(?:song|track)$", low):
+    mm = re.match(r"^(?:(?:ok|okay|nah|naw|nope|ew+|ugh+|eh|yeah|yea|please|pls|just|and|now|can\s+you|could\s+you|"
+                  r"go\s+ahead\s+and)\s+)*(?:skip|next|change|switch)(?:\s+(?:past|over))?(?:\s+(?P<n>\d|two|three|four|five))?"
+                  r"(?:\s+(?:the|this|that|it|these))?(?:\s+(?:song|songs|track|tracks|one|ones|tune|music))?"
+                  r"(?:\s+(?:too|also|as\s+well|again|please|pls|now|then|for\s+me|already))*$", low)
+    if mm or re.match(r"^(?:(?:play\s+)?(?:the\s+)?next\s+(?:song|track|one)|another\s+(?:song|track)|not\s+this\s+"
+                      r"(?:one|song)|(?:i\s+)?(?:don'?t|dont|do\s+not)\s+(?:like|want)\s+(?:this|that)(?:\s+(?:song|one))?|"
+                      r"(?:play\s+)?(?:a\s+)?different\s+(?:song|track|one)|this\s+song\s+(?:sucks|is\s+(?:bad|boring|"
+                      r"trash))|i'?m\s+(?:sick|tired)\s+of\s+this\s+(?:song|one))(?:\s+(?:please|pls|too|now))*$", low):
+        n = {"two": 2, "three": 3, "four": 4, "five": 5}.get((mm.group("n") or "") if mm else "", 0) or \
+            (int(mm.group("n")) if mm and mm.group("n") and mm.group("n").isdigit() else 1)
+        return [{"skill": "music_control", "action": "next"}] * max(1, min(5, n))
+    if re.match(r"^(?:previous|go back|last)(?:\s+(?:a\s+)?(?:song|track|one))$|^play the (?:previous|last) (?:song|track|one)"
+                r"(?:\s+again)?$|^(?:go\s+)?back\s+(?:a|one)\s+(?:song|track)$|^(?:play\s+)?(?:the\s+)?(?:song|one)\s+"
+                r"before(?:\s+this)?$|^wait\s+go\s+back$", low):
+        return [{"skill": "music_control", "action": "previous"}]
+    if re.match(r"^(?:replay|restart|start\s+over)(?:\s+(?:this|the|that))?(?:\s+(?:song|track|one))?(?:\s+(?:again|from\s+the\s+"
+                r"(?:start|beginning)))?$|^play\s+(?:this|that|it)(?:\s+(?:song|one))?\s+(?:again|from\s+the\s+(?:start|"
+                r"beginning))$|^(?:play\s+)?(?:this|that)\s+(?:song|one)\s+again$", low):
+        return [{"skill": "music_control", "action": "restart"}]
+    if re.match(r"^(?:a\s+(?:bit|little)\s+|even\s+|much\s+|way\s+|slightly\s+)?(?:louder|turn\s+(?:it|the\s+(?:music|volume))\s+"
+                r"up(?:\s+(?:more|a\s+bit|a\s+little))?|volume\s+up|more\s+volume|crank\s+it(?:\s+up)?|"
+                r"pump\s+it\s+up)(?:\s+(?:please|more|still|then))*$", low):
+        return [{"skill": "volume", "action": "up"}]
+    if re.match(r"^(?:a\s+(?:bit|little)\s+|even\s+|much\s+|slightly\s+)?(?:quieter|softer|lower|turn\s+(?:it|the\s+(?:music|"
+                r"volume))\s+down(?:\s+(?:more|a\s+bit|a\s+little))?|volume\s+down|less\s+loud|too\s+loud)"
+                r"(?:\s+(?:please|more|still|then))*$", low):
+        return [{"skill": "volume", "action": "down"}]
+    if False:
         return [{"skill": "music_control", "action": "previous"}]
     # play a song
     m = re.match(r"^(?:play|shuffle)\s+(?P<q>.+?(?:\s+(?:on|in|from|with|using)\s+(?:spotify|(?:apple\s+)?music)"
@@ -846,7 +870,7 @@ def describe(step: dict) -> str:
     if k == "play_music":
         return f"play “{step['query']}”"
     if k == "music_control":
-        return {"pause": "pause the music", "play": "play music", "next": "skip to the next song",
+        return {"pause": "pause the music", "play": "play music", "next": "skip to the next song", "restart": "start this song over",
                 "previous": "go back a song"}.get(step.get("action"), "control the music")
     if k == "new_note":
         what = step.get("compose") or step.get("text")
@@ -1050,6 +1074,9 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
     """Everyday English -> {"plan": [...], "summary": "..."} or None (then it's a normal chat question)."""
     am = re.match(r"^\s*(?:please\s+)?(?:can\s+you\s+)?(?:(?:set|make|create|put)\s+(?:an?|my|the)\s+alarm\s+(?:for|at|to)|"
                   r"wake\s+me\s+(?:up\s+)?(?:at|by))\s+(?P<t>.+)$", text or "", re.I)
+    if re.match(r"^\s*(?:please\s+)?(?:replay|restart|start\s+over)(?:\s+(?:this|the|that))?(?:\s+(?:song|track|one))?"
+                r"(?:\s+(?:again|from\s+the\s+(?:start|beginning)))?\s*[.!]*$", text or "", re.I):
+        text = "play this song again"  # (not "restart the Mac" or "open an app called replay")
     if am:  # an alarm is a reminder at that time ("6:30" means the morning)
         when = am.group("t").strip(" .!")
         tm = re.match(r"^(\d{1,2}(?::\d{2})?)(?!\s*(?:am|pm|a\.m|p\.m))(.*)$", when, re.I)
