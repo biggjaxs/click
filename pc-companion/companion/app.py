@@ -368,6 +368,7 @@ class App:
 
     def _auto_action(self, act: dict) -> None:
         """A small, safe thing the brain decided to just do: do it, say so (\u201cundo that\u201d reverses it)."""
+        self._self_shown = time.time()
         if self.paused or not self.server.loop:
             return
 
@@ -851,8 +852,10 @@ class App:
             self._show_orb()
             self.bubble.raise_()
             # Clicking Roxxe in Applications/Dock/Spotlight while it runs brings Ask Roxxe back.
+            # (not when Roxxe itself just popped up a suggestion card or did something: only a real click)
             if self.settings.get("onboarded") and self.ask and not self.ask.isVisible() \
-                    and not (self.tile and self.tile.isVisible()) and time.time() - getattr(self, "_started", 0) > 3:
+                    and not (self.tile and self.tile.isVisible()) and time.time() - getattr(self, "_started", 0) > 3 \
+                    and time.time() - getattr(self, "_self_shown", 0) > 8 and not self._card_showing():
                 self.ask.toggle(self.bubble)
 
     def _on_continue(self, fn) -> None:
@@ -937,6 +940,7 @@ class App:
         self.tray.icon.showMessage("Roxxe", text, QSystemTrayIcon.Information, 6000)
 
     def notify(self, text: str) -> None:
+        self._self_shown = time.time()
         self.bridge.notify.emit(text)
 
     def on_pi_connection(self, connected: bool) -> None:
@@ -1125,8 +1129,16 @@ class App:
             return True
         return False
 
+    def _card_showing(self) -> bool:
+        card = getattr(self, "_card", None)
+        try:
+            return bool(card is not None and card.isVisible())
+        except Exception:  # noqa: BLE001
+            return False
+
     def _companion_offer(self, offer: dict) -> None:
         """Roxxe noticed something it can help with: the orb comes out of the wall and a card slides out beside it."""
+        self._self_shown = time.time()  # Roxxe showed this itself: don't treat it as "open the chat"
         if self.bubble:
             self.bubble.come_out()
         self._suggestion_card().show_offer(offer, self.bubble.home_geometry() if self.bubble else None)
