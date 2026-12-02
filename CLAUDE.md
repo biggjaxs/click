@@ -78,6 +78,11 @@ Still open:
 3. **Signing**: the installed app is ad-hoc signed (selfsign failed: "password box cancelled"), so macOS can drop
    its permissions after an update. Worth fixing before the next release.
 4. Safari history needs Full Disk Access (Roxxe now says so). Time Machine isn't set up on this Mac.
+5. Round-2 features (math engine, flashcards, clarifying questions, coding, Safari helper, job applications, coupons,
+   homework in any app) are in TODO.md "v1.35 round 2" with their honest limits. Weakest: guided lessons on complex
+   websites (small model). Test helpers: `ROXXE_OPEN_TILE=1`, `ROXXE_SELFCHECK=1`, `ROXXE_TUCK_S=6` with run-source.sh.
+6. The macOS keyboard shortcuts (Cmd+Shift+Space, Ctrl+Alt+Esc) can't be tested from the source run (no Input
+   Monitoring for it); test them in the installed app after a release.
 
 ## Version history (short)
 

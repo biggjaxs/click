@@ -40,6 +40,32 @@ scroll); scrollbar only shows on hover; suggestion cards at most every 30 min an
 stop, the low-battery card only comes back if the battery drops further; Stop ends research, lessons and plans in
 0.2-0.3 s.
 
+New in v1.35 (round 2, owner's list), each tried on this Mac:
+- **Exact math engine** (SymPy): equations, systems, quadratics (complex roots too), derivatives, integrals, limits,
+  factor/expand/simplify, roots and fractions; "teach me how to solve ..." gives the steps and offers practice.
+- **Homework in any app**: TextEdit, Notes, web worksheets in Safari (typed into the answer box) and PDFs/pictures
+  (answers saved to a note); the math engine checks every question it can.
+- **Flashcards and practice tests** from the screen (cards saved for Quizlet/Anki; the quiz checks each answer).
+- **Clarifying questions** with tap-to-answer choices (reminder with no time, text/email with no person, which file,
+  what kind of business).
+- **Coding help**: small programs (Python checked for mistakes, never run), one-page websites/games/tools opened in
+  Safari, explain/fix code on screen.
+- **Safari helper**: "build me a website / set up HighLevel / make a logo ..." picks the right online tool, guides or
+  does the parts it can (writes the content, types it in); logins, passwords, payments and publishing stay yours.
+- **Job applications**: resume saved privately, search of company career sites and LinkedIn, you approve the list,
+  then per job a tailored cover letter, the form filled, and "Submit to <Company>?" before pressing Submit (always
+  confirmed on screen; never on LinkedIn, which forbids automated applying: you press Submit there).
+- **Coupons**: offered on checkout pages; codes found for that store and tried (up to 5) in the coupon box only;
+  stops at the first that works (tested with a pretend checkout: wrong codes caught, the right one $80 -> $72).
+- Orb peeks from the screen edge when tucked and moves at 60 fps; general questions skip the context block (smarter
+  3B answers start in about 0.65 s); "show Roxxe", routines list, shortcuts without a comma, "make a file called ...",
+  to-do statements offer reminders, faster briefing, notes from "this page", file recovery without code files.
+
+Honest limits of round 2: guided website lessons depend on the small model reading the page (the content writing is
+good; the step-by-step guidance on complex sites is weak). Job sites need you for logins, CAPTCHAs and uploading the
+resume file into their upload box; coupon codes are only as good as what the web shows for that store. "Never wrong"
+isn't possible on local models: math is exact (engine); facts can still be wrong (the 3B model).
+
 Not checked yet (need a real call, the microphone, a video, or an hour of use): call summaries and dings in a call,
 listen & take notes, the video-to-action card, pen homework, the Ctrl+Alt+Esc and Cmd+Shift+Space keys
 (they need the installed app's keyboard permission; the test copy run from the folder doesn't have it).
