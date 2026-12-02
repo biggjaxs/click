@@ -100,7 +100,7 @@ def best_app(name: str, apps: dict[str, str]) -> str | None:
 SKILL_NAMES = ("open_app", "play_music", "new_note", "type_text", "open_settings", "quit_app", "music_control",
                "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume",
                "dark_mode", "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
-               "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates", "handwrite", "call_alerts")
+               "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates", "handwrite", "call_alerts", "save_drafts")
 LOW_RISK = {"focus", "undo", "listen", "call_alerts"}  # nothing to approve: it only watches which app is in front and nudges
 HIGH_RISK = {"send_message", "empty_trash", "organize_files", "move_duplicates"}  # always ask first, even with "Always allow"
 
@@ -209,6 +209,9 @@ def describe(step: dict) -> str:
         return f"Send a message to {step.get('to', '?')}: “{step.get('text', '')[:60]}”"
     if k == "email_draft":
         return f"Write an email to {step.get('to') or 'someone'}" + (f" about {step['subject']}" if step.get("subject") else "")
+    if k == "save_drafts":
+        n = len(step.get("drafts") or [])
+        return f"Save {n} email draft{'s' if n != 1 else ''} in Mail's Drafts (nothing is sent)"
     if k == "reminder":
         return f"Remind you to {step.get('text', '')}" + (f" ({step['when_text']})" if step.get("when_text") else "")
     if k == "volume":
@@ -357,6 +360,7 @@ class Skills:
         if k == "focus":
             return {"skill": "focus", "action": "stop"} if not step.get("action") else {"cant": "the focus timer can't be undone"}
         reasons = {"send_message": "a message can't be unsent", "email_draft": "the email draft is in Mail: delete it there",
+                   "save_drafts": "the drafts are in Mail's Drafts folder: delete them there",
                    "empty_trash": "an emptied Trash can't be brought back", "new_note": "the note is in Notes: delete it there",
                    "append_note": "the added text is in your note: remove it there",
                    "reminder": "the reminder is in Reminders: delete it there", "type_text": "press Command+Z to undo typing",
@@ -1072,6 +1076,35 @@ end run""", addr, step.get("subject", ""), step.get("text", ""))
             return (f"wrote the email draft (not sent). I couldn't find {to} in your Contacts, so type their email "
                     "address in the To: box")
         return f"wrote an email draft to {to or 'nobody yet'} (not sent)"
+
+    async def save_drafts(self, step: dict) -> str:
+        """Many emails at once, each saved straight into Mail's Drafts without opening windows. Never sent."""
+        if sys.platform != "darwin":
+            raise SkillError("Mail is Mac-only for now.")
+        drafts = [d for d in (step.get("drafts") or []) if isinstance(d, dict)][:60]
+        if not drafts:
+            raise SkillError("No emails to save.")
+        await self._point("Mail", f"Saving {len(drafts)} email drafts")
+        saved = 0
+        for d in drafts:
+            if self.app.actions.killed.is_set():
+                break
+            to = str(d.get("to") or "").strip()
+            await self._script("""
+on run argv
+    set a to item 1 of argv
+    set s to item 2 of argv
+    set c to item 3 of argv
+    tell application "Mail"
+        set m to make new outgoing message with properties {subject:s, content:c, visible:false}
+        if a is not "" then
+            tell m to make new to recipient at end of to recipients with properties {address:a}
+        end if
+        save m
+    end tell
+end run""", to if "@" in to else "", str(d.get("subject") or "")[:200], str(d.get("text") or "")[:6000])
+            saved += 1
+        return f"saved {saved} email draft{'s' if saved != 1 else ''} in Mail's Drafts folder (none sent)"
 
     async def reminder(self, step: dict) -> str:
         if sys.platform != "darwin":
