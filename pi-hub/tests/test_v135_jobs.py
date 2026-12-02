@@ -39,3 +39,18 @@ def test_resume_basics():
     b = jobs.basics("JAXON HOVLAND\nDuluth, MN\njax@example.com | (218) 555-0100\nlinkedin.com/in/jaxon-h\n\nSkills ...")
     assert b == {"email": "jax@example.com", "phone": "(218) 555-0100", "linkedin": "https://www.linkedin.com/in/jaxon-h",
                  "name": "Jaxon Hovland"}
+
+
+def test_coupons_and_deals():
+    from app import deals
+
+    assert deals.store_of("https://www.target.com/checkout") == "target"
+    assert deals.COUPON_RE.search("can you find me a coupon") and deals.COUPON_RE.search("any promo codes?")
+    assert deals.CHEAPER_RE.search("is there a cheaper version of this")
+    assert not deals.COUPON_RE.search("what is a coupon book")
+    res = [{"title": "Target Promo Code: SAVENOW25 - 25% off", "snippet": "Use code SAVENOW25. Verified CODES updated"},
+           {"title": "Target coupon CODES December", "snippet": "promotions and DECEMBER deals, code WELCOME10"}]
+    codes = deals.codes_from(res, "target")
+    assert codes[0] == "SAVENOW25" and "WELCOME10" in codes
+    assert not {"CODES", "DECEMBER", "TIONS"} & set(codes)
+    assert len(deals.codes_from(res * 10, "target")) <= deals.MAX_TRIES

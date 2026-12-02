@@ -62,6 +62,7 @@ ROUTES = {
     ("mac", "restore"): ("file_write", "mac_restore", True),   # 36: take one out of the Trash
     ("mac", "backup"): ("files", "mac_backup", True),          # 40: is Time Machine working?
     ("mac", "terminal"): ("screen", "mac_terminal", True),     # Terminal lessons: read what's in it (never type)
+    ("mac", "coupon"): ("actions", "mac_coupon", True),        # coupons: find the coupon box / try one code
     ("mac", "duplicates"): ("files", "mac_duplicates", True),  # 32: identical files
     ("mac", "clipboard_set"): (None, "mac_clipboard_set", True),  # 24: copy something again
     ("mac", "hide_apps"): (None, "mac_hide_apps", True),       # 31: focus: hide distracting apps

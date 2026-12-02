@@ -428,6 +428,11 @@ class Brain:
             cands.append(("summary", f"Summarize this {what}",
                           f"Summarize what I'm {'watching' if kind == 'video' else 'reading'}: {title[:120]}",
                           f"Want a quick summary of this {what}?"))
+        if name in BROWSERS and dwell >= 20 and title not in self.offered_titles and re.search(
+                r"\b(?:checkout|check\s+out|shopping\s+(?:cart|bag)|your\s+(?:cart|bag|basket)|cart|basket|"
+                r"place\s+(?:your\s+)?order|review\s+(?:your\s+)?order)\b", title or "", re.I):
+            cands.append(("coupon", "Find a coupon", "find me a coupon for this",
+                          "Checking out? Want me to look for a coupon code and try it for you (up to 5)?"))
         if now - self.active_since > 90 * 60:
             cands.append(("break", "Take a 5-minute break", "remind me to take a break in 5 minutes",
                           "You've been going for 90 minutes. Stretch break?"))
@@ -575,7 +580,7 @@ class Brain:
         return {"summary": 600, "break": 3600, "battery": 1800, "focus": 3600, "briefing": 20 * 3600,
                 "disk": 24 * 3600, "meeting": 900, "battery_care": 3 * 86400, "trash": 2 * 86400,
                 "tidy_downloads": 7 * 86400, "tidy_desktop": 7 * 86400, "apps": 6 * 3600,
-                "habit": 86400, "backup": 3 * 86400}.get(kind, 1800)
+                "habit": 86400, "backup": 3 * 86400, "coupon": 4 * 3600}.get(kind, 1800)
 
     def _meeting_soon(self) -> str | None:
         """A calendar event starting in 5-15 minutes (only if Calendar is already running)."""

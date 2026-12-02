@@ -642,6 +642,8 @@ class Orchestrator:
             if kind:
                 point_note = await self._study(kind, text, send, conversation_id)  # flashcards / practice test
         if point_note is None and backend.source == "pc":
+            point_note = await self._deals(text, send)  # coupons at checkout, cheaper prices
+        if point_note is None and backend.source == "pc":
             point_note = await self._web_build(text, send, conversation_id, state)  # real sites/tools, via Safari
         if point_note is None and backend.source == "pc":
             from . import coding
@@ -904,6 +906,68 @@ class Orchestrator:
             return await self._ask(conv, send, "Happy to help! What kind of business?", "help me start a {a} business",
                                    ["Online store", "Lawn care", "Baking", "Tutoring", "Social media"])
         return None
+
+    async def _deals(self, text: str, send) -> "Reply | None":
+        """'find a coupon' on a checkout page: look up codes for that store and try up to 5 in the coupon box, stopping
+        at the first that works. 'is there a cheaper version': look the product up. Only store names are searched."""
+        from . import deals
+        from .websearch import web_search
+
+        coupon, cheaper = deals.COUPON_RE.search(text), deals.CHEAPER_RE.search(text)
+        if not (coupon or cheaper):
+            return None
+        try:
+            page = await self.deps.link.request("screen", "page", {}, timeout=15)
+        except PcError:
+            page = {}
+        store = deals.store_of(page.get("url", ""))
+        if not store:
+            return Reply("Open the store's page in your browser first (the cart or checkout for a coupon), then ask me "
+                         "again.")
+        if not self.deps.permissions.enabled("web_search"):
+            return Reply("I need web search to look for deals (Settings > Permissions).")
+        if cheaper and not coupon:
+            await send({"type": "tool", "name": "web", "status": "running", "caption": "Looking for a better price"})
+            product = re.sub(r"\s*[|:\-\u2013]\s*[^|:\-\u2013]*$", "", page.get("title", "")).strip()[:90] or store
+            try:
+                res = await asyncio.wait_for(web_search(f"{product} price"), 15)
+            except Exception:  # noqa: BLE001
+                res = []
+            await send({"type": "tool", "name": "web", "status": "done"})
+            lines = "\n".join(f"- {r.get('title', '')}: {r.get('snippet', '')[:160]} ({r.get('url', '')})" for r in res[:8])
+            out = await self._small_model(deals.CHEAPER_PROMPT.format(product=product, store=store, results=lines), 260,
+                                          role="medium", show=send)
+            r = Reply(out)
+            r.streamed = True
+            return r
+        box = await self.deps.link.request("mac", "coupon", {"op": "find"}, timeout=30)
+        if not box.get("found"):
+            return Reply(f"I don't see a coupon or promo code box on this {store.title()} page. Go to the cart or checkout "
+                         "page (where it says \u201cpromo code\u201d or \u201cdiscount code\u201d) and ask again.")
+        await send({"type": "tool", "name": "web", "status": "running", "caption": f"Finding {store.title()} codes"})
+        found = []
+        for q in deals.queries(store):
+            try:
+                found += await asyncio.wait_for(web_search(q, max_results=8), 15) or []
+            except Exception:  # noqa: BLE001
+                pass
+        await send({"type": "tool", "name": "web", "status": "done"})
+        codes = deals.codes_from(found, store)
+        if not codes:
+            return Reply(f"Sorry, I couldn't find any {store.title()} coupon codes to try right now.")
+        await send({"type": "token", "text": f"Found {len(codes)} code{'s' if len(codes) != 1 else ''} for "
+                                             f"{store.title()}. Trying them in the coupon box\u2026\n\n"})
+        for i, code in enumerate(codes, 1):
+            try:
+                res = await self.deps.link.request("mac", "coupon", {"op": "try", "code": code}, timeout=40)
+            except PcError as exc:
+                return Reply(f"I had to stop trying codes: {exc}")
+            if res.get("result") == "worked":
+                saved = (f" Your total went from {deals.money(res['before'])} to {deals.money(res['after'])}."
+                         if res.get("before") and res.get("after") else "")
+                return Reply(f"\u2705 **{code}** worked!{saved} It's applied: check the total before you pay.")
+            await send({"type": "token", "text": f"{i}. {code}: {'didn' + chr(39) + 't work' if res.get('result') == 'failed' else 'no clear result'}\n"})
+        return Reply(f"\nSorry, I tried {len(codes)} codes and none of them worked for {store.title()} today.")
 
     async def _jobs_flow(self, text: str, send, conv, attach_text: str) -> "Reply | None":
         """Job applications (see jobs.py): resume, search, the person approves the list, then one at a time: open,

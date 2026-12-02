@@ -1391,6 +1391,14 @@ class App:
 
         return docs.front_document(lambda title, app_: is_blocked(title, app_, self.settings["blocklist"]))
 
+    def mac_coupon(self, p: dict) -> dict:
+        """Coupons at checkout: is there a coupon box ('find'), or try one code ('try'). Only that box is typed in."""
+        from . import coupons
+
+        if p.get("op") == "try":
+            return coupons.try_code(str(p.get("code", "")))
+        return coupons.find_box()
+
     def mac_terminal(self, p: dict) -> dict:
         """For Terminal lessons (READ ONLY: Roxxe never types in Terminal for you): is Terminal open, where its
         window is, the end of what's in it, whether a command is still running, and whether a path exists
