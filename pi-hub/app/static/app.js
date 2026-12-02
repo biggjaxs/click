@@ -1021,7 +1021,8 @@ $("#input").addEventListener("input", () => {
 });
 function normText(t) { return (t || "").toLowerCase().split(/\s+/).join(" ").replace(/[\s?.!]+$/, "").trim(); }
 function showPreview(ev) {
-  // the answer, worked out while you type: press Enter and it appears instantly
+  // (think-ahead works quietly now: the answer is ready when you press Enter, nothing shows while typing)
+  return;
   if (state.busy || normText(ev.for) !== normText($("#input").value) || !(ev.text || "").trim()) return;
   let pv = document.getElementById("typing-preview");
   if (!pv) {

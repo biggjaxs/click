@@ -61,7 +61,22 @@ def which_day(text: str, today: dt.date | None = None) -> tuple[int, str]:
     return 0, "today"
 
 
+_CACHE: dict = {}
+
+
 def geocode(place: str) -> dict | None:
+    import time as _t
+
+    hit = _CACHE.get(('g', place.lower()))
+    if hit and _t.time() - hit[0] < 86400:
+        return hit[1]
+    out = _geocode(place)
+    if out:
+        _CACHE[('g', place.lower())] = (_t.time(), out)
+    return out
+
+
+def _geocode(place: str) -> dict | None:
     r = httpx.get("https://geocoding-api.open-meteo.com/v1/search",
                   params={"name": place, "count": 1, "language": "en", "format": "json"}, timeout=8)
     res = (r.json().get("results") or [None])[0]
@@ -72,6 +87,19 @@ def geocode(place: str) -> dict | None:
 
 
 def forecast(lat: float, lon: float) -> dict:
+    import time as _t
+
+    key = ('f', round(lat, 2), round(lon, 2))
+    hit = _CACHE.get(key)
+    if hit and _t.time() - hit[0] < 600:  # the same forecast for 10 minutes (fetched while you type)
+        return hit[1]
+    out = _forecast(lat, lon)
+    if out:
+        _CACHE[key] = (_t.time(), out)
+    return out
+
+
+def _forecast(lat: float, lon: float) -> dict:
     r = httpx.get("https://api.open-meteo.com/v1/forecast", params={
         "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 7,
         "temperature_unit": "fahrenheit", "wind_speed_unit": "mph", "precipitation_unit": "inch",

@@ -802,7 +802,7 @@ class Orchestrator:
         if point_note is None and backend.source == "pc" and state.route == "reasoning":
             point_note = await self._reason(text, send, conversation_id)  # a few hidden lines of thinking
         if point_note is None and backend.source == "pc":
-            point_note = await self._use_speculation(typed_in, text, getattr(state, "brief", False))
+            point_note = await self._use_speculation(typed_in, text, getattr(state, "brief", False), send)
         offer = self.__dict__.setdefault("_task_offer", {}).pop(conversation_id or 0, None)
         if point_note is None and offer and re.match(r"^\s*(?:yes|yeah|yep|sure|ok|okay|please|do\s+it|go\s+ahead)\b",
                                                       text, re.I):
@@ -3407,7 +3407,9 @@ class Orchestrator:
     # on your computer before you press Enter: guesses only cover questions, never actions.
     @staticmethod
     def _spec_key(conv, text: str) -> tuple:
-        return (conv or 0, re.sub(r"[\s?.!]+$", "", " ".join(text.lower().split())))
+        t = " ".join(text.lower().split())
+        t = re.sub(r"(?:[\s,]+(?:please|pls|plz|thanks|thank\s+you|thx|now|for\s+me|real\s+quick))+[\s?.!]*$", "", t)
+        return (conv or 0, re.sub(r"[\s?.!,]+$", "", t))
 
     def _speculable(self, text: str) -> bool:
         deps = self.deps
@@ -3430,12 +3432,22 @@ class Orchestrator:
         return not any(_WANT[g].search(t) for g in ("files", "image") if g in _WANT)
 
     async def speculate(self, conversation_id: int | None, partial: str, send, brief: bool = False) -> None:
+        """Think ahead while they type, quietly (nothing shows in the chat): questions get answered in the background,
+        commands get ready (Music opened and the song looked up, the weather fetched, web searches done), so
+        pressing Enter is instant. Finished guesses are kept, so typing on and then back doesn't redo the work."""
         sp = getattr(self, "_spec", None)
         key = self._spec_key(conversation_id, partial) + (brief,)
+        self._spawn(self._prepare(partial))
         if sp and sp["key"] == key:
             return
+        done = self.__dict__.setdefault("_spec_done", {})
+        if sp and sp["task"].done() and sp.get("answer", "").strip():
+            done[sp["key"]] = (time.time(), sp)  # a finished answer: keep it in case they come back to it
+        if key in done and time.time() - done[key][0] < 180:
+            self._spec = done[key][1]
+            return
         if sp and not sp["task"].done():
-            sp["task"].cancel()  # they kept typing: drop the old guess (the AI stops right away)
+            sp["task"].cancel()  # the words changed: the AI stops this guess at once (what it read is kept)
         if not self._speculable(partial):
             self._spec = None
             return
@@ -3470,31 +3482,102 @@ class Orchestrator:
         messages.append({"role": "user",
                          "content": f"{self._context_block(recalled, conv, False, None)}{web}\n\n{text}{brief}"})
         out: list[str] = []
-        last_sent = 0.0
         opts = {"num_predict": room if sp.get("brief") else 220} if self.fast else ({"num_predict": room} if sp.get("brief") else {})
         async for ev in deps.pc_backend.chat_stream(messages, None, options=opts, role=model_role(text)):
             if ev["type"] == "token":
                 out.append(ev["text"])
                 sp["answer"] = "".join(out)
-                if time.time() - last_sent > 0.15:  # a live preview under the box, a few times a second
-                    last_sent = time.time()
-                    await send({"type": "preview", "for": text, "text": sp["answer"]})
-        sp["done"] = True
-        await send({"type": "preview", "for": text, "text": sp["answer"], "done": True})
+        sp["done"] = True  # (worked out quietly: nothing shows in the chat until they press Enter)
 
-    async def _use_speculation(self, conv, text: str, brief: bool = False) -> "Reply | None":
+    async def _use_speculation(self, conv, text: str, brief: bool = False, send=None) -> "Reply | None":
         sp = getattr(self, "_spec", None)
+        key = self._spec_key(conv, text) + (brief,)
+        kept = self.__dict__.get("_spec_done", {}).get(key)
+        if (not sp or sp["key"] != key) and kept and time.time() - kept[0] < 180:
+            if sp and not sp["task"].done():
+                sp["task"].cancel()
+            sp = kept[1]
         if not sp or sp["key"] != self._spec_key(conv, text) + (brief,):
             if sp and not sp["task"].done():
                 sp["task"].cancel()  # the guess was for different words: free the AI for the real question
             self._spec = None
             return None
         self._spec = None
+        if send is not None and not sp["task"].done():
+            # still being written: show what's ready now and keep streaming the rest (don't wait for the end)
+            sent, t_end = 0, time.time() + 90
+            while time.time() < t_end:
+                cur = sp.get("answer", "")
+                if len(cur) > sent:
+                    await send({"type": "token", "text": cur[sent:]})
+                    sent = len(cur)
+                if sp["task"].done():
+                    cur = sp.get("answer", "")
+                    if len(cur) > sent:
+                        await send({"type": "token", "text": cur[sent:]})
+                        sent = len(cur)
+                    break
+                await asyncio.sleep(0.03)
+            if sp["task"].cancelled() or (sp["task"].done() and sp["task"].exception()) or not sp.get("answer", "").strip():
+                if sent:
+                    r = Reply(sp.get("answer", ""))
+                    r.streamed = True
+                    return r
+                return None
+            r = Reply(sp["answer"])
+            r.streamed = True
+            return r
         try:
             await asyncio.wait_for(asyncio.shield(sp["task"]), timeout=90)
         except Exception:  # noqa: BLE001 - the guess failed: answer normally
             return None
         return Reply(sp["answer"]) if sp["answer"].strip() else None
+
+    async def _prepare(self, partial: str) -> None:
+        """Get a command or lookup ready while they type (nothing is done or shown until Enter)."""
+        t = (partial or "").strip()
+        if len(t) < 4 or not self.deps.link.connected:
+            return
+        seen = self.__dict__.setdefault("_prepared", {})
+        k = " ".join(t.lower().split())
+        if time.time() - seen.get(k, 0) < 60:
+            return
+        seen[k] = time.time()
+        if len(seen) > 300:
+            seen.clear()
+        deps = self.deps
+        try:
+            task = language.plan(t, language.DialogState())
+            if task and any(st.get("skill") == "play_music" for st in task["plan"]):
+                await deps.link.request("mac", "prepare", {"plan": task["plan"]}, timeout=90)  # Music ready
+                return
+            from . import agent, weather
+
+            web_ok = deps.permissions.enabled("web_search")
+            if weather.is_weather(t) and web_ok:
+                place = weather.place_in(t) or deps.db.get_setting("weather_place", "") or ""
+                if place:
+                    g = await asyncio.to_thread(weather.geocode, place)
+                    if g:
+                        await asyncio.to_thread(weather.forecast, g["lat"], g["lon"])
+                return
+            if web_ok and agent.is_big_task(t):
+                from .websearch import scrub_query, web_search
+
+                for st in agent.rule_plan(t):
+                    a = st.get("args", {})
+                    if st["tool"] == "find_items" and a.get("what"):
+                        await web_search(scrub_query(str(a["what"])), max_results=8)
+                        await web_search(scrub_query(f"best {a['what']}"), max_results=8)
+                    elif st["tool"] == "search_web" and a.get("query"):
+                        await web_search(scrub_query(str(a["query"])), max_results=8)
+                return
+            if web_ok and think.classify(t) == "current":
+                from .websearch import scrub_query, web_search
+
+                await web_search(scrub_query(think.fresh_query(t)), max_results=4)
+        except Exception:  # noqa: BLE001 - only a head start
+            pass
 
     async def warm_instructions(self) -> None:
         """When the computer connects: have both models read Roxxe's standing instructions once, so the first

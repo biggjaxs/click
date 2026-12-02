@@ -24,8 +24,28 @@ def scrub_query(query: str) -> str:
     return query
 
 
+_CACHE: dict[tuple, tuple[float, list]] = {}  # searches made while typing are reused when Enter is pressed
+CACHE_S = 300
+
+
 async def web_search(query: str, max_results: int = 5) -> list[dict]:
     query = scrub_query(query)
+    import time as _t
+
+    key = (query.lower(), max_results)
+    hit = _CACHE.get(key)
+    if hit and _t.time() - hit[0] < CACHE_S:
+        return list(hit[1])
+    res = await _web_search(query, max_results)
+    if res:
+        _CACHE[key] = (_t.time(), res)
+        if len(_CACHE) > 200:
+            for k in sorted(_CACHE, key=lambda k: _CACHE[k][0])[:50]:
+                _CACHE.pop(k, None)
+    return res
+
+
+async def _web_search(query: str, max_results: int = 5) -> list[dict]:
 
     def _run():
         try:

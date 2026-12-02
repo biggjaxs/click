@@ -349,7 +349,22 @@ def play_opened_page(want: str, is_song: bool, wait: float = 15.0, url: str = ""
     return False
 
 
+_CAT: dict[tuple, tuple[float, dict | None]] = {}
+
+
 def catalog_search(term: str, entity: str = "song", want: str = "", by: str = "") -> dict | None:
+    """Cached for 30 minutes: what was looked up while you typed "play ..." is ready when you press Enter."""
+    key = (term.lower().strip(), entity, want.lower(), by.lower())
+    hit = _CAT.get(key)
+    if hit and time.time() - hit[0] < 1800 and hit[1]:
+        return hit[1]
+    out = _catalog_search(term, entity, want, by)
+    if out:
+        _CAT[key] = (time.time(), out)
+    return out
+
+
+def _catalog_search(term: str, entity: str = "song", want: str = "", by: str = "") -> dict | None:
     """Apple's public music search (only the words asked for are sent; no account needed). Picks the result
     that best matches the song (or album/artist) name AND the artist, not just the first one."""
     import httpx

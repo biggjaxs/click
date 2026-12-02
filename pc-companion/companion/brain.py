@@ -378,7 +378,10 @@ class Brain:
                 continue
             if self.muted(kind_) or now - self.cooldown.get(kind_, float("-inf")) < self._cool(kind_):
                 continue
+            if self._shown_today(kind_, say, day):
+                continue  # never the same suggestion twice in one day (kept even if Roxxe restarts)
             self.cooldown[kind_] = now
+            self._mark_shown(kind_, say, day)
             self.last_offer = now
             self.offers_today = (day, self.offers_today[1] + 1)
             if kind_ == "summary":
@@ -573,6 +576,32 @@ class Brain:
             self.app.bridge.autoAction.emit({"kind": "auto_night_shift", "plan": [{"skill": "night_shift", "on": True}],
                                              "say": "It's late, so I turned on Night Shift (warmer colours, easier "
                                                     "on your eyes). Say \u201cundo that\u201d to turn it off."})
+
+    @staticmethod
+    def _sig(kind: str, say: str) -> str:
+        """The same suggestion, even when a number in it changes ("12 files" / "14 files")."""
+        import re as _re
+
+        return kind + "|" + _re.sub(r"\d+", "#", (say or "").lower())[:80]
+
+    def _shown_today(self, kind: str, say: str, day: str) -> bool:
+        if kind in self.URGENT:  # a nearly empty battery or a meeting about to start always gets through
+            return False
+        seen = self.app.settings.get("suggested_today") or {}
+        if seen.get("day") != day:
+            return False
+        sigs = set(seen.get("sigs") or [])
+        # a suggestion of the same kind about the same thing, or the exact same words
+        return self._sig(kind, say) in sigs or (not kind.startswith("idea:") and kind not in ("summary", "coupon", "video_do")
+                                               and kind in set(seen.get("kinds") or []))
+
+    def _mark_shown(self, kind: str, say: str, day: str) -> None:
+        seen = self.app.settings.get("suggested_today") or {}
+        if seen.get("day") != day:
+            seen = {"day": day, "sigs": [], "kinds": []}
+        seen["sigs"] = (list(seen.get("sigs") or []) + [self._sig(kind, say)])[-300:]
+        seen["kinds"] = sorted(set(seen.get("kinds") or []) | {kind})
+        self.app.settings.set("suggested_today", seen)
 
     def _cool(self, kind: str) -> float:
         if kind.startswith("idea:"):

@@ -65,6 +65,7 @@ ROUTES = {
     ("mac", "coupon"): ("actions", "mac_coupon", True),        # coupons: find the coupon box / try one code
     ("mac", "duplicates"): ("files", "mac_duplicates", True),  # 32: identical files
     ("mac", "clipboard_set"): (None, "mac_clipboard_set", True),  # 24: copy something again
+    ("mac", "prepare"): (None, "mac_prepare", True),           # think ahead: get a command ready while you type
     ("mac", "hide_apps"): (None, "mac_hide_apps", True),       # 31: focus: hide distracting apps
     ("files", "list_folder"): ("files", "files_list", True),
     ("files", "read_file"): ("files", "files_read", True),

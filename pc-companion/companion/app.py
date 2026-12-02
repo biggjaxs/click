@@ -1458,6 +1458,42 @@ end tell"""
         return {"running": True, "windows": int(parts[0]), "rect": [x1, y1, x2 - x1, y2 - y1],
                 "busy": parts[2].strip() == "true", "text": parts[3] if len(parts) > 3 else ""}
 
+    def mac_prepare(self, p: dict) -> dict:
+        """Think ahead: while you're still typing a command, get it ready in the background (nothing is done or
+        shown): for music, Music opens hidden, your library list is refreshed and the song/artist is looked up."""
+        import subprocess as sp
+
+        from . import music
+
+        steps = [s for s in (p.get("plan") or []) if isinstance(s, dict)]
+        for st in steps:
+            if st.get("skill") != "play_music" or st.get("player") == "spotify" or \
+                    self.settings.get("music_app") == "spotify":
+                continue
+            try:
+                running = "Music" in sp.run(["osascript", "-e", 'tell application "System Events" to get name of '
+                                             "every process whose background only is false"], capture_output=True,
+                                            text=True, timeout=5).stdout
+                if not running:
+                    sp.run(["open", "-g", "-j", "-a", "Music"], capture_output=True, timeout=10)  # hidden, no focus
+                if time.time() - music._index.get("at", 0) > 600:
+                    raw = sp.run(["osascript", "-"], input=music.INDEX_SCRIPT, capture_output=True, text=True,
+                                 timeout=60).stdout
+                    if raw:
+                        music._index = music.parse_index(raw)
+                req = {k: st[k] for k in ("kind", "song", "artist", "album", "playlist", "name", "hint") if st.get(k)}
+                req = req or {"kind": "any", "name": st.get("query", "")}
+                pick = music.choose(req, music._index)
+                who = req.get("artist") or req.get("name") or st.get("query", "")
+                if who:
+                    music.catalog_search(who, "musicArtist", who)
+                if pick.get("how") == "catalog":
+                    music.catalog_search(pick.get("term") or st.get("query", ""), pick.get("entity", "song"),
+                                         pick.get("want", ""), pick.get("by", ""))
+            except Exception as exc:  # noqa: BLE001 - only a head start
+                log.info("prepare skipped: %s", exc)
+        return {"ok": True}
+
     def mac_backup(self, p: dict) -> dict:
         from . import macdata
 
