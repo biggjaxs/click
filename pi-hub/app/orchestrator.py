@@ -3714,7 +3714,10 @@ class Orchestrator:
         deps = self.deps
         pending = self.__dict__.setdefault("_weather_ask", {})
         asked = pending.pop(conv or 0, None)
-        if asked and not weather.is_weather(text) and len(text.split()) <= 5 and not text.strip().endswith("?"):
+        if asked and not weather.is_weather(text) and len(text.split()) <= 5 and not text.strip().endswith("?") \
+                and not language.plan(text, language.DialogState()) and not re.match(
+                    r"^(?:open|play|make|turn|set|start|stop|close|show|find|search|what|how|why|who|can|could|please|"
+                    r"remind|text|email|send|write|take)\b", text.strip(), re.I):
             place, question = re.sub(r"^(?:i\s+live\s+in|in|it'?s|its)\s+", "", text.strip(), flags=re.I).strip(" .!"), asked
             remember = True
         elif weather.is_weather(text):

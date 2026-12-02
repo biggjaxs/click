@@ -89,6 +89,16 @@ PATTERNS = [
                         r"(?:\s+(?:with|to)\s+.+)?$"),
     ("workflow_import", r"^(?:import|load|add|install)\s+(?:a\s+|the\s+)?(?:shared\s+)?(?:workflow|shortcut)s?(?:\s+"
                         r"(?:file|from\s+.+))?$|^(?:show|check)\s+(?:the\s+)?shared\s+workflows?$"),
+    ("suggest_level", r"\b(?:(?:give\s+me|i\s+want|show\s+me|i\s+need|send\s+me|can\s+i\s+(?:get|have)|"
+                      r"(?:turn\s+)?(?:up|on))\s+(?:a\s+lot\s+)?(?P<more>more|lots\s+of|tons\s+of|extra|all\s+the)\s+"
+                      r"(?:suggestions|ideas|tips)|(?P<fewer>fewer|less|no\s+more|stop\s+(?:the|giving\s+me))\s+"
+                      r"(?:suggestions|ideas|tips)|(?:turn\s+)?(?P<off>off|stop)\s+(?:all\s+)?suggestions|suggestions\s+"
+                      r"(?P<lvl>off|on|normal|back\s+to\s+normal)|(?:don'?t|do\s+not)\s+(?:limit|cap)\s+(?:the\s+|my\s+)?"
+                      r"suggestions|(?:unlimited|no\s+limit\s+on)\s+suggestions)\b"),
+    ("feelings", r"^(?:ugh+[,.!\s]+)?(?:i'?m|im|i\s+am|i\s+feel|i'?m\s+feeling|feeling)\s+(?:so\s+|really\s+|kinda\s+|"
+                 r"pretty\s+|very\s+|a\s+(?:bit|little)\s+|super\s+)?(?P<f>stressed(?:\s+out)?|anxious|overwhelmed|sad|"
+                 r"down|tired|exhausted|sleepy|bored|lonely|unmotivated|burnt?\s*out|frustrated|nervous|worried|"
+                 r"distracted|lazy)\b"),
     ("correction", r"^(?:no[,.!]?\s+)?(?:that'?s|thats|that\s+is|you'?re|your)\s+(?:wrong|not\s+right|incorrect|"
                    r"mistaken)\b|^(?:wrong|incorrect)[.!]*$"),
 ]
@@ -662,6 +672,46 @@ async def handle(orch, text: str, send, conv) -> "object | None":
     if not got:
         return None
     kind, g = got
+    if kind == "feelings":
+        f = g["f"].lower()
+        say = {"stressed": ("That sounds hard. One small thing at a time helps.", ["5-minute break", "Play calm music",
+                                                                                "Make a to-do list"]),
+               "anxious": ("That's a rough feeling. Slow breaths help: in for 4, hold 4, out for 6.",
+                           ["5-minute break", "Play calm music"]),
+               "overwhelmed": ("Let's make it smaller. Tell me everything on your plate and I'll sort it into steps.",
+                               ["Make a to-do list", "5-minute break"]),
+               "bored": ("Want something to do?", ["Play some music", "Teach me something new", "Flip a coin"]),
+               "tired": ("You've been working hard. A short break or some water can help.", ["5-minute break",
+                                                                                            "Play calm music"]),
+               "unmotivated": ("Totally normal. Try just 10 minutes: starting is the hardest part.",
+                               ["Focus for 10 minutes", "Motivate me"]),
+               "distracted": ("Let's lock in.", ["Focus for 25 minutes", "Play focus music"])}
+        key = next((k for k in say if f.startswith(k[:5])), None) or (
+            "tired" if f in ("exhausted", "sleepy", "lazy") else "stressed" if f in ("frustrated", "nervous", "worried")
+            else "anxious" if f in ("sad", "down", "lonely") else "stressed")
+        line, opts = say[key]
+        if key == "anxious" and f in ("sad", "down", "lonely"):
+            line = "I'm sorry you're feeling that way. I'm here if you want to talk about it."
+            opts = ["Play calm music", "Tell me something nice"]
+        await send({"type": "choices", "options": opts})
+        return Reply(line)
+    if kind == "suggest_level":
+        t = text.lower()
+        level = ("off" if g.get("off") or g.get("lvl") == "off" else "low" if g.get("fewer") else
+                 "normal" if g.get("lvl") in ("on", "normal", "back to normal") else
+                 "lots" if re.search(r"lots|tons|all\s+the|unlimited|no\s+limit|don'?t\s+(?:limit|cap)|a\s+lot", t)
+                 else "lots")  # "more" means more: no daily cap
+        from .pc_link import PcError
+
+        try:
+            res = await orch.deps.link.request("skills", "run", {"plan": [{"skill": "suggest_level", "level": level}],
+                                                                 "summary": "Change how often Roxxe suggests things",
+                                                                 "preapproved": True}, timeout=20)
+        except PcError as exc:
+            return Reply(f"I couldn't change it: {exc}")
+        done = (res.get("done") or [{}])[-1].get("result", "") if isinstance(res, dict) else ""
+        return Reply(f"Okay: {done or level}. Say “fewer suggestions” or “suggestions back to normal” to change it."
+                     if level not in ("off", "normal") else f"Okay: {done or level}.")
     if kind == "offline":
         on = await asyncio.to_thread(online)
         return Reply(("🟢 You're **online**.\n\n" if on else "🔴 You're **offline** right now.\n\n") + OFFLINE_LIST)

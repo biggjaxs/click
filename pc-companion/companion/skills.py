@@ -100,8 +100,8 @@ def best_app(name: str, apps: dict[str, str]) -> str | None:
 SKILL_NAMES = ("open_app", "play_music", "new_note", "type_text", "open_settings", "quit_app", "music_control",
                "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume",
                "dark_mode", "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
-               "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates", "handwrite", "call_alerts", "save_drafts")
-LOW_RISK = {"focus", "undo", "listen", "call_alerts"}  # nothing to approve: it only watches which app is in front and nudges
+               "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates", "handwrite", "call_alerts", "save_drafts", "suggest_level")
+LOW_RISK = {"focus", "undo", "listen", "call_alerts", "suggest_level"}  # nothing to approve: it only watches which app is in front and nudges
 HIGH_RISK = {"send_message", "empty_trash", "organize_files", "move_duplicates"}  # always ask first, even with "Always allow"
 
 
@@ -209,6 +209,8 @@ def describe(step: dict) -> str:
         return f"Send a message to {step.get('to', '?')}: “{step.get('text', '')[:60]}”"
     if k == "email_draft":
         return f"Write an email to {step.get('to') or 'someone'}" + (f" about {step['subject']}" if step.get("subject") else "")
+    if k == "suggest_level":
+        return f"Suggestions: {step.get('level', 'normal')}"
     if k == "save_drafts":
         n = len(step.get("drafts") or [])
         return f"Save {n} email draft{'s' if n != 1 else ''} in Mail's Drafts (nothing is sent)"
@@ -1284,6 +1286,14 @@ end run""", step.get("text", ""), *parts)
         if step.get("action") == "extend":
             return f.extend(int(step.get("minutes") or 10))
         return await asyncio.to_thread(f.start, int(step.get("minutes") or 25), str(step.get("goal") or ""))
+
+    async def suggest_level(self, step: dict) -> str:
+        """How often Roxxe offers ideas: off, low, normal, more or lots (no daily limit)."""
+        level = step.get("level") if step.get("level") in ("off", "low", "normal", "more", "lots") else "normal"
+        self.app.settings.set("suggestions", level)
+        return {"off": "suggestions are off", "low": "fewer suggestions (about once an hour)",
+                "normal": "suggestions back to normal", "more": "more suggestions (lots of ideas)",
+                "lots": "as many suggestions as are useful: every few minutes, no daily limit"}[level]
 
     async def keys(self, step: dict) -> str:
         """Everyday shortcuts in the app you're using: new tab, undo, copy, paste, save..."""

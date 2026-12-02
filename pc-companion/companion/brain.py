@@ -369,8 +369,8 @@ class Brain:
         if self.offers_today[0] != day:
             self.offers_today = (day, 0)
         self._auto(now)  # small, safe things it just does (and says so)
-        gap = self.GAP * (3 if level == "low" else 0.4 if level == "more" else 1)
-        daily = {"low": 6, "more": 30}.get(level, self.DAILY_MAX)
+        gap = self.GAP * {"low": 3, "more": 0.4, "lots": 0.1}.get(level, 1)  # "lots": every few minutes
+        daily = {"low": 6, "more": 30, "lots": 200}.get(level, self.DAILY_MAX)
         relaxed = now - self.last_offer >= gap and self.offers_today[1] < daily
         cands = self._candidates(now, name, title)
         for kind_, label, question, say in cands:

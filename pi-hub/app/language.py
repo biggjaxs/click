@@ -459,6 +459,9 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
         if m.group("n"):
             step["into"] = m.group("n").strip().title()
         return [step]
+    if re.match(r"^(?:quit|close|shut)\s+(?:all|every|each)\s+(?:of\s+)?(?:my\s+|the\s+)?(?:apps?|programs?|windows?)"
+                r"(?:\s+(?:i\s+have\s+)?open)?$", low):
+        return [{"skill": "quit_apps"}]  # (it only closes the apps you're not using, and asks first)
     # quit what isn't being used
     if re.match(r"^(?:quit|close|shut)\s+(?:all\s+)?(?:the\s+)?(?:apps?|programs?|stuff|everything)\s+(?:that\s+)?"
                 r"(?:i'?m|i\s+am|i\s+haven'?t\s+been|i\s+have\s+not\s+been)?\s*(?:not\s+)?(?:using|used)"
@@ -1045,6 +1048,14 @@ def _focus_goal(low: str) -> str:
 
 def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = None) -> dict | None:
     """Everyday English -> {"plan": [...], "summary": "..."} or None (then it's a normal chat question)."""
+    am = re.match(r"^\s*(?:please\s+)?(?:can\s+you\s+)?(?:(?:set|make|create|put)\s+(?:an?|my|the)\s+alarm\s+(?:for|at|to)|"
+                  r"wake\s+me\s+(?:up\s+)?(?:at|by))\s+(?P<t>.+)$", text or "", re.I)
+    if am:  # an alarm is a reminder at that time ("6:30" means the morning)
+        when = am.group("t").strip(" .!")
+        tm = re.match(r"^(\d{1,2}(?::\d{2})?)(?!\s*(?:am|pm|a\.m|p\.m))(.*)$", when, re.I)
+        if tm and int(tm.group(1).split(":")[0]) < 12 and "tonight" not in when.lower():
+            when = f"{tm.group(1)} am{tm.group(2)}"
+        text = f"remind me to get up at {when}"
     st = st or DialogState()
     st.nothing_running = False
     if re.match(r"^\s*(?:i\s+(?:need|have|gotta|got|ought)\s+to|i\s+(?:should|must)|i'?ve\s+got\s+to|i\s+still\s+need\s+to)\b",

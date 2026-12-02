@@ -62,6 +62,11 @@ class Focus:
         self._thread = threading.Thread(target=self._loop, name="click-focus", daemon=True)
         self._thread.start()
         hidden = self._hide_distractions()
+        try:  # something you can see: a notification now, the badge at the top of the screen, and one at the end
+            self.app.notify(f"Focus started: {minutes} minutes" + (f" on {self.goal}" if self.goal else "")
+                            + ". Say “how long is left” any time.")
+        except Exception:  # noqa: BLE001
+            pass
         return (f"Focus time started: {minutes} minutes" + (f" on {self.goal}" if self.goal else "") + ". "
                 + (f"I hid {', '.join(hidden)} (still open, just out of sight). " if hidden else "")
                 + "I'll hold my own suggestions and nudge you if you wander off.")

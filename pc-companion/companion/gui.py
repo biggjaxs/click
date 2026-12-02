@@ -952,7 +952,7 @@ class Tray(QObject):
         often = QMenu("How often Roxxe speaks up", menu)
         group = QActionGroup(often)
         for key, label in (("low", "Less (about once an hour)"), ("normal", "Normal (when it's useful)"),
-                           ("more", "More (lots of ideas)")):
+                           ("more", "More (lots of ideas)"), ("lots", "Lots (every few minutes, no daily limit)")):
             act = QAction(label, often)
             act.setCheckable(True)
             act.setChecked(app_ctl.settings.get("suggestions", "normal") == key)
