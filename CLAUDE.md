@@ -25,7 +25,9 @@ teaches by pointing. Everything runs on the Mac by default.
   other blocklisted apps. The clipboard history never keeps passwords or secrets.
 - Screen memory asks for permission once. Calls: Roxxe asks on **every** call ("make sure everyone's OK with it");
   call sound is never saved, only text until the summary is made.
-- Sending messages and emptying the trash always ask first. Email is only ever a draft (the person presses Send).
+- Sending messages and emptying the trash always ask first. Email is a draft unless the person says "Send it" in the
+  chat for that one email (Gmail plugin); Slack and Discord posts ask the same way. Batch emails are only ever drafts.
+- Plugin keys and sign-ins live only in the Mac's Keychain (connectors.py), never in files, settings, logs or chat.
 - Never put secrets (passwords, API keys) in the code or commits. Keep the owner's email address private.
 
 ## The parts

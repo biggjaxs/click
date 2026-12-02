@@ -5,12 +5,15 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import html
 import json
 import logging
 import mimetypes
 import os
 import re
 import secrets
+import subprocess
+import sys
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -162,7 +165,7 @@ def check_password(password: str, stored: str) -> bool:
 
 services: Services | None = None
 UI_HASH = _ui_hash()
-OPEN_PATHS = {"/login", "/api/login", "/api/pair/complete", "/manifest.json", "/favicon.svg"}
+OPEN_PATHS = {"/api/connectors/google/callback", "/login", "/api/login", "/api/pair/complete", "/manifest.json", "/favicon.svg"}
 
 
 def _valid_session(token: str | None) -> bool:
@@ -772,6 +775,98 @@ WORKFLOW_LIBRARY = [
     {"name": "presentation mode", "text": "turn off night shift then max brightness then turn the volume up",
      "what": "Bright screen, true colors, sound up for presenting."},
 ]
+
+
+# ---- connected plugins (Gmail, Calendar, Slack, Notion, Discord, Spotify, Reminders & Notes) ----------------------
+@app.get("/api/connectors")
+async def list_connectors():
+    from . import connectors
+
+    return await asyncio.to_thread(connectors.status, S().db)
+
+
+@app.post("/api/connectors/{cid}")
+async def save_connector(cid: str, body: dict):
+    """Connect one: a key (kept in the Mac's Keychain), the Google client, or just on/off for the Mac apps."""
+    from . import connectors
+
+    s = S()
+    if cid == "google":
+        cl_id, cl_secret = str(body.get("client_id", "")).strip(), str(body.get("client_secret", "")).strip()
+        if not re.match(r"^[\w.-]+\.apps\.googleusercontent\.com$", cl_id) or len(cl_secret) < 10:
+            raise HTTPException(400, "That doesn't look like a Google Desktop-app Client ID and secret.")
+        await asyncio.to_thread(connectors.secret_set, "google_client_id", cl_id)
+        await asyncio.to_thread(connectors.secret_set, "google_client_secret", cl_secret)
+        s.audit.log("permission", "google client saved", "for Gmail / Google Calendar")
+        return {"ok": True}
+    c = connectors.CONNECTORS.get(cid)
+    if not c:
+        raise HTTPException(404, "No such plugin")
+    if c["kind"] == "token":
+        try:
+            value = connectors.check_token(cid, str(body.get("value", "")))
+        except connectors.ConnectError as exc:
+            raise HTTPException(400, str(exc)) from None
+        await asyncio.to_thread(connectors.secret_set, cid, value)
+    elif c["kind"] == "google":
+        if not await asyncio.to_thread(connectors.secret_get, "google_refresh"):
+            raise HTTPException(400, "Sign in with Google first.")
+        connectors.set_on(s.db, cid, bool(body.get("on", True)))
+    else:
+        connectors.set_on(s.db, cid, bool(body.get("on", True)))
+    s.audit.log("permission", f"{cid} connected", "in the Plugins panel")
+    return {"ok": True}
+
+
+@app.delete("/api/connectors/{cid}")
+async def remove_connector(cid: str):
+    from . import connectors
+
+    s = S()
+    c = connectors.CONNECTORS.get(cid)
+    if cid == "google" or (c and c["kind"] == "google"):
+        await asyncio.to_thread(connectors.google_disconnect, s.db)
+    elif c and c["kind"] == "token":
+        await asyncio.to_thread(connectors.secret_del, cid)
+    elif c:
+        connectors.set_on(s.db, cid, False)
+    else:
+        raise HTTPException(404, "No such plugin")
+    s.audit.log("permission", f"{cid} disconnected", "in the Plugins panel")
+    return {"ok": True}
+
+
+@app.post("/api/connectors/google/start")
+async def google_start(request: Request):
+    """Opens Google's own sign-in page in your browser."""
+    from . import connectors
+
+    redirect = f"http://127.0.0.1:{request.url.port}/api/connectors/google/callback"
+    try:
+        url = await asyncio.to_thread(connectors.google_auth_url, redirect)
+    except connectors.ConnectError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if sys.platform == "darwin":
+        await asyncio.to_thread(subprocess.run, ["open", url], capture_output=True)
+    return {"url": url}
+
+
+@app.get("/api/connectors/google/callback", response_class=HTMLResponse)
+async def google_callback(state: str = "", code: str = "", error: str = ""):
+    from . import connectors
+
+    def page(msg: str) -> str:
+        return ("<!doctype html><meta charset=utf-8><title>Roxxe</title><body style=\"font:16px -apple-system;padding:40px;"
+                "max-width:520px;margin:auto\"><h2>Roxxe</h2><p>" + html.escape(msg) + "</p></body>")
+
+    if error or not code:
+        return page("Google sign-in was cancelled. You can close this tab.")
+    try:
+        who = await connectors.google_finish(S().db, state, code)
+    except connectors.ConnectError as exc:
+        return page(str(exc))
+    S().audit.log("permission", "google connected", "Gmail and Google Calendar")
+    return page(f"Connected to {who}. Gmail and Google Calendar are ready. You can close this tab and go back to Roxxe.")
 
 
 @app.get("/api/workflow-library")

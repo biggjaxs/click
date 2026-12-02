@@ -34,3 +34,15 @@ The wording can change ("find", "get me", "I need", "look for"...); these are ju
 - **YouTube note:** the YouTuber finder reads YouTube's public search page. It found 5 fitness channels under 50k in a
   test, not 20, because most search results are big channels.
 - Roxxe asks before saving anything. Press Stop and it stops between steps.
+
+## Plugins (sidebar > Plugins)
+Connect once, then just ask. Keys stay in the Mac's Keychain. Anything that sends asks "Send it?" first.
+- **Gmail**: "check my email", "search my email for receipts", "email sam@example.com about lunch tomorrow" (Gmail
+  draft, then "Send it?"). Big jobs like "find 5 plumbers and draft emails" save straight to Gmail drafts.
+- **Google Calendar**: "what's on my calendar tomorrow", "add dentist to my calendar friday at 3pm"
+- **Slack**: "send a slack message to #general saying I'm running late", "what's new in slack #general"
+- **Notion**: "search notion for meeting notes", "save to notion: launch party ideas"
+- **Discord**: "post to discord: game night is at 8"
+- **Spotify**: turn it on, then "play lofi beats" plays in Spotify; "what's playing on spotify"
+- **Reminders & Notes** (on already): "what are my reminders", "search my notes for wifi"
+- Little plugins: "flip a coin", "roll a d20", "pick for me: pizza or tacos", "what plugins do I have"

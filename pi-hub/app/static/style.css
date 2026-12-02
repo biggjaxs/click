@@ -401,3 +401,10 @@ body.tile { background: radial-gradient(1200px 600px at 100% -10%, color-mix(in 
 .choice:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface-2)); }
 .choice:disabled { opacity: .45; cursor: default; }
 .choice.picked { opacity: 1; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); }
+
+.plugin { flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.plugin .plugin-body { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.plugin .plugin-body .row { display: flex; gap: 8px; }
+.plugin-steps { margin: 0; padding-left: 20px; }
+.plugin-steps li { margin: 2px 0; }
+.plugin-on { color: #059669; }

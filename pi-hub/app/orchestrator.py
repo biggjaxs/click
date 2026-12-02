@@ -591,6 +591,12 @@ class Orchestrator:
             sc = self._shortcut(text)  # "when I say 'work setup', open slack, mail and calendar" / "work setup"
             if sc is None:
                 sc = await self._plugin(text, send)  # plugins: coin flip, dice, your own add-ons...
+            if sc is None and re.match(r"^\s*(?:please\s+)?play\s+\S", text, re.I) and not re.search(
+                    r"\b(?:spotify|apple\s+music|itunes|youtube)\b", text, re.I):
+                from . import connectors as _cx
+
+                if await asyncio.to_thread(_cx.is_on, self.deps.db, "spotify"):
+                    text = f"{text.rstrip('.!')} on spotify"  # the Spotify plugin is on: play it there
             if isinstance(sc, Reply):
                 quick = sc
             elif sc:
@@ -640,6 +646,8 @@ class Orchestrator:
                               "step in one to three short, friendly sentences. Don't call any tools.)")
         if point_note is None:
             point_note = self._live_answer(text, conversation_id)  # "how long is left on my timer?"
+        if point_note is None:
+            point_note = await self._connected(text, send, conversation_id)  # Gmail, Slack, Notion... (Plugins)
         if point_note is None and not incognito and backend.source == "pc":
             point_note = await self._jobs_flow(text, send, conversation_id, attach_text)  # job applications
         if point_note is None and not incognito and (self.__dict__.get("_quiz", {}).get(conversation_id or 0)):
@@ -1057,6 +1065,15 @@ class Orchestrator:
                     first = drafts[0]
                     await say(f"here's the first one:\n\n> **{first['subject']}**\n>\n> "
                               + first["text"].replace("\n", "\n> ") + "\n\n")
+                    from . import connectors as cx
+
+                    if await asyncio.to_thread(cx.is_on, deps.db, "gmail"):  # straight into Gmail: no browser, no Mail
+                        for d in drafts:
+                            await cx.gmail_draft(d["to"], d["subject"], d["text"])
+                        await say(f"Saved {len(drafts)} drafts in your **Gmail** drafts (nothing was sent).\n\n")
+                        done_lines.append(f"saved {len(drafts)} Gmail drafts")
+                        result = drafts
+                        continue
                     res = await deps.link.request("skills", "run", {"plan": [{"skill": "save_drafts", "drafts": drafts}],
                                                                     "summary": f"Save {len(drafts)} email drafts in Mail"},
                                                   timeout=60 + 6 * len(drafts), requires_confirmation=True)
@@ -2923,6 +2940,126 @@ class Orchestrator:
         for x in saved:
             if key and key == x["key"]:
                 return x["text"]
+        return None
+
+    async def _connected(self, text: str, send, conv) -> "Reply | None":
+        """The connected plugins: Gmail, Google Calendar, Slack, Notion, Discord, Spotify, Reminders & Notes
+        (see connectors.py). Sending anything asks first, right here in the chat."""
+        from . import connect_chat as cc
+        from . import connectors as cx
+
+        db = self.deps.db
+        pend = self.__dict__.setdefault("_pending_send", {}).pop(conv or 0, None)
+        if pend:
+            if cc.YES_SEND.match(text):
+                try:
+                    if pend["kind"] == "gmail":
+                        await cx.gmail_send_draft(pend["draft"])
+                        return Reply(f"✉️ Sent to {pend['to']}.")
+                    if pend["kind"] == "slack":
+                        await cx.slack_send(pend["ch"], pend["msg"])
+                        return Reply(f"💬 Posted in #{pend['ch']}.")
+                    if pend["kind"] == "discord":
+                        await cx.discord_post(pend["msg"])
+                        return Reply("🎮 Posted in your Discord channel.")
+                except cx.ConnectError as exc:
+                    return Reply(f"It didn't send: {exc}")
+                except Exception as exc:  # noqa: BLE001
+                    return Reply(f"It didn't send ({exc}).")
+            if cc.NO_SEND.match(text):
+                return Reply("Okay, not sent." + (" It's saved in your Gmail drafts." if pend["kind"] == "gmail" else ""))
+        got = cc.parse(text)
+        if not got:
+            return None
+        kind, g = got
+        need = cc.NEEDS[kind]
+        if not await asyncio.to_thread(cx.is_on, db, need):
+            name = cx.CONNECTORS[need]["name"]
+            if cc.NAMED.search(text) or (kind.startswith("gmail") and kind != "gmail_write"):
+                return Reply(f"{cx.CONNECTORS[need]['icon']} I can do that once {name} is connected: open **Plugins** in "
+                             f"the sidebar and connect {name}.")
+            return None  # Roxxe's usual way handles it (Mail drafts, the Calendar app...)
+        cap = {"gmail": "Checking Gmail", "gcal": "Checking Google Calendar", "slack": "Talking to Slack",
+               "notion": "Looking in Notion", "discord": "Getting Discord ready", "spotify": "Asking Spotify",
+               "reminders_notes": "Looking in Reminders & Notes"}[need]
+        await send({"type": "tool", "name": need, "status": "running", "caption": cap})
+        try:
+            if kind == "gmail_check":
+                return Reply(cx.show_emails(await cx.gmail_list("is:unread in:inbox", 8), "**New in your Gmail:**"))
+            if kind == "gmail_search":
+                q = re.sub(r"^(from|to)\s+(\S+)", r"\1:\2", g.get("q", ""), flags=re.I)
+                return Reply(cx.show_emails(await cx.gmail_list(q, 8), f"**Gmail matching “{g.get('q')}”:**"))
+            if kind == "gmail_write":
+                to = await cx.gmail_address_for(g["to"])
+                if not to:
+                    rest = f"{g['how']} {g['what']}".replace("{", "{{").replace("}", "}}")
+                    return await self._ask(conv, send, f"What's {g['to']}'s email address?", "email {a} " + rest)
+                body = await self._compose(f"a short, friendly email to {g['to']} {g['how']} {g['what']}. Sign it "
+                                           f"with just a first name placeholder [Your name]")
+                subject = re.sub(r"^(?:about|that|saying|to say|asking)\s+", "", g["what"], flags=re.I)[:60]
+                subject = subject[:1].upper() + subject[1:]
+                draft = await cx.gmail_draft(to, subject, body)
+                self.__dict__.setdefault("_pending_send", {})[conv or 0] = {"kind": "gmail", "draft": draft, "to": to}
+                await send({"type": "choices", "options": ["Send it", "Keep as draft"]})
+                return Reply(f"✉️ I wrote it and saved it in your Gmail drafts:\n\n> **To:** {to}\n> **Subject:** {subject}\n>\n> "
+                             + body.replace("\n", "\n> ") + "\n\nSend it now?")
+            if kind == "gcal_list":
+                day, label, days = cc.day_of(text)
+                return Reply(cx.show_events(await cx.gcal_events(day, days), label))
+            if kind == "gcal_add":
+                when = g.get("when") or ""
+                task = language.plan(f"remind me to {g['what']} {when}".strip(), language.DialogState())
+                iso = (task or {}).get("plan", [{}])[0].get("when") if task else None
+                if not iso:
+                    return await self._ask(conv, send, f"When is {g['what']}?",
+                                           f"add {g['what']} to my calendar ".replace("{", "{{").replace("}", "}}") + "{a}",
+                                           ["Today at 5 pm", "Tomorrow at 9 am", "Tomorrow at 3 pm", "Friday at noon"])
+                start = dt.datetime.fromisoformat(iso)
+                await cx.gcal_add(g["what"][:1].upper() + g["what"][1:], start)
+                return Reply(f"📅 Added **{g['what']}** to your Google Calendar: {start.strftime('%A %-I:%M %p')} (1 hour).")
+            if kind == "slack_send":
+                self.__dict__.setdefault("_pending_send", {})[conv or 0] = {"kind": "slack", "ch": g["ch"], "msg": g["msg"]}
+                await send({"type": "choices", "options": ["Send it", "Cancel"]})
+                return Reply(f"💬 Post this in **#{g['ch']}**?\n\n> {g['msg']}")
+            if kind == "slack_read":
+                if not g.get("ch"):
+                    return await self._ask(conv, send, "Which Slack channel?", "what's new in slack #{a}",
+                                           ["general", "random"])
+                msgs = await cx.slack_recent(g["ch"], 8)
+                return Reply(f"**Latest in #{g['ch']}:**\n\n" + "\n".join(f"- {m}" for m in msgs) if msgs else
+                             f"Nothing new in #{g['ch']}.")
+            if kind == "notion_search":
+                pages = await cx.notion_search(g["q"])
+                return Reply("**In your Notion:**\n\n" + "\n".join(f"- [{p['title']}]({p['url']})" for p in pages)
+                             if pages else f"Nothing in Notion matched “{g['q']}” (Roxxe only sees pages you shared with it).")
+            if kind == "notion_save":
+                body = g["t"]
+                title = body if len(body) <= 60 else body[:57].rsplit(" ", 1)[0] + "…"
+                url = await cx.notion_save(title[:1].upper() + title[1:], body)
+                return Reply(f"📝 Saved to Notion: [{title}]({url})")
+            if kind == "discord_post":
+                self.__dict__.setdefault("_pending_send", {})[conv or 0] = {"kind": "discord", "msg": g["t"]}
+                await send({"type": "choices", "options": ["Send it", "Cancel"]})
+                return Reply(f"🎮 Post this in your Discord channel?\n\n> {g['t']}")
+            if kind == "spotify_now":
+                return Reply(await cx.spotify_now())
+            if kind == "reminders_list":
+                items = await cx.reminders_open()
+                return Reply("**Your reminders:**\n\n" + "\n".join(f"- {r}" for r in items) if items else
+                             "You don't have any open reminders.")
+            if kind == "notes_search":
+                found = await cx.notes_search(g["q"])
+                return Reply(f"**Notes mentioning “{g['q']}”:**\n\n" + "\n".join(f"- {n}" for n in found) if found else
+                             f"No notes mention “{g['q']}”.")
+        except cx.ConnectError as exc:
+            await send({"type": "tool", "name": need, "status": "failed", "error": str(exc)})
+            return Reply(str(exc))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("%s failed: %s", kind, exc)
+            await send({"type": "tool", "name": need, "status": "failed", "error": str(exc)})
+            return Reply(f"{cx.CONNECTORS[need]['name']} didn't answer just now ({exc}).")
+        finally:
+            await send({"type": "tool", "name": need, "status": "done"})
         return None
 
     _PLUGIN_ADMIN = re.compile(r"^\s*(?:what|which|show(?:\s+me)?|list|see)\b.{0,20}\bplug-?ins?\b|^\s*(?:my\s+)?plug-?ins\s*$|"

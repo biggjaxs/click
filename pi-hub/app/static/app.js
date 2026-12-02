@@ -504,11 +504,11 @@ function openPanel(name) {
   panelOpen = name;
   closeSidebar();
   $("#panel").classList.remove("hidden");
-  const titles = { home: "Home", try: "Things to try", gallery: "Gallery", memory: "Memory", permissions: "Permissions", activity: "Activity log", settings: "Settings" };
+  const titles = { home: "Home", try: "Things to try", gallery: "Gallery", memory: "Memory", permissions: "Permissions", plugins: "Plugins", activity: "Activity log", settings: "Settings" };
   $("#panel-title").textContent = titles[name] || name;
   const content = $("#panel-content");
   content.replaceChildren(el("div", { class: "notice", text: "Loading" }));
-  ({ home: renderHome, try: renderTry, gallery: renderGallery, memory: renderMemory, permissions: renderPermissions, activity: renderActivity, settings: renderSettings }[name])(content)
+  ({ home: renderHome, try: renderTry, gallery: renderGallery, memory: renderMemory, permissions: renderPermissions, plugins: renderPlugins, activity: renderActivity, settings: renderSettings }[name])(content)
     .catch(e => content.replaceChildren(el("div", { class: "notice" }, icon("alert"), e.message)));
 }
 function closePanel() { $("#panel").classList.add("hidden"); panelOpen = null; }
@@ -701,6 +701,52 @@ async function renderPermissions(content) {
   content.replaceChildren(
     data.paused ? el("div", { class: "card", text: "Everything is paused. Press “Resume everything” in the sidebar to turn capabilities back on." }) : null,
     section("What Roxxe may do", "Looking at your screen and files always asks first unless you allow it for a chat. Real clicks and typing show a confirmation on your computer every time. On your computer, Ctrl+Alt+Esc stops everything instantly.", ...rows));
+}
+
+async function renderPlugins(content) {
+  const list = await api("/api/connectors");
+  const refresh = () => renderPlugins(content);
+  const steps = how => how && how.length ? el("ol", { class: "help plugin-steps" }, how.map(h => el("li", { text: h }))) : null;
+  const card = c => {
+    const head = el("div", { class: "perm-text" }, el("strong", { text: `${c.icon}  ${c.name}` }),
+      el("small", { text: c.what }),
+      c.connected ? el("small", { class: "plugin-on", text: "✓ Connected" + (c.account ? ` (${c.account})` : "") + " · try: “" + c.try[0] + "”" }) : null);
+    const body = [];
+    if (c.connected) {
+      body.push(el("button", { class: "btn", text: "Disconnect", onclick: async () => {
+        if (c.kind === "google" && !confirm("Disconnect Google? This signs out Gmail and Google Calendar.")) return;
+        await api(`/api/connectors/${c.id}`, { method: "DELETE" }); refresh(); } }));
+    } else if (c.kind === "local") {
+      body.push(el("button", { class: "btn primary", text: "Turn on", onclick: async () => {
+        await api(`/api/connectors/${c.id}`, { method: "POST", body: { on: true } }); refresh(); } }));
+    } else if (c.kind === "token") {
+      const input = el("input", { class: "input", type: "password", placeholder: c.field, autocomplete: "off" });
+      body.push(steps(c.how), el("div", { class: "row" }, input, el("button", { class: "btn primary", text: "Connect", onclick: async () => {
+        try { await api(`/api/connectors/${c.id}`, { method: "POST", body: { value: input.value } }); input.value = ""; toast(`${c.name} connected`); refresh(); }
+        catch (e) { toast(e.message); } } })));
+    } else if (c.kind === "google" && c.id === "gcal") {
+      body.push(el("small", { class: "help", text: "Uses the same Google sign-in as Gmail: connect Gmail above and this turns on too." }));
+    } else if (c.kind === "google") {
+      if (!c.google_client) {
+        const idIn = el("input", { class: "input", placeholder: "Client ID (….apps.googleusercontent.com)", autocomplete: "off" });
+        const secIn = el("input", { class: "input", type: "password", placeholder: "Client secret", autocomplete: "off" });
+        body.push(steps(c.how), idIn, secIn, el("button", { class: "btn", text: "Save", onclick: async () => {
+          try { await api("/api/connectors/google", { method: "POST", body: { client_id: idIn.value, client_secret: secIn.value } }); refresh(); }
+          catch (e) { toast(e.message); } } }));
+      } else {
+        body.push(el("button", { class: "btn primary", text: "Sign in with Google", onclick: async () => {
+          try { await api("/api/connectors/google/start", { method: "POST" });
+                toast("Finish signing in on Google's page in your browser, then come back here.", 8000);
+                setTimeout(refresh, 15000); }
+          catch (e) { toast(e.message); } } }));
+      }
+    }
+    return el("div", { class: "perm plugin" }, head, el("div", { class: "plugin-body" }, ...body.filter(Boolean)));
+  };
+  content.replaceChildren(
+    section("Connected plugins", "Connect the apps you use so Roxxe can do things in them directly: no web browser needed. Keys stay in your Mac's Keychain. Anything that sends (an email or a message) always asks you first.",
+      ...list.map(card)),
+    section("Little plugins", "Coin flip, dice, decision maker and more are built in. Say “what plugins do I have” in the chat, or “open my plugins folder” to make your own."));
 }
 
 const ACTIVITY_ICONS = { screen: "monitor", file: "file", memory: "memory", input: "mouse", web: "globe", image: "image", pc: "cpu", permission: "lock" };
