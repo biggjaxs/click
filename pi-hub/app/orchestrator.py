@@ -648,6 +648,10 @@ class Orchestrator:
             point_note = self._live_answer(text, conversation_id)  # "how long is left on my timer?"
         if point_note is None:
             point_note = await self._connected(text, send, conversation_id)  # Gmail, Slack, Notion... (Plugins)
+        if point_note is None and not incognito:
+            from . import extras
+
+            point_note = await extras.handle(self, text, send, conversation_id)  # features 40-60 (see extras.py)
         if point_note is None and not incognito and backend.source == "pc":
             point_note = await self._jobs_flow(text, send, conversation_id, attach_text)  # job applications
         if point_note is None and not incognito and (self.__dict__.get("_quiz", {}).get(conversation_id or 0)):
@@ -811,7 +815,10 @@ class Orchestrator:
         if point_note is None and backend.source == "pc":
             point_note = await self._terminal_lesson(text, send, state)  # typing lessons for Terminal
         if point_note is None and backend.source == "pc":
-            point_note = await self._guide(text, send)  # "show me how to send an email": a guided lesson
+            from . import extras as _ex
+
+            if not _ex.answer_not_lesson(deps.db, text):
+                point_note = await self._guide(text, send)  # "show me how to send an email": a guided lesson
         if point_note is None and backend.source == "pc" and mentions_clicky(text):
             point_note = await self._summon_clicky(text, send)
         if point_note is None and backend.source == "pc" and not getattr(state, "nested", False) and self._agent_ok(text):
@@ -832,6 +839,12 @@ class Orchestrator:
             if not think.evidence(text, known, convo):
                 point_note = Reply("I don't know that one: you haven't told me, and it isn't in my memory. "
                                    "Tell me and I'll remember it.")
+        if point_note is None and not incognito:  # a skill for this subject (Excel, coding, your own...): answer as an expert
+            from . import extras
+
+            skill = extras.skill_for(deps.db, text)
+            if skill:
+                point_note = f"(Use your {skill['name']} skill: {skill['how']})"
         if isinstance(point_note, Reply):
             answer, source, model = str(point_note), "pc", "Roxxe"
             tool_log = {"calls": [], "images": [], "first_ms": int((time.perf_counter() - t_start) * 1000)}
@@ -919,6 +932,12 @@ class Orchestrator:
             # a plan that only writes or only looks something up is what the normal chat already does well
             if not steps or all(s["tool"] in ("write", "search_web", "math") for s in steps):
                 return None
+        if any(s["tool"] in ("search_web", "find_items", "read_page", "find_youtubers") for s in steps):
+            from . import extras
+
+            if not await asyncio.to_thread(extras.online):
+                return Reply("🔴 This job needs the internet (it looks things up), and this Mac is offline right now. "
+                             "Connect to Wi-Fi and ask again.")
         if any(s["tool"] in ("search_web", "find_items", "read_page") for s in steps) and not deps.permissions.enabled("web_search"):
             return Reply("This needs a web search, and web search is turned off. You can turn it on in Settings.")
         if any(s["tool"] == "find_youtubers" for s in steps) and not deps.permissions.enabled("web_search"):

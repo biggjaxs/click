@@ -96,14 +96,14 @@ def page_text(pid: int) -> str:
         return ""
     out, stack, seen = [], [(win, 0)], 0
     while stack and seen < 8000:
-        e, d = stack.pop(0)
+        e, d = stack.pop()  # depth-first, in order: words inside links stay in their sentence
         seen += 1
         if attr(e, "AXRole") == "AXStaticText":
             v = str(attr(e, "AXValue") or "").strip()
             if v:
                 out.append(v)
         if d < 45:
-            stack.extend((c, d + 1) for c in (attr(e, "AXChildren") or []))
+            stack.extend((c, d + 1) for c in reversed(list(attr(e, "AXChildren") or [])))
     return "\n".join(out)[:20000]
 
 
