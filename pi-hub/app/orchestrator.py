@@ -13,6 +13,9 @@ import base64
 import datetime as dt
 import json
 import os
+import random
+import subprocess
+import sys
 import logging
 import re
 import time
@@ -586,6 +589,8 @@ class Orchestrator:
 
         if quick is None:
             sc = self._shortcut(text)  # "when I say 'work setup', open slack, mail and calendar" / "work setup"
+            if sc is None:
+                sc = await self._plugin(text, send)  # plugins: coin flip, dice, your own add-ons...
             if isinstance(sc, Reply):
                 quick = sc
             elif sc:
@@ -2919,6 +2924,92 @@ class Orchestrator:
             if key and key == x["key"]:
                 return x["text"]
         return None
+
+    _PLUGIN_ADMIN = re.compile(r"^\s*(?:what|which|show(?:\s+me)?|list|see)\b.{0,20}\bplug-?ins?\b|^\s*(?:my\s+)?plug-?ins\s*$|"
+                               r"^\s*(?P<onoff>turn\s+(?:on|off)|enable|disable|switch\s+(?:on|off)|stop\s+using|start\s+using)\s+"
+                               r"(?:the\s+|my\s+)?(?P<name>.+?)\s+plug-?in\b|^\s*(?:open|show)\s+(?:me\s+)?(?:my\s+|the\s+)?"
+                               r"plug-?ins?\s+folder\b|^\s*(?:how\s+do\s+i\s+)?(?:add|make|create)\s+(?:a\s+|my\s+own\s+)?"
+                               r"plug-?in\b", re.I)
+
+    async def _plugin(self, text: str, send) -> "Reply | str | None":
+        """Plugins: little add-ons (coin flip, dice, your own from Documents/Roxxe/Plugins). Returns an answer, or the
+        words to carry on with (a plugin that asks the AI or runs Roxxe commands), or None."""
+        from . import plugins
+
+        db = self.deps.db
+        off = {str(x).lower() for x in (db.get_setting("plugins_off", []) or [])}
+        found = await asyncio.to_thread(plugins.load)
+        t = (text or "").strip()
+        m = self._PLUGIN_ADMIN.match(t)
+        if m:
+            if m.group("onoff"):
+                want = re.sub(r"\W+", "", m.group("name").lower())
+                hit = next((p for p in found if re.sub(r"\W+", "", p["name"].lower()) == want), None) or \
+                    next((p for p in found if want and want in re.sub(r"\W+", "", p["name"].lower())), None)
+                if not hit:
+                    return Reply(f"I don't have a plugin called \u201c{m.group('name')}\u201d. Say \u201cwhat plugins do "
+                                 "I have\u201d to see them.")
+                turning_on = bool(re.match(r"\s*(?:turn\s+on|enable|switch\s+on|start)", t, re.I))
+                off.discard(hit["name"].lower()) if turning_on else off.add(hit["name"].lower())
+                db.set_setting("plugins_off", sorted(off))
+                return Reply(f"{hit['icon']} {hit['name']} is {'on' if turning_on else 'off'}.")
+            if re.search(r"folder|add|make|create", t, re.I):
+                folder = await asyncio.to_thread(plugins.ensure_folder)
+                if sys.platform == "darwin":
+                    await asyncio.to_thread(subprocess.run, ["open", str(folder)], capture_output=True)
+                return Reply("I opened your plugins folder (Documents/Roxxe/Plugins). To add a plugin, put a small .json "
+                             "file there: the README.txt in that folder shows how, with examples. Then say \u201cwhat "
+                             "plugins do I have\u201d to check it loaded.")
+            return Reply(plugins.describe(found, off))
+        hit = plugins.match(t, found, off)
+        if not hit:
+            return None
+        p, rest = hit
+        act = p["action"]
+        kind = act.get("type")
+        await send({"type": "tool", "name": "plugin", "status": "done", "caption": f"{p['icon']} {p['name']}"})
+        if kind == "pick":
+            return Reply(plugins.fill(random.choice([o for o in act["options"] if str(o).strip()]), rest))
+        if kind == "reply":
+            return Reply(plugins.fill(act.get("text", ""), rest))
+        if kind == "dice":
+            return Reply(plugins.roll(t))
+        if kind == "choose":
+            return Reply(plugins.choose(rest))
+        if kind == "number":
+            return Reply(plugins.number(rest))
+        if kind == "count":
+            return Reply(plugins.count(rest))
+        if kind == "break":
+            tip = random.choice(plugins._BREAK_TIPS)
+            return Reply(await self._break(tip))
+        if kind == "ask":
+            if "{input}" in act.get("prompt", "") and not rest:
+                return Reply(f"What should I use? Say it after the words, like \u201c{p['name'].lower()} ...\u201d.")
+            return plugins.fill(act.get("prompt", ""), rest)
+        if kind == "run":
+            return str(act.get("commands") or "").strip() or None
+        if kind == "open":
+            try:
+                await self.deps.link.request("skills", "run", {"plan": [{"skill": "open_url", "url": act["url"]}],
+                                                               "summary": f"Open {act['url']}"}, timeout=40,
+                                             requires_confirmation=True)
+                return Reply(f"{p['icon']} Opened {p['name']}.")
+            except PcError as exc:
+                return Reply(f"I couldn't open it: {exc}")
+        return None
+
+    async def _break(self, tip: str) -> str:
+        """Study Break plugin: a 5-minute timer and something good to do."""
+        task = language.plan("set a timer for 5 minutes", language.DialogState())
+        if task and self.deps.link.connected:
+            try:
+                await self.deps.link.request("skills", "run", {"plan": task["plan"], "summary": task["summary"],
+                                                               "preapproved": True}, timeout=30)
+                return f"☕ Break time! I set a 5-minute timer. Try this: {tip}."
+            except PcError:
+                pass
+        return f"☕ Break time! Take 5 minutes. Try this: {tip}."
 
     async def _table_from(self, prompt: str) -> tuple | None:
         out = []
