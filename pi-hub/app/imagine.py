@@ -317,7 +317,8 @@ Question: {q}"""
 def page_questions(page: str) -> list[tuple[str, str]]:
     """The numbered questions on the page: [("1", "What is 125 divided by 5?"), ...]."""
     out = []
-    for m in re.finditer(r"(?m)^\s*(?:q(?:uestion)?\s*)?(\d{1,2})\s*[.):]\s+(.{3,300}?)\s*$", page or "", re.I):
+    page = re.sub(r"(?<=[?.!:)])\s+(?=(?:q(?:uestion)?\s*)?\d{1,2}\s*[.)]\s+\S)", "\n", page or "", flags=re.I)  # "1. .. 2. .."
+    for m in re.finditer(r"(?m)^\s*(?:q(?:uestion)?\s*)?(\d{1,2})\s*[.):]\s+(.{3,300}?)\s*$", page, re.I):
         if m.group(1) not in [n for n, _ in out]:
             out.append((m.group(1), m.group(2).strip()))
     return out

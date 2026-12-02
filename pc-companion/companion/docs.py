@@ -51,20 +51,60 @@ def _text_area(pid: int):
     win = attr(app, "AXFocusedWindow") or attr(app, "AXMainWindow")
     if win is None:
         return None, attr
-    best, best_len = None, -1
+    best, best_score = None, -1.0
     stack = [(win, 0)]
     seen = 0
-    while stack and seen < 4000:
+    while stack and seen < 6000:
         e, d = stack.pop()
         seen += 1
         role = attr(e, "AXRole")
         if role in ("AXTextArea", "AXTextField") and (attr(e, "AXSubrole") or "") != "AXSecureTextField":
-            n = len(str(attr(e, "AXValue") or ""))
-            if n > best_len:
-                best, best_len = e, n
-        if d < 25:
+            label = " ".join(str(x) for x in (attr(e, "AXDescription"), attr(e, "AXIdentifier"), attr(e, "AXTitle"),
+                                              attr(e, "AXPlaceholderValue")) if x).lower()
+            if re.search(r"address|search|url|smart\s*search|location", label):
+                pass  # the browser's address bar is never the place for answers
+            else:
+                size = attr(e, "AXSize")
+                area = 0.0
+                if size is not None:
+                    try:
+                        from ApplicationServices import AXValueGetValue, kAXValueCGSizeType
+
+                        _, sz = AXValueGetValue(size, kAXValueCGSizeType, None)
+                        area = float(sz.width * sz.height)
+                    except Exception:  # noqa: BLE001
+                        area = 0.0
+                # a document body or answer box: real text areas first, then the bigger one, then the one with text
+                score = (2e9 if role == "AXTextArea" else 0) + area + len(str(attr(e, "AXValue") or "")) * 10
+                if score > best_score:
+                    best, best_score = e, score
+        if d < 40:
             stack.extend((c, d + 1) for c in (attr(e, "AXChildren") or []))
     return best, attr
+
+
+def page_text(pid: int) -> str:
+    """All the words on a web page (or any window), read through Accessibility: exact, unlike reading pixels."""
+    copy, create_app, *_ = _ax()
+
+    def attr(e, a):
+        err, v = copy(e, a, None)
+        return v if err == 0 else None
+
+    win = attr(create_app(pid), "AXFocusedWindow") or attr(create_app(pid), "AXMainWindow")
+    if win is None:
+        return ""
+    out, stack, seen = [], [(win, 0)], 0
+    while stack and seen < 8000:
+        e, d = stack.pop(0)
+        seen += 1
+        if attr(e, "AXRole") == "AXStaticText":
+            v = str(attr(e, "AXValue") or "").strip()
+            if v:
+                out.append(v)
+        if d < 45:
+            stack.extend((c, d + 1) for c in (attr(e, "AXChildren") or []))
+    return "\n".join(out)[:20000]
 
 
 def front_document(blocked=lambda title, app: False) -> dict:
@@ -80,8 +120,15 @@ def front_document(blocked=lambda title, app: False) -> dict:
         text = str(attr(area, "AXValue") or "") if area is not None else ""
     except Exception as exc:  # noqa: BLE001
         log.info("couldn't read the document: %s", exc)
-        text = ""
-    return {"app": app, "title": title, "pid": pid, "text": text[:20000]}
+        area, text = None, ""
+    # editable: there's a box to type the answers into (a document, or a web worksheet's answer box)
+    out = {"app": app, "title": title, "pid": pid, "text": text[:20000], "editable": area is not None}
+    if len(text.split()) < 25:
+        try:  # a web worksheet: the questions are on the page around the (empty) answer box
+            out["page_text"] = page_text(pid)
+        except Exception as exc:  # noqa: BLE001
+            log.info("couldn't read the page: %s", exc)
+    return out
 
 
 def answer_spot(text: str) -> int:

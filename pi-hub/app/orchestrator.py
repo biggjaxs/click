@@ -1555,13 +1555,18 @@ class Orchestrator:
         except PcError:
             doc = {}
         page = (doc.get("text") or "").strip()
-        if len(page.split()) < 4:
-            try:  # not a text document (a PDF, a picture): read the pixels instead
-                res = await deps.link.request("screen", "context", {"image": False}, timeout=30)
-                page = (res.get("text") or "").strip()
-            except PcError:
-                page = ""
-            doc = {}
+        if (len(page.split()) < 4 or not imagine.page_questions(page)) and imagine.page_questions(doc.get("page_text", "")):
+            page = doc["page_text"]  # a web worksheet or a PDF: the questions, read exactly from the page
+        if doc and not doc.get("editable"):
+            doc = {**doc, "view_only": True}  # nowhere to type (a PDF, a picture): the answers go in a note
+        if len(page.split()) < 4 or len(imagine.page_questions(page)) == 0:
+            # an empty answer box on a web worksheet, a PDF or a picture: read the questions from the page/screen,
+            # but keep the answer box (if there is one) to type into
+            title, material = await self._screen_material()
+            if len(material.split()) >= 4:
+                page = material.strip()
+            if not doc.get("editable"):
+                doc = {"app": doc.get("app", ""), "view_only": True}
         if len(page.split()) < 4:
             await send({"type": "tool", "name": "click", "status": "done"})
             return Reply("I can't see any questions on your screen. Open the homework (the page or the worksheet) so "
@@ -1584,8 +1589,9 @@ class Orchestrator:
             lines.sort(key=lambda x: order.index(x["n"]) if x["n"] in order else 99)
             from . import mathsolve
 
+            exact_q = dict(imagine.page_questions(page))
             for x in lines:  # the math engine checks every question it can do (exact algebra, calculus...)
-                q = x.get("question") or ""
+                q = exact_q.get(x["n"]) or x.get("question") or ""  # the page's own words, not the model's copy
                 try:
                     exact = mathsolve.solve(q) if q and not re.search(r"\b(?:how\s+many|how\s+much|how\s+far|costs?|"
                                                                      r"price|miles|hours)\b", q, re.I) else None
@@ -1614,6 +1620,21 @@ class Orchestrator:
         if not answers:
             return Reply("I couldn't work those out, sorry.")
         app = language.nice_app(hw["app"]) if hw["app"] else ""
+        if doc.get("view_only") and hw["mode"] != "pen" and not app:
+            # a PDF, a picture or a page with no answer box: there's nowhere to type, so put them in a note instead
+            try:
+                await deps.link.request("skills", "run", {"plan": [{"skill": "new_note", "title": "Homework answers",
+                                                                    "text": answers}],
+                                                          "summary": "Save the answers in a note", "preapproved": True},
+                                        timeout=60)
+                msg = ("\n\nThis homework is in something I can't type into (like a PDF or a picture), so I put the "
+                       "answers in a note called \u201cHomework answers\u201d. Check them before you hand it in.")
+            except PcError:
+                msg = "\n\nThis is something I can't type into (like a PDF), so the answers are just above."
+            await send({"type": "token", "text": msg})
+            r = Reply(answers + msg)
+            r.streamed = True
+            return r
         if hw["mode"] == "pen":
             plan = ([{"skill": "open_app", "app": app}] if app else []) + [
                 {"skill": "handwrite", "text": answers, "wait_s": 6}]

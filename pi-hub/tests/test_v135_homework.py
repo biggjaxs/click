@@ -38,3 +38,9 @@ def test_working_that_only_repeats_the_answer_is_dropped():
     raw = json.dumps({"answers": [{"n": "2", "question": "legs?", "working": "8", "expression": "",
                                    "answer": "8 legs"}]})
     assert imagine.homework_lines(raw)[0]["working"] == ""
+
+
+def test_questions_on_one_line_are_found():
+    qs = imagine.page_questions("Science Worksheet\n1. What is 9 squared? 2. What planet is known as the Red Planet? "
+                                "3. Solve for x: 2x + 3 = 11")
+    assert [n for n, _ in qs] == ["1", "2", "3"] and qs[2][1] == "Solve for x: 2x + 3 = 11"
