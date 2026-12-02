@@ -504,11 +504,11 @@ function openPanel(name) {
   panelOpen = name;
   closeSidebar();
   $("#panel").classList.remove("hidden");
-  const titles = { home: "Home", try: "Things to try", gallery: "Gallery", memory: "Memory", permissions: "Permissions", plugins: "Plugins", activity: "Activity log", settings: "Settings" };
+  const titles = { home: "Home", try: "Things to try", gallery: "Gallery", memory: "Memory", permissions: "Permissions", plugins: "Plugins", features: "All features", activity: "Activity log", settings: "Settings" };
   $("#panel-title").textContent = titles[name] || name;
   const content = $("#panel-content");
   content.replaceChildren(el("div", { class: "notice", text: "Loading" }));
-  ({ home: renderHome, try: renderTry, gallery: renderGallery, memory: renderMemory, permissions: renderPermissions, plugins: renderPlugins, activity: renderActivity, settings: renderSettings }[name])(content)
+  ({ home: renderHome, try: renderTry, gallery: renderGallery, memory: renderMemory, permissions: renderPermissions, plugins: renderPlugins, features: renderFeatures, activity: renderActivity, settings: renderSettings }[name])(content)
     .catch(e => content.replaceChildren(el("div", { class: "notice" }, icon("alert"), e.message)));
 }
 function closePanel() { $("#panel").classList.add("hidden"); panelOpen = null; }
@@ -519,6 +519,156 @@ const switchRow = (label, checked, onchange) => {
   input.onchange = () => onchange(input.checked, input);
   return el("label", { class: "switch-row" }, input, el("span", { class: "switch" }), el("span", { text: label }));
 };
+
+
+// ---------- All features (every one, big or small; tap one to try it) ----------
+const FEATURES = [
+  ["Chat & smarts", [
+    ["Private AI chat", "Runs on this Mac: nothing goes to a cloud AI", "explain how a rainbow forms"],
+    ["Fast first words", "Quick answers start in under a second", null],
+    ["Understands typos & texting", "“wats the wether”, “u”, “pls” all work", null],
+    ["Asks when something's missing", "Tap-to-answer choices instead of guessing", "remind me to call mom"],
+    ["Follow-ups", "“again”, “this one too”, “one more time”, “more” repeat your last command", null],
+    ["Exact math with steps", "Algebra, calculus, percentages (a real math engine)", "solve 2x + 5 = 17 step by step"],
+    ["Calendar & time math", "“what time is it in Tokyo”, “what day is 3 days after Friday”", "what time is it in tokyo"],
+    ["Up-to-date answers", "Looks things up on the web for news, prices, scores", "what's the latest iphone"],
+    ["Fact checks", "Double-checks facts that change over time", null],
+    ["Personality styles", "Casual, professional, teacher, funny...", "be more casual"],
+    ["Kind replies", "“I'm stressed / bored / tired” gets support and options", "i'm stressed"],
+    ["Corrections", "Say “that's wrong” and it remembers the right answer", null],
+    ["Skills", "Expert modes for Excel, coding, writing, business, video, research, troubleshooting", "what skills do you have"],
+    ["Make your own skill", "Describe it; you review it before it's saved", "make a skill that helps me write song lyrics"],
+  ]],
+  ["Big jobs", [
+    ["Multi-step tasks", "Plans the steps, shows the plan, then does each one", "find 5 plumbers in st paul and draft emails asking for a quote"],
+    ["Lists from the web", "Real businesses, products, places", "find 8 coffee shops in duluth"],
+    ["YouTuber finder", "Channels with real subscriber counts", "find youtubers who make cooking videos under 50k subscribers"],
+    ["Email drafts in bulk", "One personal draft per person, never sent", null],
+    ["Spreadsheets", "Puts lists into a spreadsheet file", "compare 5 budget laptops and put them in a spreadsheet"],
+    ["Plans & itineraries", "Writes it and saves it as a note", "plan a 3 day trip to chicago and save it as a note"],
+    ["Research briefs", "With sources", "research electric cars for me"],
+    ["Moving info between apps", "“take the emails from Mail and put them in a spreadsheet”", null],
+  ]],
+  ["Music", [
+    ["Play anything", "Songs, artists, albums, genres, your playlists", "play some jazz"],
+    ["Whole-artist shuffle", "All of an artist's top songs, shuffled", "play boywithuke"],
+    ["Apple Music mixes", "Heavy Rotation, Get Up!, Chill, your station...", "play my heavy rotation"],
+    ["Controls", "Skip, back, replay, pause, louder, quieter", "skip this one"],
+    ["Spotify", "Plays in Spotify when the plugin is on", null],
+  ]],
+  ["Your Mac", [
+    ["Open & close apps", "“open safari”, “close all my apps” (asks first)", "open safari"],
+    ["Settings", "Volume, brightness, dark mode, Wi-Fi, Night Shift", "turn on dark mode"],
+    ["Files", "Find files by meaning, recover deleted ones, find duplicates", "find my resume"],
+    ["Make files", "Notes, text files, spreadsheets", "make a note called groceries"],
+    ["Organize downloads", "Tidies folders (asks first, can be undone)", null],
+    ["Screenshots", "Saves to your Desktop", "take a screenshot"],
+    ["Keyboard shortcuts", "New tab, undo, copy, paste... in any app", null],
+    ["Move windows", "To the other screen, side by side", null],
+    ["Mac expert", "Your specs, storage, battery health", "tell me about my mac"],
+    ["Why is it slow?", "What's using the processor and memory", "why is my mac so slow"],
+    ["Mistake check", "“is it safe to delete...?” rates the risk", "is it safe to empty the trash"],
+    ["Backups", "Is Time Machine working? What should I back up?", "what should I back up"],
+    ["Offline status", "What works without internet", "am I offline"],
+    ["Undo", "Takes back the last thing Roxxe did", "undo that"],
+  ]],
+  ["Your screen", [
+    ["What's on my screen", "Names the app and window, then sums it up", "what's on my screen"],
+    ["Explain my screen", "Plain-language explanation", "explain what I'm looking at"],
+    ["What does this button do", "Explains the control under your mouse", null],
+    ["Translate the screen", "Any window into another language", "translate my screen to spanish"],
+    ["Summaries", "Articles, videos (with captions), documents", "summarize this page"],
+    ["Pointing", "“where is the share button?” and the orb points at it", null],
+    ["Pop-up rescue", "Explains confusing pop-ups and which button to press", null],
+  ]],
+  ["Learning", [
+    ["Guided lessons", "Points at each step on your real screen; you click", "show me how to make a new folder"],
+    ["Terminal lessons", "Learn commands by typing them yourself", null],
+    ["Courses", "5-lesson courses with practice tasks and progress", "teach me excel"],
+    ["Homework help", "Reads the worksheet, answers every question, types into the answer box", null],
+    ["Flashcards & practice tests", "Made from whatever's on screen", "make flashcards from this page"],
+    ["College-level math", "Step by step", null],
+    ["Learning timeline", "Courses, projects and skills you've finished", "show my learning timeline"],
+  ]],
+  ["Productivity", [
+    ["Reminders & timers", "“remind me at 5”, “set a 10 minute timer”", "set a timer for 10 minutes"],
+    ["Alarms", "“set an alarm for 7”, “wake me up at 6:30”", null],
+    ["Focus timer", "Hides distractions, nudges you back, notification when it starts and ends", "help me focus for 25 minutes"],
+    ["Routines", "“every morning at 8 open mail and calendar”", null],
+    ["Shortcuts", "“when I say work setup, open Slack and Mail”", null],
+    ["Workflow library", "Ready-made workflows to add with one tap", "what workflows are there"],
+    ["Share workflows", "Export a shortcut file; import with a review first", null],
+    ["Projects", "Track goals and notes; “where did I leave off?”; next steps", "my projects"],
+    ["Recommendations", "What to do next, based on what you're working on", "what do you recommend"],
+    ["Automation ideas", "Spots things you repeat", "what could you automate for me"],
+    ["Work faster", "Where your time goes plus shortcuts for your apps", "how can I work faster"],
+    ["Daily briefing", "Weather, calendar, to-dos", "good morning"],
+    ["Real weather", "For your city", "what's the weather"],
+    ["To-do offers", "“I need to email my teacher tomorrow” gets a reminder offer", null],
+    ["Time report", "How you spent your time", "how did I spend my time this week"],
+  ]],
+  ["Messages & email", [
+    ["Email drafts", "Opens a ready-to-send email in Mail (you press Send)", null],
+    ["Texts", "Messages, always asks before sending", null],
+    ["Gmail", "Check, search, draft and send after you say yes (plugin)", "check my email"],
+    ["Call summaries", "Key points and to-dos after a call (only if you say yes)", null],
+  ]],
+  ["Shopping & jobs", [
+    ["Coupons", "Finds codes and tries up to 5 at checkout", "find a coupon"],
+    ["Cheaper prices", "“is there a cheaper version?”", null],
+    ["Job applications", "Searches career sites and LinkedIn, writes cover letters, asks before Submit", null],
+    ["Website helper", "Builds sites and tools in Safari; guides or does it", null],
+    ["Simple coding", "Small programs, one-page sites and games; explains and fixes code", null],
+  ]],
+  ["Memory", [
+    ["Remembers you", "“my dog's name is Biscuit”", null],
+    ["Answers from memory", "Instant, even with typos", "what's my dog's name"],
+    ["Screen memory", "“what was I working on yesterday?” (if turned on)", null],
+    ["Organize memory", "Merges repeats and shows what it knows", "organize your memory"],
+    ["Save to brain", "Save a page or note for later", null],
+    ["Clipboard history", "“what did I copy?”", null],
+    ["Browser history", "Find that website you visited", null],
+  ]],
+  ["Plugins", [
+    ["Gmail, Google Calendar", "Google sign-in in your browser", null],
+    ["Slack, Notion, Discord", "Connect with your own key", null],
+    ["Spotify, Reminders & Notes", "On this Mac", "what are my reminders"],
+    ["Little plugins", "Coin flip, dice, decision maker, motivation, study break, ELI5, word counter, random number", "flip a coin"],
+    ["Your own plugins", "A small file in Documents/Roxxe/Plugins", "what plugins do I have"],
+  ]],
+  ["Roxxe itself", [
+    ["The orb", "Peeks from the corner; click to ask", null],
+    ["Talk to Roxxe", "Control + Space, or the mic; it talks back", null],
+    ["Suggestions", "Helpful ideas; say “give me more suggestions” for lots", null],
+    ["Fortune cookie", "When you open your computer", "open my fortune cookie"],
+    ["Images", "Draw pictures on this Mac", "draw a cat in space"],
+    ["Image gallery", "Everything it has drawn", null],
+    ["Safety", "Asks before sending or deleting; Stop stops everything; never types passwords", null],
+    ["Activity log", "Every action Roxxe took", null],
+    ["Permissions", "Turn any ability on or off", null],
+    ["Incognito chat", "Nothing saved", null],
+  ]],
+];
+async function renderFeatures(content) {
+  const search = el("input", { class: "input", placeholder: "Search features…", autocomplete: "off" });
+  const list = el("div");
+  const total = FEATURES.reduce((n, [, items]) => n + items.length, 0);
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    list.replaceChildren(...FEATURES.map(([cat, items]) => {
+      const shown = items.filter(([n, d]) => !q || (n + " " + d).toLowerCase().includes(q));
+      if (!shown.length) return null;
+      return section(`${cat} (${shown.length})`, "", ...shown.map(([name, desc, tryIt]) => el("div", { class: "perm feature" },
+        el("div", { class: "perm-text" }, el("strong", { text: name }), el("small", { text: desc })),
+        tryIt ? el("button", { class: "btn", text: "Try it", title: tryIt, onclick: () => {
+          closePanel(); const box = $("#input") || document.querySelector("textarea");
+          if (box) { box.value = tryIt; box.focus(); box.dispatchEvent(new Event("input")); } } }) : null)));
+    }).filter(Boolean));
+  };
+  search.oninput = draw;
+  content.replaceChildren(el("p", { class: "help", text: `Everything Roxxe can do: ${total} features. “Try it” puts an example in the chat box for you to send.` }), search, list);
+  draw();
+}
 
 // ---------- Things to try ----------
 const TRY = [
