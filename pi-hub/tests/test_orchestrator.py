@@ -402,7 +402,7 @@ def test_answer_is_ready_while_typing(services):
     out = run(go())
     assert out["answer"] == "Paris."
     assert len([c for c in services.pc_backend.calls if c.get("fmt") != "json"]) == 1  # worked out only once
-    assert any(e["type"] == "preview" for e in previews.events)
+    assert not any(e["type"] == "preview" for e in previews.events)  # quiet: nothing shows while typing
 
 
 def test_nothing_is_done_before_enter(services):
