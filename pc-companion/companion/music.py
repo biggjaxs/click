@@ -331,9 +331,10 @@ def play_opened_page(want: str, is_song: bool, wait: float = 15.0, url: str = ""
                             "end tell"], capture_output=True, timeout=10)
             if playing_it():
                 return True
-        else:
-            subprocess.run(["osascript", "-e", 'tell application "System Events" to key code 53'],
-                           capture_output=True, timeout=10)  # close the menu
+        else:  # close the menu directly (an Escape key press would go to whatever app is in front)
+            menu = wait_for(lambda r, d: r == "AXMenu", 1)
+            if menu is not None:
+                AXUIElementPerformAction(menu, "AXCancel")
     # then: select its row and press Return
     time.sleep(0.5)
     row = wait_for(is_row, 3) or row
@@ -385,3 +386,288 @@ def catalog_search(term: str, entity: str = "song", want: str = "", by: str = ""
     kind = "song" if res.get("trackName") else "album" if res.get("collectionName") else "artist"
     return {"url": re.sub(r"[?&]uo=\d+", "", url).replace("https://", "music://", 1) if url else "", "name": name,
             "by": artist, "kind": kind}
+
+
+def play_artist_shuffled(want: str, url: str, wait: float = 15.0) -> bool:
+    """An artist from Apple Music: their whole Top Songs list, shuffled (the artist page's own Play button only plays
+    a few). Opens the artist page, then Top Songs, turns shuffle on and starts the list."""
+    import subprocess
+
+    from AppKit import NSWorkspace
+    from ApplicationServices import (AXUIElementCopyAttributeValue, AXUIElementCreateApplication,
+                                     AXUIElementPerformAction, AXUIElementSetAttributeValue)
+
+    def attr(e, a):
+        err, v = AXUIElementCopyAttributeValue(e, a, None)
+        return v if err == 0 else None
+
+    def root():
+        apps = [a for a in NSWorkspace.sharedWorkspace().runningApplications()
+                if a.bundleIdentifier() == "com.apple.Music"]
+        return AXUIElementCreateApplication(apps[0].processIdentifier()) if apps else None
+
+    def find_all(test, limit=40):
+        out, r = [], root()
+        if r is None:
+            return out
+
+        def walk(e, d=0):
+            if d > 32 or len(out) >= limit:
+                return
+            role, desc = attr(e, "AXRole"), attr(e, "AXDescription") or attr(e, "AXTitle") or ""
+            if test(role, desc):
+                out.append((desc, e))
+            for c in attr(e, "AXChildren") or []:
+                walk(c, d + 1)
+
+        walk(r)
+        return out
+
+    def wait_for(test, seconds, limit=1):
+        end = time.time() + seconds
+        while time.time() < end:
+            got = find_all(test, limit)
+            if got:
+                return got
+            time.sleep(0.4)
+        return []
+
+    if not wait_for(lambda r, d: r != "AXGroup" and bool(d) and score(want, d) >= 0.85, wait):
+        return False
+    def song_rows():
+        def is_song(r, d):
+            return r == "AXGroup" and bool(d)
+        got = []
+        for desc, e in find_all(is_song, 80):
+            kids = attr(e, "AXChildren") or []
+            if any(attr(c, "AXDescription") == "More" for c in kids):
+                got.append((desc, e))
+        return got
+
+    top = wait_for(lambda r, d: r == "AXButton" and d == "Top Songs", 4)
+    before = {d for d, _ in song_rows()}
+    if top:
+        AXUIElementPerformAction(top[0][1], "AXPress")
+    # wait for the full list (more songs than the artist page's short preview)
+    end, rows = time.time() + 8, []
+    while time.time() < end:
+        rows = song_rows()
+        if top is None or len(rows) > max(len(before), 5) or (rows and {d for d, _ in rows} - before):
+            if len(rows) >= 3:
+                break
+        time.sleep(0.4)
+    log.info("artist shuffle: top=%s rows=%s", bool(top), [d for d, _ in rows[:5]])
+    if not rows:
+        return False
+    # start the list the way a person does (double-click its first song), then shuffle what's coming up
+    from AppKit import NSApplicationActivateIgnoringOtherApps
+    from ApplicationServices import AXValueGetValue, kAXValueCGPointType, kAXValueCGSizeType
+    import Quartz
+
+    apps = [x for x in NSWorkspace.sharedWorkspace().runningApplications() if x.bundleIdentifier() == "com.apple.Music"]
+    if apps:
+        apps[0].activateWithOptions_(NSApplicationActivateIgnoringOtherApps)
+    time.sleep(0.6)
+    rows = song_rows() or rows
+    first = rows[0][1]
+    _, pos = AXValueGetValue(attr(first, "AXPosition"), kAXValueCGPointType, None)
+    _, size = AXValueGetValue(attr(first, "AXSize"), kAXValueCGSizeType, None)
+    x, y = pos.x + size.width * 0.35, pos.y + size.height / 2
+
+    def click(n):
+        for t in (Quartz.kCGEventLeftMouseDown, Quartz.kCGEventLeftMouseUp):
+            ev = Quartz.CGEventCreateMouseEvent(None, t, (x, y), Quartz.kCGMouseButtonLeft)
+            Quartz.CGEventSetIntegerValueField(ev, Quartz.kCGMouseEventClickState, n)
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+
+    click(1)
+    time.sleep(0.05)
+    click(2)
+    for _ in range(15):
+        time.sleep(0.3)
+        if now_playing()[0] == "playing":
+            break
+    else:
+        return False
+    for on in ("false", "true"):  # switching shuffle on after it starts shuffles the whole list
+        subprocess.run(["osascript", "-e", f'tell application "Music" to set shuffle enabled to {on}'],
+                       capture_output=True, timeout=10)
+        time.sleep(0.3)
+    subprocess.run(["osascript", "-e", 'tell application "Music" to next track'], capture_output=True, timeout=10)
+    return True
+
+
+HOME_MIX = re.compile(r"\b(?:super\s?mix|heavy\s+rotation|replay|favorites?\s+mix|chill\s+mix|get\s+up!?\s+mix|"
+                      r"new\s+music\s+mix|discovery\s+station|personal\s+station|my\s+station|friends\s+mix|"
+                      r"top\s+picks|made\s+for\s+you|\w+\s+mix)\b", re.I)
+
+
+def home_mix_name(q: str) -> str:
+    """'my heavy rotation mix' -> 'heavy rotation'; 'supermix' -> 'supermix'."""
+    t = norm(q)
+    t = re.sub(r"^(?:my|the|apple\s+music)\s+", "", t)
+    t = re.sub(r"\s+(?:playlist|on\s+apple\s+music)$", "", t)
+    return re.sub(r"^heavy\s+rotation\s+mix$", "heavy rotation", t).strip()
+
+
+def play_home_mix(q: str, wait: float = 12.0) -> str:
+    """Apple Music's personal mixes and stations on the Home page (Supermix, Heavy Rotation, Favorites Mix, your
+    station...): open it and press its Shuffle button. Returns the mix's name, or "" if it isn't there."""
+    import subprocess
+
+    from AppKit import NSWorkspace
+    from ApplicationServices import (AXUIElementCopyAttributeValue, AXUIElementCreateApplication,
+                                     AXUIElementPerformAction, AXUIElementSetAttributeValue)
+
+    want = home_mix_name(q)
+
+    def attr(e, a):
+        err, v = AXUIElementCopyAttributeValue(e, a, None)
+        return v if err == 0 else None
+
+    def window():
+        apps = [a for a in NSWorkspace.sharedWorkspace().runningApplications()
+                if a.bundleIdentifier() == "com.apple.Music"]
+        if not apps:
+            return None
+        return attr(AXUIElementCreateApplication(apps[0].processIdentifier()), "AXMainWindow")
+
+    def find(test, start, depth=42):
+        hit = []
+
+        def walk(e, d=0):
+            if d > depth or hit:
+                return
+            if test(e):
+                hit.append(e)
+                return
+            for c in attr(e, "AXChildren") or []:
+                walk(c, d + 1)
+
+        walk(start)
+        return hit[0] if hit else None
+
+    def matches(e) -> bool:
+        if attr(e, "AXRole") != "AXGroup":
+            return False
+        d = norm(str(attr(e, "AXDescription") or ""))
+        d2 = re.sub(r"\s+mix$", "", d)
+        w2 = re.sub(r"\s+mix$", "", want)
+        return bool(d) and (score(want, d) >= 0.86 or score(w2, d2) >= 0.86 or d.replace(" ", "") == want.replace(" ", ""))
+
+    subprocess.run(["open", "-a", "Music"], capture_output=True, timeout=10)
+    end = time.time() + 6
+    win = None
+    while time.time() < end and win is None:
+        win = window()
+        time.sleep(0.3)
+    if win is None:
+        return ""
+    def row(label):
+        return find(lambda e: attr(e, "AXRole") == "AXRow" and any(
+            attr(c, "AXValue") == label for c in (attr((attr(e, "AXChildren") or [None])[0], "AXChildren") or [])),
+            win, 20)
+
+    for _ in range(5):  # a page opened inside Home (a mix, an album): go back to the top first
+        back = find(lambda e: attr(e, "AXRole") == "AXButton" and attr(e, "AXDescription") == "Back", win)
+        if back is None:
+            break
+        AXUIElementPerformAction(back, "AXPress")
+        time.sleep(0.7)
+        win = window() or win
+    home = row("Home")
+    if home is not None:
+        AXUIElementSetAttributeValue(home, "AXSelected", True)
+    log.info("home mix %r: home row %s", want, home is not None)
+    seen: list[str] = []
+    hit, end = None, time.time() + wait + 3
+    time.sleep(1.2)
+    bars = []
+    for step in range(10):  # down the Home page, and along each row of mixes (they load as you go)
+        if time.time() > end:
+            break
+        win = window() or win
+        hit = find(matches, win)
+        if hit is not None:
+            break
+        rows = []
+
+        def lists(e, d=0):
+            if d > 30:
+                return
+            if attr(e, "AXRole") == "AXList" and attr(e, "AXDescription"):
+                rows.append(e)
+            for c in attr(e, "AXChildren") or []:
+                lists(c, d + 1)
+
+        lists(win)
+        for lst in rows:
+            for _ in range(3):
+                got = find(matches, lst, 8)
+                for g in _groups(lst, attr):
+                    if g not in seen:
+                        seen.append(g)
+                if got is not None:
+                    hit = got
+                    break
+                nxt = find(lambda e: attr(e, "AXRole") == "AXButton" and attr(e, "AXDescription") == "Next Page", lst, 8)
+                if nxt is None:
+                    break
+                AXUIElementPerformAction(nxt, "AXPress")
+                time.sleep(0.5)
+            if hit is not None:
+                break
+        if hit is not None:
+            break
+        if not bars:
+            def vbars(e, d=0):
+                if d > 14:
+                    return
+                if attr(e, "AXRole") == "AXScrollBar" and attr(e, "AXOrientation") == "AXVerticalOrientation":
+                    bars.append(e)
+                for c in attr(e, "AXChildren") or []:
+                    vbars(c, d + 1)
+            vbars(win)
+        if not bars:
+            break
+        AXUIElementSetAttributeValue(bars[-1], "AXValue", min(1.0, (step + 1) / 8))
+        time.sleep(1.0)
+    if hit is None:
+        global last_mixes
+        last_mixes = [g for g in seen if re.search(r"mix|station|rotation|replay|essentials|get up|chill|favorites", g, re.I)]
+        return ""
+    name = str(attr(hit, "AXDescription"))
+    AXUIElementPerformAction(hit, "AXPress")
+    shuffle, end = None, time.time() + 8
+    while time.time() < end and shuffle is None:
+        time.sleep(0.4)
+        shuffle = find(lambda e: attr(e, "AXRole") == "AXButton" and attr(e, "AXDescription") == "Shuffle", window() or win)
+    if shuffle is None:
+        play = find(lambda e: attr(e, "AXRole") == "AXButton" and attr(e, "AXDescription") == "Play", window() or win)
+        if play is None:
+            return ""
+        subprocess.run(["osascript", "-e", 'tell application "Music" to set shuffle enabled to true'], capture_output=True)
+        shuffle = play
+    AXUIElementPerformAction(shuffle, "AXPress")
+    for _ in range(15):
+        time.sleep(0.3)
+        if now_playing()[0] == "playing":
+            return name
+    return ""
+
+
+last_mixes: list[str] = []
+
+
+def _groups(lst, attr) -> list[str]:
+    out = []
+    for c in attr(lst, "AXChildren") or []:
+        stack = [(c, 0)]
+        while stack:
+            e, d = stack.pop()
+            if attr(e, "AXRole") == "AXGroup" and attr(e, "AXDescription"):
+                out.append(str(attr(e, "AXDescription")))
+                continue
+            if d < 5:
+                stack.extend((k, d + 1) for k in attr(e, "AXChildren") or [])
+    return out

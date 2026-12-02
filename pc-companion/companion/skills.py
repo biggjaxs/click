@@ -1334,6 +1334,19 @@ end run""", step.get("text", ""), *parts)
             except Exception as exc:  # noqa: BLE001
                 log.warning("couldn't read the Music library: %s", exc)
                 idx = {"tracks": [], "playlists": []}
+        q = step.get("playlist") or step.get("name") or step["query"]
+        own = music._best(music.home_mix_name(q), idx.get("playlists") or [], 0.85)[0]
+        if music.HOME_MIX.search(q) and not own and req.get("kind") in ("any", "playlist"):
+            # Apple Music's mixes for you (Heavy Rotation, Supermix, Get Up!, your station...) live on Home
+            self.app.bridge.narrate.emit(f"Finding {music.home_mix_name(q)} in Apple Music")
+            name = await asyncio.to_thread(music.play_home_mix, q)
+            if name:
+                self.app.bridge.narrate.emit(f"Shuffling {name}")
+                return f"shuffling your {name} mix from Apple Music"
+            mixes = music.last_mixes[:8]
+            if re.search(r"super\s?mix|heavy\s+rotation|replay|get\s+up|chill|favorites|station|essentials", q, re.I):
+                return (f"I couldn't find “{music.home_mix_name(q)}” in your Apple Music Home"
+                        + (f". The mixes you have: {', '.join(mixes)}" if mixes else "") + ".")
         pick = music.choose(req, idx)
         if req.get("kind") == "playlist" and pick["how"] == "catalog":
             # a playlist is always one of YOURS: searching the store for songs with that word in them is wrong
@@ -1344,8 +1357,13 @@ end run""", step.get("text", ""), *parts)
                         + " or ".join(f"“{p}”" for p in close) + "?")
             return (f"you don't have a playlist called “{req.get('playlist')}”. Your playlists: "
                     + (", ".join(mine[:12]) or "none yet") + ".")
+        if pick["how"] == "artist":
+            # ALL their songs from Apple Music, shuffled (the library may only have a few); the library if that fails
+            played = await self._artist_from_apple_music(pick.get("value") or step["query"])
+            if played:
+                return played
         if pick["how"] != "catalog":
-            shuffle = "1" if (req.get("shuffle") or pick["how"] in ("artist", "genre", "favorites")) else "0"
+            shuffle = "1" if (req.get("shuffle") or pick["how"] in ("artist", "genre", "favorites", "playlist", "library")) else "0"
             res = await self._script(music.PLAY_SCRIPT, pick["how"], pick.get("value") or "", pick.get("artist") or "",
                                      shuffle)
             if res != "NOTFOUND":
@@ -1360,9 +1378,13 @@ end run""", step.get("text", ""), *parts)
         genre = music.norm(step["query"]).removeprefix("some ").strip()
         if req.get("kind") == "any" and genre in music.GENRES:  # "play some jazz" with no jazz in the library
             found = await asyncio.to_thread(music.catalog_search, f"best of {genre}", "album")
-        if not found and req.get("kind") == "any":  # "play Drake": if that's an artist's exact name, open the artist
-            art = await asyncio.to_thread(music.catalog_search, step["query"], "musicArtist", step["query"])
-            if art and music.score(step["query"], art["name"]) >= 0.92:
+        if not found and req.get("kind") in ("any", "artist"):  # "play Drake": an artist's name -> all their songs
+            who = req.get("artist") or step["query"]
+            art = await asyncio.to_thread(music.catalog_search, who, "musicArtist", who)
+            if art and music.score(who, art["name"]) >= 0.92:
+                played = await self._artist_from_apple_music(art["name"], art)
+                if played:
+                    return played
                 found = art
         if not found:
             found = await asyncio.to_thread(music.catalog_search, pick.get("term") or step["query"],
@@ -1387,6 +1409,26 @@ end run""", step.get("text", ""), *parts)
         await asyncio.to_thread(subprocess.run, ["open", url])
         self.app.bridge.narrate.emit(f"Couldn't find \u201c{step['query']}\u201d in your library. I searched Apple Music.")
         return "not in the library; opened Apple Music search for it"
+
+    async def _artist_from_apple_music(self, name: str, art: dict | None = None) -> str | None:
+        """All of an artist's top songs from Apple Music, shuffled (not just the few the artist page's Play button
+        plays). None if it couldn't start."""
+        from . import music
+
+        if art is None:
+            art = await asyncio.to_thread(music.catalog_search, name, "musicArtist", name)
+            if not art or music.score(name, art["name"]) < 0.85:
+                return None
+        await asyncio.to_thread(subprocess.run, ["open", art["url"]])
+        try:
+            ok = await asyncio.to_thread(music.play_artist_shuffled, art["name"], art["url"])
+        except Exception as exc:  # noqa: BLE001
+            log.warning("artist shuffle failed: %s", exc)
+            ok = False
+        if not ok:
+            return None
+        self.app.bridge.narrate.emit(f"Shuffling {art['name']}")
+        return f"shuffling all of {art['name']}'s top songs from Apple Music"
 
     async def _play_spotify(self, step: dict) -> str:
         """Spotify: open its search for what was asked and press Play on the top result (Spotify doesn't let other
