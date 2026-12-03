@@ -56,6 +56,19 @@ class App:
         self.bridge = Bridge()
         self.ghost = GhostController(self.bridge, self.settings, self.platform)
         self.screen = ScreenService(self.platform, self.settings)
+
+        def _hide_self(hide: bool) -> None:  # (from a background thread: ask the screen thread and wait a moment)
+            import threading as _th
+
+            ev = _th.Event()
+            self.bridge.captureHide.emit(hide, ev)
+            ev.wait(0.4)
+            if hide:
+                time.sleep(0.05)  # let the screen redraw without it
+
+        from . import screen as _screen_mod
+
+        _screen_mod.HIDE_SELF = _hide_self
         self.files = FileService(self.settings)
         self.inference = Inference(self.settings, self.models)
         from .engine import EngineManager
@@ -939,6 +952,13 @@ class App:
 
         self.tray.icon.showMessage("Roxxe", text, QSystemTrayIcon.Information, 6000)
 
+    def news_cmd(self, text: str) -> None:
+        """Menu bar > News alerts: pass it to the brain (it answers with a notification)."""
+        try:
+            self.server.send_event_threadsafe("system", "news_cmd", {"text": text})
+        except Exception as exc:  # noqa: BLE001
+            log.info("news command failed: %s", exc)
+
     def notify(self, text: str) -> None:
         self._self_shown = time.time()
         self.bridge.notify.emit(text)
@@ -969,6 +989,14 @@ class App:
             self.stop_everything(from_pi=True)
         elif (service, action) == ("system", "call_summary_ready"):
             self.bridge.callSummary.emit(str(payload.get("text", ""))[:4000])
+        elif (service, action) == ("system", "news_alert"):  # important news on a topic you follow
+            topic = str(payload.get("topic") or "news")
+            title = str(payload.get("title", ""))[:200]
+            src = str(payload.get("source", ""))[:60]
+            self.notify(f"🗞️ {topic.title()}: {title}" + (f" ({src})" if src else ""))
+            self.bridge.companionOffer.emit({"kind": "", "say": f"🗞️ Breaking — {title}" + (f" · {src}" if src else ""),
+                                             "label": "Read it", "question": "", "info": False,
+                                             "url": str(payload.get("link", "")), "at": time.time(), "rect": None})
         elif (service, action) == ("system", "suggest"):  # the chat part noticed something (a number to save...)
             offer = {k: payload.get(k) for k in ("kind", "say", "label", "question", "info")}
             offer.update({"at": time.time(), "rect": None})
@@ -1160,6 +1188,9 @@ class App:
     def _card_accepted(self, offer: dict) -> None:
         if offer.get("undo"):
             self.ask.send_text("undo that")  # a small thing Roxxe did by itself: put it back
+            return
+        if str(offer.get("url", "")).startswith("https://"):  # a news alert: open the story in Safari
+            subprocess.run(["open", offer["url"]], capture_output=True)
             return
         self.brain.accepted(offer) if offer.get("kind") else None
         q = offer.get("question")

@@ -61,7 +61,7 @@ _VERB = (r"find|search|look\s+up|look\s+for|research|compile|gather|collect|get\
          r"prepare|write|draft|compose|plan|organi[sz]e|compare|list|rank|email|e-mail|contact|reach\s+out|message|"
          r"summari[sz]e|schedule|track|outline|brainstorm|come\s+up\s+with|generate|turn\s+.+\s+into")
 _BIG = re.compile(
-    rf"\b(?:{_VERB})\b.*(?:\b\d{{1,3}}\s+(?!minutes?|hours?|seconds?|am\b|pm\b|percent|%)\w+|\b(?:each|every|all\s+of\s+(?:them|those)|"
+    rf"\b(?:{_VERB})\b.*(?:\b\d{{1,3}}\s+(?!minutes?|hours?|seconds?|am\b|pm\b|percent|%|sentences?|paragraphs?|words?|lines?|pages?)\w+|\b(?:each|every|all\s+of\s+(?:them|those)|"
     rf"them\s+all)\b|\b(?:spreadsheet|table|list|lists|itinerary|schedule|budget|report|outreach|campaign|"
     rf"email\s+(?:to\s+)?(?:each|them|all)|drafts?|newsletter|meal\s+plan|study\s+plan|workout\s+plan|comparison)\b|"
     rf"\b(?:and|then)\s+(?:{_VERB}|put|save|send|draft|email|add|turn)\b)", re.I)
@@ -69,9 +69,18 @@ _SMALL = re.compile(r"^(?:play|pause|open|close|quit|remind\s+me|set\s+(?:a\s+)?
                     r"why|how|is|are|can\s+you\s+(?:tell|explain))\b", re.I)
 
 
+_JUST_WRITING = re.compile(r"^(?:please\s+)?(?:can\s+you\s+)?(?:write|compose|draft|make|give\s+me|come\s+up\s+with)\s+(?:me\s+)?"
+                           r"(?:a|an|some|\d+|one|two|three)?\s*(?:short\s+|quick\s+|long\s+|funny\s+|nice\s+|sweet\s+|"
+                           r"\d+[- ]?(?:sentence|paragraph|word|line|page)s?\s+)*(?:apology|poem|story|joke|letter|note|"
+                           r"message|text|caption|bio|speech|toast|essay|paragraph|sentences?|summary|tweet|post|rap|song|"
+                           r"haiku|limerick|thank[- ]you\s+note|excuse|reply|response|email)\b", re.I)
+
+
 def is_big_task(text: str) -> bool:
     """A job with several steps or many items ('find 20 ... and draft emails'), not a quick command or a question."""
     t = (text or "").strip()
+    if _JUST_WRITING.match(t) and not re.search(r"\b(?:each|every|all\s+of|them|spreadsheet|save|note\s+app|in\s+notes)\b", t, re.I):
+        return False  # "write a 2 sentence apology to my boss": just write it
     if len(t.split()) < 4 or len(t) > 600:
         return False
     if _NOT_A_JOB.search(t):

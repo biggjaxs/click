@@ -117,8 +117,10 @@ def classify(text: str, follow_up: bool = False) -> str:
     personal = bool(_PERSONAL.search(t))
     if personal_ok and _SAW.search(t) and _FACT.match(t):
         return "personal"
-    if personal_ok and personal and _FACT.match(t) and not re.search(r"\b(?:should|can|could|do|how\s+do)\s+i\b", t, re.I):
-        return "personal"
+    if personal_ok and personal and _FACT.match(t) and not re.search(r"\b(?:should|can|could|do|how\s+do)\s+i\b", t, re.I) \
+            and not re.search(r"\b(?:good|best|nice|cool|cheap|ideas?|suggest\w*|recommend\w*|gift|present|for\s+my|to\s+my|"
+                              r"with\s+my|help\s+(?:me|my))\b", t, re.I):
+        return "personal"  # "what's my dog's name" (asks what Roxxe knows), not "what's a good gift for my mom"
     if _EXPLAIN.search(t):
         return "explain"
     if _FACT.match(t) and len(t.split()) <= 14 and not personal and not _CHATTY.search(t):
@@ -646,3 +648,119 @@ def split_steps(text: str) -> list[str] | None:
     if not all(len(p.split()) >= 2 and _DO_VERB.match(p) for p in parts):
         return None  # "explain why then the sky is blue": not separate things to do
     return parts
+
+
+# ---- exact answers the AI tends to get wrong -------------------------------------------------------------------------
+_HOLIDAYS = {"christmas": (12, 25), "christmas eve": (12, 24), "new year": (1, 1), "new years": (1, 1),
+             "new year's": (1, 1), "new years eve": (12, 31), "new year's eve": (12, 31), "halloween": (10, 31),
+             "valentine's day": (2, 14), "valentines day": (2, 14), "valentines": (2, 14), "st patrick's day": (3, 17),
+             "independence day": (7, 4), "fourth of july": (7, 4), "4th of july": (7, 4), "july 4th": (7, 4)}
+
+
+def _thanksgiving(year: int):
+    import datetime as dt
+
+    d = dt.date(year, 11, 1)
+    first_thu = d + dt.timedelta(days=(3 - d.weekday()) % 7)
+    return first_thu + dt.timedelta(days=21)
+
+
+def days_until(text: str, today=None) -> str | None:
+    """'how long until christmas' / 'how many days till my birthday on march 3' / 'days until july 4th': exact."""
+    import datetime as dt
+
+    t = (text or "").lower().strip(" ?!.")
+    m = re.search(r"\b(?:how\s+(?:long|many\s+(?:days|weeks|sleeps))\s+(?:is\s+it\s+)?(?:until|till|til|before|to)|days?\s+"
+                  r"(?:until|till|til|left\s+(?:until|till|before))|when\s+is)\s+(?P<w>.+)$", t)
+    if not m:
+        return None
+    what = re.sub(r"^(?:the\s+|my\s+)", "", m.group("w")).strip()
+    today = today or dt.date.today()
+    target, label = None, what
+    if what in _HOLIDAYS:
+        mo, d = _HOLIDAYS[what]
+        target = dt.date(today.year, mo, d)
+        if target < today:
+            target = dt.date(today.year + 1, mo, d)
+        label = re.sub(r"(\d)(St|Nd|Rd|Th)\b", lambda m: m.group(1) + m.group(2).lower(), what.title())
+    elif what == "thanksgiving":
+        target = _thanksgiving(today.year)
+        if target < today:
+            target = _thanksgiving(today.year + 1)
+        label = "Thanksgiving"
+    else:
+        months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+                  "november", "december"]
+        mm = re.search(r"(" + "|".join(months) + r")\s+(\d{1,2})(?:st|nd|rd|th)?", what)
+        if mm:
+            mo, d = months.index(mm.group(1)) + 1, int(mm.group(2))
+            try:
+                target = dt.date(today.year, mo, d)
+            except ValueError:
+                return None
+            if target < today:
+                target = dt.date(today.year + 1, mo, d)
+            label = re.sub(r"\s+on\s+.*$", "", what).strip().title() if not what.startswith(mm.group(1)) else \
+                target.strftime("%B %-d")
+    if target is None:
+        return None
+    n = (target - today).days
+    if n == 0:
+        return f"{label} is today! 🎉"
+    weeks = f" (about {n // 7} weeks)" if n >= 14 else ""
+    return f"{label} is in **{n} day{'s' if n != 1 else ''}**{weeks}: {target.strftime('%A, %B %-d, %Y')}."
+
+
+_UNITS = {  # to a base unit per kind
+    "length": {"mm": 0.001, "millimeter": 0.001, "cm": 0.01, "centimeter": 0.01, "m": 1, "meter": 1, "metre": 1,
+               "km": 1000, "kilometer": 1000, "kilometre": 1000, "in": 0.0254, "inch": 0.0254, "ft": 0.3048,
+               "foot": 0.3048, "feet": 0.3048, "yd": 0.9144, "yard": 0.9144, "mi": 1609.344, "mile": 1609.344},
+    "mass": {"mg": 1e-6, "g": 0.001, "gram": 0.001, "kg": 1, "kilogram": 1, "kilo": 1, "oz": 0.028349523125,
+             "ounce": 0.028349523125, "lb": 0.45359237, "lbs": 0.45359237, "pound": 0.45359237, "ton": 907.18474,
+             "stone": 6.35029318},
+    "volume": {"ml": 0.001, "milliliter": 0.001, "l": 1, "liter": 1, "litre": 1, "cup": 0.2365882365,
+               "tbsp": 0.01478676478125, "tablespoon": 0.01478676478125, "tsp": 0.00492892159375,
+               "teaspoon": 0.00492892159375, "fl oz": 0.0295735295625, "pint": 0.473176473, "quart": 0.946352946,
+               "gallon": 3.785411784},
+    "speed": {"mph": 0.44704, "kph": 0.2777777778, "km/h": 0.2777777778, "kmh": 0.2777777778, "m/s": 1},
+    "data": {"kb": 1e3, "mb": 1e6, "gb": 1e9, "tb": 1e12},
+    "time": {"second": 1, "sec": 1, "minute": 60, "min": 60, "hour": 3600, "hr": 3600, "day": 86400, "week": 604800,
+             "year": 31557600},
+}
+
+
+def _unit(u: str):
+    u = u.lower().strip().rstrip(".")
+    for cand in (u, u[:-1] if u.endswith("s") else u, u[:-2] if u.endswith("es") else u):
+        for kind, table in _UNITS.items():
+            if cand in table:
+                return kind, table[cand], cand
+    return None
+
+
+def convert_units(text: str) -> str | None:
+    """'convert 5 miles to km' / 'how many cups in a gallon' / '70 f in c': exact, never 'approximately'."""
+    t = (text or "").lower().replace(",", "").strip(" ?!.")
+    m = re.search(r"(?P<n>-?\d+(?:\.\d+)?)\s*°?\s*(?P<a>f|c|fahrenheit|celsius|degrees\s+f(?:ahrenheit)?|degrees\s+c(?:elsius)?)\s+"
+                  r"(?:to|in|into)\s+°?\s*(?P<b>f|c|fahrenheit|celsius)\b", t)
+    if m:
+        n, a, b = float(m.group("n")), m.group("a")[-1] if m.group("a").startswith("degrees") else m.group("a")[0], m.group("b")[0]
+        a = "f" if "f" in m.group("a")[:1] or m.group("a").endswith(("f", "fahrenheit")) else "c"
+        if a == b:
+            return None
+        out = (n - 32) * 5 / 9 if a == "f" else n * 9 / 5 + 32
+        return f"{n:g}°{a.upper()} = **{out:.1f}°{b.upper()}**"
+    m = re.search(r"(?:convert\s+)?(?P<n>\d+(?:\.\d+)?)\s*(?P<a>[a-z/ ]{1,12}?)\s+(?:to|in|into|=)\s+(?P<b>[a-z/ ]{1,12})$", t)
+    m2 = re.search(r"how\s+many\s+(?P<b>[a-z/ ]{1,12}?)\s+(?:are\s+)?(?:in|per)\s+(?:a|an|one|(?P<n>\d+(?:\.\d+)?))\s+(?P<a>[a-z/ ]{1,12})$", t)
+    mm = m or m2
+    if not mm:
+        return None
+    n = float(mm.group("n") or 1)
+    ua, ub = _unit(mm.group("a")), _unit(mm.group("b"))
+    if not ua or not ub or ua[0] != ub[0]:
+        return None
+    out = n * ua[1] / ub[1]
+    shown = f"{out:,.4f}".rstrip("0").rstrip(".") if abs(out) < 1000 else f"{out:,.2f}".rstrip("0").rstrip(".")
+    name_a = mm.group("a").strip()
+    name_b = mm.group("b").strip()
+    return f"{n:g} {name_a} = **{shown} {name_b}**"

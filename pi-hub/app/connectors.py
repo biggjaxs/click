@@ -511,3 +511,35 @@ async def notes_search(q: str, n: int = 8) -> list[str]:
     end tell
 end run''', q, timeout=45)
     return [x for x in out.splitlines() if x.strip()][:n]
+
+
+
+async def calendar_local(day: dt.date, days: int = 1) -> list[dict]:
+    """Events from the Mac's Calendar app (every account you added there: iCloud, Google, Outlook...)."""
+    start = dt.datetime.combine(day, dt.time.min)
+    out = await osa('''on run argv
+    set d0 to (current date)
+    set year of d0 to (item 1 of argv as integer)
+    set month of d0 to (item 2 of argv as integer)
+    set day of d0 to (item 3 of argv as integer)
+    set time of d0 to 0
+    set d1 to d0 + (item 4 of argv as integer) * days
+    set out to ""
+    tell application "Calendar"
+        repeat with c in (calendars whose writable is true and name is not "Scheduled Reminders")
+            try
+                repeat with e in (every event of c whose start date ≥ d0 and start date < d1)
+                    set out to out & (summary of e) & "|" & ((start date of e) as «class isot» as string) & "|" & (allday event of e as string) & linefeed
+                end repeat
+            end try
+        end repeat
+    end tell
+    return out
+end run''', str(start.year), str(start.month), str(start.day), str(days), timeout=40)
+    events = []
+    for ln in out.splitlines():
+        p = ln.split("|")
+        if len(p) >= 3 and p[0].strip():
+            events.append({"title": p[0].strip(), "start": p[1].strip(), "all_day": p[2].strip() == "true", "where": ""})
+    events.sort(key=lambda e: e["start"])
+    return events

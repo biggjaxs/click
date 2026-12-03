@@ -165,7 +165,7 @@ class Inference:
         role = payload.get("role")
         model = self.models["vision"] if role == "vision" else (
             (self.smart_model() or self.models["chat"]) if role == "smart" else
-            (self.planner_model() or self.smart_model() or self.models["chat"]) if role == "planner" else
+            (self.planner_model() or self.medium_model() or self.models["chat"]) if role == "planner" else
             (self.medium_model() or self.models["chat"]) if role in ("medium", "reason") else self.models["chat"])
         engine = getattr(self, "engine", None)
         base = engine.url if engine is not None and engine.serves(model) else self.url  # Roxxe Engine or Ollama

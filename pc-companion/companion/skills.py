@@ -1346,6 +1346,17 @@ end run""", step.get("text", ""), *parts)
                 log.warning("couldn't read the Music library: %s", exc)
                 idx = {"tracks": [], "playlists": []}
         q = step.get("playlist") or step.get("name") or step["query"]
+        mood = re.sub(r"^(?:some|a\s+little|a\s+bit\s+of)\s+", "", music.norm(q))
+        mood = re.sub(r"\s+(?:music|songs?|tunes|vibes|beats|playlist|mix|stuff)$", "", mood).strip()
+        MOODS = {"chill": "Chill", "relaxing": "Chill", "calm": "Chill", "lofi": "Chill", "lo-fi": "Chill",
+                 "study": "Chill", "sleep": "Chill", "upbeat": "Get Up!", "workout": "Get Up!", "gym": "Get Up!",
+                 "hype": "Get Up!", "energy": "Get Up!", "party": "Get Up!", "happy": "Get Up!", "pump up": "Get Up!",
+                 "favorite": "Your Essentials", "favorites": "Your Essentials", "my favorite": "Your Essentials"}
+        if mood in MOODS and req.get("kind") in ("any", "genre"):  # a mood: your Apple Music mix for it
+            name = await asyncio.to_thread(music.play_home_mix, MOODS[mood])
+            if name:
+                self.app.bridge.narrate.emit(f"Shuffling {name}")
+                return f"shuffling your {name} mix from Apple Music"
         own = music._best(music.home_mix_name(q), idx.get("playlists") or [], 0.85)[0]
         if music.HOME_MIX.search(q) and not own and req.get("kind") in ("any", "playlist"):
             # Apple Music's mixes for you (Heavy Rotation, Supermix, Get Up!, your station...) live on Home
@@ -1389,7 +1400,9 @@ end run""", step.get("text", ""), *parts)
         genre = music.norm(step["query"]).removeprefix("some ").strip()
         if req.get("kind") == "any" and genre in music.GENRES:  # "play some jazz" with no jazz in the library
             found = await asyncio.to_thread(music.catalog_search, f"best of {genre}", "album")
-        if not found and req.get("kind") in ("any", "artist"):  # "play Drake": an artist's name -> all their songs
+        if not found and req.get("kind") in ("any", "artist") and not re.search(
+                r"\b(?:chill|relaxing|calm|lofi|study|sleep|workout|gym|hype|party|happy|sad|upbeat|music|songs|vibes)\b",
+                step["query"], re.I):  # "play Drake": an artist's name -> all their songs
             who = req.get("artist") or step["query"]
             art = await asyncio.to_thread(music.catalog_search, who, "musicArtist", who)
             if art and music.score(who, art["name"]) >= 0.92:

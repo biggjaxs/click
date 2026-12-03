@@ -253,6 +253,9 @@ async def stop_all_turns(s, tell_pc: bool = True) -> None:
 async def lifespan(app: FastAPI):
     global services
     cfg = load_config()
+    from .profiling import install as _profile
+
+    _profile()
     services = Services(cfg)
     s = services
 
@@ -311,6 +314,26 @@ async def lifespan(app: FastAPI):
             s.db.execute("DELETE FROM clipboard WHERE id <= ?", (old[0]["id"],))
 
     s.link.event_handlers["system.clipboard"] = on_clipboard
+
+    # News alerts: checked quietly in the background; only important stories reach the person (newswatch.py)
+    from .newswatch import NewsWatch
+
+    async def news_model(prompt: str) -> str:
+        from .newswatch import JUDGE_SCHEMA
+
+        return await s.orchestrator._small_model(prompt, 300, role="medium", fmt=JUDGE_SCHEMA)
+
+    async def news_alert(item: dict) -> None:
+        payload = {"title": item["title"], "link": item["link"], "source": item.get("source", ""),
+                   "topic": item.get("topic", "")}
+        await s._broadcast({"type": "notice", "text": f"Breaking ({item.get('topic', 'news')}): {item['title']}"})
+        if s.link.connected:
+            await s.link.send_event("system", "news_alert", payload)
+
+    s.news = NewsWatch(s.db, news_model, news_alert)
+    s.news.start()
+    s.link.event_handlers["system.news_cmd"] = lambda payload: asyncio.ensure_future(
+        s.orchestrator.news_command(str(payload.get("text", ""))))
     s.link.event_handlers["system.call_summary"] = lambda payload: asyncio.ensure_future(
         s.orchestrator.summarize_call(payload))
     s.link.event_handlers["system.listen_notes"] = lambda payload: asyncio.ensure_future(
@@ -867,6 +890,30 @@ async def google_callback(state: str = "", code: str = "", error: str = ""):
         return page(str(exc))
     S().audit.log("permission", "google connected", "Gmail and Google Calendar")
     return page(f"Connected to {who}. Gmail and Google Calendar are ready. You can close this tab and go back to Roxxe.")
+
+
+@app.get("/api/news")
+async def news_get():
+    from . import newswatch
+
+    return {"settings": newswatch.settings(S().db), "recent": (S().db.get_setting("news_log", []) or [])[-15:][::-1]}
+
+
+@app.put("/api/news")
+async def news_put(body: dict):
+    from . import newswatch
+
+    db = S().db
+    cur = newswatch.settings(db)
+    if "topics" in body:
+        cur["topics"] = [str(t).strip()[:60] for t in body["topics"] if str(t).strip()][:20]
+    for k in ("on", "general"):
+        if k in body:
+            cur[k] = bool(body[k])
+    if "every_min" in body:
+        cur["every_min"] = max(5, min(60, int(body["every_min"])))
+    newswatch.save(db, cur)
+    return {"settings": cur}
 
 
 @app.get("/api/workflow-library")

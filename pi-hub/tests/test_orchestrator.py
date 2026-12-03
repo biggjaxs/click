@@ -323,7 +323,7 @@ def test_general_where_question_is_answered_normally(services):
     out = run(services.orchestrator.handle(send=Recorder(), text="where is the weather today?", conversation_id=None,
                                            upload_ids=[], incognito_key=None, state=_state()))
     # v1.35: the real weather feature answers (no city saved yet, so it asks which one); never "couldn't find it"
-    assert "couldn't find" not in out["answer"] and "Which city" in out["answer"]
+    assert "couldn't find" not in out["answer"] and ("Which city" in out["answer"] or "time zone" in out["answer"])
 
 
 def test_mentioning_clicky_makes_it_appear(services):

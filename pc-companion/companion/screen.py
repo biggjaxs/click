@@ -54,7 +54,26 @@ def monitors() -> list[dict]:
         return [dict(m) for m in sct.monitors]  # [0] is the whole virtual screen
 
 
+HIDE_SELF = None  # set by the app: (hide: bool) -> None, takes Roxxe's own layer out of its screenshots
+
+
 def _grab(rect: Rect) -> Image.Image:
+    if HIDE_SELF is not None:
+        try:
+            HIDE_SELF(True)
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        return _grab_now(rect)
+    finally:
+        if HIDE_SELF is not None:
+            try:
+                HIDE_SELF(False)
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def _grab_now(rect: Rect) -> Image.Image:
     try:
         import mss
 

@@ -117,6 +117,7 @@ class Bridge(QObject):
     voiceStatus = Signal(str)           # e.g. "Downloading Roxxe's voice... 40%"
     rescueOffer = Signal(dict)          # a troubling pop-up appeared: offer help
     companionOffer = Signal(dict)       # the companion brain thinks it can help right now
+    captureHide = Signal(bool, object)  # (hide?, threading.Event): Roxxe's own layer out of its own screenshots
 
 
 GLASS = QColor(22, 22, 26, 235)   # dark translucent card used for captions and status
@@ -343,6 +344,7 @@ class GhostController(QObject):
         bridge.indicator.connect(self.set_indicator)
         bridge.narrate.connect(self.narrate)
         bridge.styleChanged.connect(self.repaint_all)
+        bridge.captureHide.connect(self._capture_hide)
         app = QApplication.instance()
         app.screenAdded.connect(lambda *_: self._screens_changed())
         app.screenRemoved.connect(lambda *_: self._screens_changed())
@@ -443,7 +445,9 @@ class GhostController(QObject):
             o = Overlay(self, smap)
             o.show()
             self.platform.configure_overlay(o)       # above every window, on every Space, click-through
-            self.platform.exclude_from_capture(o)
+            # NOT hidden from screen capture: a full-screen window marked that way makes the graphics driver redraw
+            # every captured frame on a special path, and on this Mac's AMD chip that crashed the whole screen
+            # (WindowServer) when going full screen during a screen share. Roxxe hides it from its own shots.
             self.overlays.append(o)
         if mons and self.home is None:
             m = mons[0]
@@ -599,6 +603,16 @@ class GhostController(QObject):
         ]
         for delay, fn in steps:
             QTimer.singleShot(delay, fn)
+
+    def _capture_hide(self, hide: bool, done) -> None:
+        """Roxxe is taking its own screenshot: take its layer out of the way for that moment."""
+        for o in self.overlays:
+            try:
+                o.setWindowOpacity(0.0 if hide else 1.0)
+            except Exception:  # noqa: BLE001
+                pass
+        if done is not None:
+            done.set()
 
     def repaint_all(self):
         for o in self.overlays:
@@ -903,6 +917,14 @@ class SettingsDialog(QDialog):
 
 
 class Tray(QObject):
+    def _news_topic(self, app_ctl) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        text, ok = QInputDialog.getText(None, "News alerts", "What should Roxxe watch the news for?\n(For example: Donald Trump, "
+                                        "Tesla, my city)\nYou'll only hear about important news.")
+        if ok and text.strip():
+            app_ctl.news_cmd(f"give me news updates about {text.strip()}")
+
     def __init__(self, app_ctl):
         super().__init__()
         self.app_ctl = app_ctl
@@ -949,6 +971,21 @@ class Tray(QObject):
         self.suggest_action.toggled.connect(lambda on: app_ctl.settings.set("suggestions", "normal" if on else "off"))
         from PySide6.QtGui import QActionGroup
 
+        news = QMenu("News alerts", menu)
+        add_topic = QAction("Follow a topic… (like “Donald Trump”)", news)
+        add_topic.triggered.connect(lambda: self._news_topic(app_ctl))
+        news.addAction(add_topic)
+        big = QAction("Alert me about major breaking news", news)
+        big.triggered.connect(lambda: app_ctl.news_cmd("turn on breaking news alerts"))
+        news.addAction(big)
+        show_topics = QAction("Show my news topics", news)
+        show_topics.triggered.connect(lambda: app_ctl.news_cmd("my news alerts"))
+        news.addAction(show_topics)
+        off = QAction("Turn news alerts off", news)
+        off.triggered.connect(lambda: app_ctl.news_cmd("turn off news alerts"))
+        news.addAction(off)
+        menu.addMenu(news)
+        self._news_menu = news
         often = QMenu("How often Roxxe speaks up", menu)
         group = QActionGroup(often)
         for key, label in (("low", "Less (about once an hour)"), ("normal", "Normal (when it's useful)"),

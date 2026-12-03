@@ -225,6 +225,13 @@ _SMALL_TALK = [
 ]
 
 
+def about_them_q(text: str) -> bool:
+    """Asks about the person themself ('what's my dog's name', 'do you remember...'), not just 'tell me a joke'."""
+    t = re.sub(r"\b(?:tell|give|show|help|teach|let|remind|send|make)\s+me\b", "", text or "", flags=re.I)
+    return bool(re.search(r"\b(?:my|mine|i'?m|i'?ve|i\s+(?:am|have|was|like|love|hate|live|work|go)|we|our|remember|you\s+"
+                          r"said|told\s+you|about\s+me)\b", t, re.I))
+
+
 def small_talk(text: str) -> str | None:
     """Greetings, thanks, "ok": answered instantly (no AI needed for these). "Good morning" is left for the
     morning briefing and "hey Roxxe" for bringing Roxxe out."""
@@ -374,10 +381,28 @@ class Orchestrator:
         if not self.deps.link.connected:
             st.live = {}
             return
+        if st.live and time.time() - getattr(self, "_live_at", 0) < 8:
+            return  # asked a moment ago: still true (saves half a second per message)
+        if st.live and not getattr(self, "_live_busy", False):
+            # we know roughly what's going on: refresh it in the background instead of making the person wait
+            async def later():
+                self._live_busy = True
+                try:
+                    st.live = await self.deps.link.request("system", "state", {}, timeout=3)
+                    self._live_at = time.time()
+                    self.live = st.live
+                except Exception:  # noqa: BLE001
+                    pass
+                finally:
+                    self._live_busy = False
+            self._spawn(later())
+            self.live = st.live
+            return
         try:
-            st.live = await self.deps.link.request("system", "state", {}, timeout=4)
+            st.live = await self.deps.link.request("system", "state", {}, timeout=1.5)
+            self._live_at = time.time()
         except Exception:  # noqa: BLE001 - older Roxxe or a hiccup: carry on without it
-            st.live = {}
+            st.live = st.live or {}
         self.live = st.live
 
     @staticmethod
@@ -461,6 +486,12 @@ class Orchestrator:
         if not (deps.link.connected and deps.permissions.enabled("screen_reading") and SCREEN_INTENT.search(text)
                 and not is_summon(text)):
             return None
+        from . import dialect
+
+        if dialect.found(getattr(self, "_orig_text", "") or text) or re.search(
+                r"\b(?:said|says|saying|called|means?|meaning)\b.{0,40}\b(?:that|this)\b|\b(?:what\s+does|what'?s)\s+"
+                r"[\"'“]?\w+[\"'”]?\s+mean\b", text, re.I) and not re.search(r"\b(?:screen|window|page|here|on\s+my)\b", text, re.I):
+            return None  # "my bro said I'm capping, what does that mean": about words, not the screen
         caps = deps.link.capabilities
         vision = bool(caps.get("vision_in_chat")) and not caps.get("cpu_only")
         await send({"type": "tool", "name": "get_screen", "status": "running"})
@@ -530,6 +561,10 @@ class Orchestrator:
         deps = self.deps
         perms = deps.permissions
         text = text.strip()
+        from . import dialect
+
+        self._orig_text = text
+        text = dialect.clean_command(text)  # "yo bet lowkey play some drake fr" -> "play some drake"
         self._turn_text = text
         if not getattr(state, "nested", False):
             steps = think.split_steps(text)
@@ -551,6 +586,11 @@ class Orchestrator:
         task_id = uuid.uuid4().hex[:12]
 
         pending_q = self.__dict__.setdefault("_clarify", {}).pop(conversation_id or 0, None)
+        if pending_q and not any(text.strip().lower() == o.lower() for o in pending_q.get("options") or []) and (
+                len(text.split()) > 5 and re.match(r"^(?:(?:can|could)\s+you\s+|please\s+)?(?:build|make|create|open|play|"
+                                                   r"find|search|show|teach|write|set|turn|remind|what|who|how|why|when|"
+                                                   r"where|send|text|email|go|close|quit|start|help)\b", text, re.I)):
+            pending_q = None  # a whole new request, not the answer to my question: handle it as new
         if pending_q and len(text.split()) <= 12 and not re.match(r"^(?:never\s*mind|cancel|forget\s+it|stop)\b", text, re.I):
             if re.match(r"^\s*(?:no\s+(?:set\s+)?time|whenever|any\s*time|no\s+date|none|just\s+a\s+to-?do)\b", text, re.I):
                 text = pending_q["template"].replace("{a}", "").strip()
@@ -627,7 +667,8 @@ class Orchestrator:
         # Pick the backend: the PC when it's connected, otherwise the Pi's backup model.
         backend = deps.pc_backend if deps.link.connected else deps.pi_backend
         recalled = {"core": [], "relevant": []}
-        if not incognito:
+        about_them = about_them_q(text) or bool(re.search(r"\b(?:last\s+time|earlier|yesterday)\b", text, re.I))
+        if not incognito and (about_them or not self.fast):
             try:
                 recalled = await deps.memory.recall(text, 120 if self.fast else deps.cfg.memory_token_budget,
                                                     conversation_id)
@@ -654,6 +695,22 @@ class Orchestrator:
                               "step in one to three short, friendly sentences. Don't call any tools.)")
         if point_note is None:
             point_note = self._live_answer(text, conversation_id)  # "how long is left on my timer?"
+        if point_note is None:
+            point_note = await self._news(text)  # news alerts: topics to watch, checked in the background
+        if point_note is None and re.match(r"^\s*(?:what'?s|whats|what\s+is|tell\s+me|give\s+me|show\s+me|any|read\s+me)?\s*"
+                                            r"(?:the\s+)?(?:latest\s+|top\s+|today'?s\s+|big\s+|breaking\s+)?(?:news|headlines)"
+                                            r"(?:\s+(?:today|right\s+now|this\s+morning|tonight|stories))?\s*[?.!]*$", text, re.I):
+            from . import newswatch
+
+            items = await newswatch.fetch(None)
+            if items:
+                point_note = Reply("**Top stories right now:**\n\n" + "\n".join(
+                    f"- [{it['title']}]({it['link']}) — {it['source']}" for it in items[:7])
+                    + "\n\n_Want alerts? Say “give me news updates about …”._")
+        if point_note is None:
+            quote = await self._price(text)  # bitcoin, stocks: the real price, never a guess
+            if quote:
+                point_note = Reply(quote)
         if point_note is None:
             point_note = await self._connected(text, send, conversation_id)  # Gmail, Slack, Notion... (Plugins)
         if point_note is None and not incognito:
@@ -785,6 +842,10 @@ class Orchestrator:
                 point_note = Reply(follow)
         if not getattr(state, "route", None):
             state.route = think.classify(text, follow_up=bool(typed_in))
+        if point_note is None:
+            exact = think.days_until(text) or think.convert_units(text)  # exact, never the AI's guess
+            if exact:
+                point_note = Reply(exact)
         if point_note is None and think.day_riddle(text):
             point_note = Reply(think.day_riddle(text))  # "Monday is two days after which day?": calendar math
         if point_note is None:
@@ -1213,7 +1274,7 @@ class Orchestrator:
 
     async def _ask(self, conv, send, question: str, template: str, options: list[str] | None = None) -> "Reply":
         """Ask a short question (with tap-to-answer choices); the answer fills {a} in `template`."""
-        self.__dict__.setdefault("_clarify", {})[conv or 0] = {"template": template}
+        self.__dict__.setdefault("_clarify", {})[conv or 0] = {"template": template, "options": list(options or [])}
         if options:
             await send({"type": "choices", "options": options[:6]})
         return Reply(question)
@@ -1235,6 +1296,13 @@ class Orchestrator:
             if st.get("skill") == "open_file" and len(str(st.get("query", "")).strip()) <= 3:
                 return await self._ask(conv, send, "Which file should I open? Tell me a word from its name.",
                                        "open the file {a}")
+        m2 = re.match(r"^(?:(?:can|could)\s+(?:you|u)\s+|please\s+)?(?:send\s+(?:a\s+)?text\s+to|text|message|imessage)\s+"
+                      r"(?P<who>(?:my\s+)?[a-z][\w'-]*(?:\s+[a-z][\w'-]*)?)$", t, re.I)
+        if m2 and not re.match(r"^(?:someone|somebody|me|them|him|her|back)$", m2.group("who"), re.I):
+            who = m2.group("who").strip()
+            return await self._ask(conv, send, f"What should the text to {_yours(who)} say?",
+                                   f"text {who.replace('{', '').replace('}', '')} {{a}}",
+                                   ["I'm on my way", "Running late", "Call me when you can", "Love you"])
         m = re.match(r"^(?:(?:can|could)\s+(?:you|u)\s+|please\s+)?(?:send|write|draft|text|message)\s+(?:an?\s+)?"
                      r"(?P<k>email|e-mail|text|message|someone|somebody)(?:\s+(?:to\s+)?(?:someone|somebody))?$", t, re.I)
         if m:
@@ -3006,6 +3074,13 @@ class Orchestrator:
             return None
         kind, g = got
         need = cc.NEEDS[kind]
+        if kind == "gcal_list" and not await asyncio.to_thread(cx.is_on, db, "gcal"):
+            try:  # no Google sign-in: the Mac's own Calendar app (it has your iCloud/Google/Outlook calendars too)
+                day, label, days = cc.day_of(text)
+                evs = await cx.calendar_local(day, days)
+                return Reply(cx.show_events(evs, label).replace("Google Calendar", "calendar"))
+            except Exception as exc:  # noqa: BLE001
+                return Reply(f"I couldn't read your Calendar app: {exc}")
         if not await asyncio.to_thread(cx.is_on, db, need):
             name = cx.CONNECTORS[need]["name"]
             if cc.NAMED.search(text) or (kind.startswith("gmail") and kind != "gmail_write"):
@@ -3093,6 +3168,124 @@ class Orchestrator:
             return Reply(f"{cx.CONNECTORS[need]['name']} didn't answer just now ({exc}).")
         finally:
             await send({"type": "tool", "name": need, "status": "done"})
+        return None
+
+    _COINS = {"bitcoin": "bitcoin", "btc": "bitcoin", "ethereum": "ethereum", "eth": "ethereum", "solana": "solana",
+              "sol": "solana", "dogecoin": "dogecoin", "doge": "dogecoin", "xrp": "ripple", "ripple": "ripple",
+              "cardano": "cardano", "litecoin": "litecoin", "shiba": "shiba-inu"}
+    _STOCKS = {"apple": "aapl", "tesla": "tsla", "microsoft": "msft", "google": "googl", "alphabet": "googl",
+               "amazon": "amzn", "nvidia": "nvda", "meta": "meta", "facebook": "meta", "netflix": "nflx", "amd": "amd",
+               "intel": "intc", "disney": "dis", "nike": "nke", "walmart": "wmt", "costco": "cost", "coca cola": "ko",
+               "s&p 500": "spy", "s&p": "spy", "dow": "dia", "nasdaq": "qqq"}
+
+    async def _price(self, text: str) -> str | None:
+        """'what's bitcoin at', 'price of tesla stock', 'how much is ethereum worth': a live quote."""
+        t = (text or "").lower().strip(" ?!.")
+        if not re.search(r"\b(?:price|worth|cost|at\s+(?:right\s+)?now|trading|stock|share|quote|how\s+much\s+is|"
+                         r"what'?s\s+\w+(?:\s+\w+)?\s+at|value|market)\b", t):
+            return None
+        import httpx
+
+        coin = next((v for k, v in self._COINS.items() if re.search(rf"\b{re.escape(k)}\b", t)), None)
+        try:
+            async with httpx.AsyncClient(timeout=8) as c:
+                if coin:
+                    r = await c.get("https://api.coingecko.com/api/v3/simple/price",
+                                    params={"ids": coin, "vs_currencies": "usd", "include_24hr_change": "true"})
+                    d = r.json().get(coin) or {}
+                    if d.get("usd"):
+                        ch = d.get("usd_24h_change")
+                        chg = f" ({'+' if ch >= 0 else ''}{ch:.1f}% in 24 h)" if isinstance(ch, (int, float)) else ""
+                        return f"**{coin.title()}** is at **${d['usd']:,.2f}**{chg}. _Live price from CoinGecko._"
+                sym = next((v for k, v in self._STOCKS.items() if re.search(rf"\b{re.escape(k)}\b", t)), None)
+                m = re.search(r"\b([a-z]{1,5})\s+stock\b|\bticker\s+([a-z]{1,5})\b", t)
+                sym = sym or (m.group(1) or m.group(2) if m else None)
+                if sym and re.search(r"\bstock|share|price|trading|market|worth|at\b", t):
+                    r = await c.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym.upper()}",
+                                    params={"range": "1d", "interval": "1d"}, headers={"User-Agent": "Mozilla/5.0"})
+                    meta = ((r.json().get("chart") or {}).get("result") or [{}])[0].get("meta") or {}
+                    price = meta.get("regularMarketPrice")
+                    if price:
+                        prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+                        ch = (price - prev) / prev * 100 if prev else None
+                        chg = f" ({'+' if ch >= 0 else ''}{ch:.1f}% today)" if ch is not None else ""
+                        return f"**{sym.upper()}** is at **${price:,.2f}**{chg}. _Live market data._"
+                if coin or sym:
+                    return (f"I couldn't get a live price for {(coin or sym).upper()} just now, and I won't guess a price. "
+                            "Try again in a minute?")
+        except Exception as exc:  # noqa: BLE001
+            log.info("price lookup failed: %s", exc)
+        return None
+
+    async def news_command(self, text: str) -> str:
+        """From the menu bar ("Add a news topic..."): do it and say so with a notification."""
+        r = await self._news(text)
+        msg = str(r) if r else "I didn't understand that news request."
+        try:
+            await self.deps.link.send_event("cursor", "narrate", {"text": re.sub(r"[*_]", "", msg)[:150]})
+        except Exception:  # noqa: BLE001
+            pass
+        return msg
+
+    async def _news(self, text: str) -> "Reply | None":
+        """News alerts: 'give me instant news updates about Donald Trump', 'stop watching Tesla', 'my news alerts'."""
+        from . import newswatch
+
+        got = newswatch.which(text)
+        if not got:
+            return None
+        kind, topic = got
+        db = self.deps.db
+        s = newswatch.settings(db)
+        every = s.get("every_min", 10)
+        if kind == "add":
+            topic = topic.strip()
+            if topic.lower() not in [t.lower() for t in s["topics"]]:
+                s["topics"].append(topic)
+            s["on"] = True
+            newswatch.save(db, s)
+            asyncio.ensure_future(self.deps.news.check_now())  # look once now (remembers what's already out there)
+            return Reply(f"🗞️ Watching the news for **{topic}**. I check quietly every {every} minutes and only tell you "
+                         "when something important happens (not every article). Say “my news alerts” to see your topics.")
+        if kind == "general":
+            s["general"], s["on"] = True, True
+            newswatch.save(db, s)
+            asyncio.ensure_future(self.deps.news.check_now())
+            return Reply(f"🗞️ Breaking-news alerts are on: I'll only tell you about major news (checked every {every} "
+                         "minutes).")
+        if kind == "remove":
+            before = len(s["topics"])
+            s["topics"] = [t for t in s["topics"] if topic.lower() not in t.lower() and t.lower() not in topic.lower()]
+            newswatch.save(db, s)
+            return Reply(f"Stopped watching {topic}." if len(s["topics"]) < before else
+                         f"I wasn't watching “{topic}”.")
+        if kind == "off":
+            s["on"] = False
+            newswatch.save(db, s)
+            return Reply("News alerts are off. Say “turn on breaking news alerts” or “news updates about …” any time.")
+        if kind == "list":
+            if not s["topics"] and not s["general"]:
+                return Reply("You're not watching any news yet. Try “give me instant news updates about Donald Trump”.")
+            lines = [f"🗞️ **News alerts** ({'on' if s['on'] else 'off'}, every {every} min):"]
+            lines += [f"- {t}" for t in s["topics"]] + (["- Big general news"] if s["general"] else [])
+            recent = (db.get_setting("news_log", []) or [])[-3:][::-1]
+            if recent:
+                lines += ["", "**Latest alerts:**"] + [f"- [{r['title']}]({r['link']})" for r in recent]
+            return Reply("\n".join(lines))
+        if kind == "check":
+            if not s["topics"] and not s["general"]:
+                s["general"] = True
+            items = []
+            for t in (s["topics"] or [None])[:4]:
+                got_items = await newswatch.judge(
+                    [it for it in await newswatch.fetch(t) if not t or newswatch.mentions(t, it["title"])][:10],
+                    t, lambda p: self._small_model(p, 300, role="medium", fmt=newswatch.JUDGE_SCHEMA))
+                items += [dict(it, topic=t or "top news") for it in got_items]
+            top = sorted(items, key=lambda x: -x.get("score", 0))[:6]
+            if not top:
+                return Reply("I couldn't reach the news just now. Try again in a minute?")
+            return Reply("**Most important right now:**\n\n" + "\n".join(
+                f"- {'🔴 ' if it.get('score', 0) >= 8 else ''}[{it['title']}]({it['link']}) — {it['source']}" for it in top))
         return None
 
     _PLUGIN_ADMIN = re.compile(r"^\s*(?:what|which|show(?:\s+me)?|list|see)\b.{0,20}\bplug-?ins?\b|^\s*(?:my\s+)?plug-?ins\s*$|"
@@ -3591,7 +3784,9 @@ class Orchestrator:
                     .replace("{live}", "nothing running")}, {"role": "user", "content": "open notes"}]
         # every model and way of thinking that answers people reads its standing instructions once now, so the
         # first word of the first question of each kind comes in well under a second (they stay remembered)
-        jobs = [(chat, "chat", None), (chat, "medium", None), (chat, "smart", None), (planner, "planner", "json"),
+        lean_chat = [{"role": "system", "content": self._lean_system()}, {"role": "user", "content": "hi"}]
+        jobs = ([(lean_chat, "medium", None), (chat, "chat", None)] if self.fast else
+                [(chat, "chat", None), (chat, "medium", None), (chat, "smart", None)]) + [(planner, "planner", "json"),
                 ([{"role": "system", "content": think.PAL_PROMPT}, {"role": "user", "content": "2 apples and 3 more"}],
                  "chat", "json"),
                 ([{"role": "system", "content": think.REASON_PROMPT}, {"role": "user", "content": "hi"}], "reason", None)]
@@ -3648,6 +3843,20 @@ class Orchestrator:
             out.append(base64.b64encode(data).decode())
         return out
 
+    def _lean_system(self) -> str:
+        """Roxxe's short standing instructions for everyday questions (the same all day, so the model keeps them)."""
+        today = dt.date.today()
+        if getattr(self, "_lean_day", None) != today:
+            name = self.deps.db.get_setting("assistant_name", "") or "Roxxe"
+            self._lean_text = (
+                f"You are {name}, a friendly, private AI assistant that runs on the user's Mac. Today is "
+                f"{today.strftime('%A, %B %-d, %Y')}. Answer the user's message directly and correctly in 1-3 short "
+                "sentences of plain, everyday words (more only if they ask for detail or steps). Understand casual talk, "
+                "slang and typos. Never make up facts, prices, scores or recent events: if something may have changed "
+                "after 2024, say you can look it up. Don't say you are an AI language model.")
+            self._lean_day = today
+        return self._lean_text
+
     async def _run_loop(self, *, send, backend, text, memory_note, recalled, conversation_id, incognito_key,
                         task_id, state, incognito, screen=None, images=None, t_start=None):
         deps = self.deps
@@ -3682,6 +3891,52 @@ class Orchestrator:
             if not self.fast:  # processor-only Macs: the standing instruction says it once (less to re-read)
                 memory_note = (memory_note + "\n" if memory_note else "") + brief_note(text)[0]
         max_rounds = 3 if self.fast else deps.cfg.max_tool_rounds
+        lean = (source == "pc" and not tools and not screen and not images and not getattr(state, "brief", False)
+                and kind not in ("long", "format", "reasoning", "notes", "word_problem", "current", "personal")
+                and not about_them_q(text) and not re.search(r"\bi\b", re.sub(r"\b(?:tell|give|show|help|teach)\s+me\b",
+                                                                              "", text, flags=re.I), re.I))
+        if lean:
+            # The fast lane for everyday questions: short standing instructions the model already knows by heart (they
+            # never change, so it doesn't re-read them), the last two exchanges, and memories only if it's about them.
+            # On this Mac that's ~0.3 s to the first word instead of 3-6 s.
+            hist = [m for m in self._history(conversation_id, incognito_key) if m.get("role") in ("user", "assistant")]
+            follow = re.match(
+                r"^\s*(?:and|but|so|also|what\s+about|how\s+about|why|how\s+come|really|wait|it|that|this|they|he|she|"
+                r"them|those|more|another|again|explain|elaborate|tell\s+me\s+more|what\s+do\s+you\s+mean)\b", text, re.I)
+            prev = [{"role": m["role"], "content": str(m["content"])[:300]} for m in hist[:-1][-2:]] if follow else []
+            core = [str(i.get("text") if isinstance(i, dict) else i) for i in recalled.get("core", [])][:4]
+            more = [str(i.get("text") if isinstance(i, dict) else i) for i in recalled.get("relevant", [])
+                    if not isinstance(i, dict) or i.get("kind", "fact") == "fact"] if about_them_q(text) else []
+            facts = list(dict.fromkeys(core + more))[:6]  # who they are, plus saved facts when it's about them
+            # (never old chats on other topics: those made the small model drift back to them)
+            from . import dialect
+
+            extra = dialect.notes(getattr(self, "_orig_text", text) or text)
+            user = text + (("\n\n(What you know about the user: " + "; ".join(facts) + ")") if facts else "") \
+                + (f"\n\n{extra}" if extra else "") + (f"\n\n{memory_note}" if memory_note else "")
+            messages = [{"role": "system", "content": self._lean_system()}] + prev + [{"role": "user", "content": user}]
+            if conversation_id and not incognito:
+                self._remember_sent(conversation_id, user)  # the history matches what the model read
+            options.setdefault("num_predict", 220)
+            route_role = "medium"
+            t_start = t_start or time.perf_counter()
+            ctx = ToolContext(deps=deps, send=send, conversation_id=conversation_id, task_id=task_id,
+                              user_text=text, incognito=incognito)
+            out: list[str] = []
+            try:
+                async for ev in backend.chat_stream(messages, None, options=options, role="medium"):
+                    if state.cancel.is_set():
+                        break
+                    if ev["type"] == "token":
+                        if "first_ms" not in tool_log:
+                            tool_log["first_ms"] = int((time.perf_counter() - t_start) * 1000)
+                        out.append(ev["text"])
+                        await send({"type": "token", "text": ev["text"]})
+                    elif ev["type"] == "done":
+                        model = ev.get("model", model)
+                return "".join(out).strip(), source, model, tool_log
+            except (PcError, BackendUnavailable):
+                out = []  # fall through to the normal way below
         messages = [{"role": "system", "content": self._system_prompt(source, bool(tools))}]
         messages += self._history(conversation_id, incognito_key)
         if kind in ("explain", "fact") and not tools and not screen and not recalled.get("relevant") \
@@ -3771,8 +4026,8 @@ class Orchestrator:
     async def _pre_read_next(self, conv_id) -> None:
         """While you read the answer and type the next question, the fast model reads the conversation as the
         next turn will send it, so your next question only has its own few words left to read."""
-        if not (getattr(self, "pre_read", True) and self.fast and conv_id and self.deps.link.connected):
-            return
+        if not (getattr(self, "pre_read", False) and self.fast and conv_id and self.deps.link.connected):
+            return  # (off: on a processor-only Mac it made the NEXT question wait behind it)
         try:
             msgs = [{"role": "system", "content": self._system_prompt("pc", False)}]
             msgs += self._history(conv_id, None, headroom=180)  # make any window jump now, not on the next question
@@ -3830,6 +4085,15 @@ class Orchestrator:
             lives = [r["text"] for r in deps.db.query("SELECT text FROM facts WHERE superseded_by IS NULL")
                      if re.match(r"^i\s+live\s+in\s+", r["text"], re.I)]
             place = re.sub(r"^i\s+live\s+in\s+", "", lives[0], flags=re.I) if lives else ""
+        guessed = False
+        if not place:  # the Mac's own time zone city (America/Chicago -> Chicago) until they tell me
+            try:
+                tz = os.path.realpath("/etc/localtime").split("zoneinfo/")[-1]
+                city = tz.split("/")[-1].replace("_", " ") if "/" in tz else ""
+                if city and city not in ("UTC", "GMT"):
+                    place, guessed = city, True
+            except OSError:
+                pass
         if not place:
             pending[conv or 0] = question
             return Reply("Which city should I check? (Just the city name. I'll remember it for next time.)")
@@ -3845,7 +4109,9 @@ class Orchestrator:
         if remember or not weather.place_in(question):
             deps.db.set_setting("weather_place", place)  # their usual place, for next time
         day, day_word = weather.which_day(question)
-        return Reply(weather.describe(data, spot["label"], day, day_word, question))
+        tail = (f"\n\n_(I used {spot['label']} from your Mac's time zone. Say “I live in …” to change it.)_"
+                if guessed else "")
+        return Reply(weather.describe(data, spot["label"], day, day_word, question) + tail)
 
     async def _quick_learn(self, user_text: str, user_msg_id) -> list[dict]:
         """Remember clear things people say about themselves ('my dog's name is Max', 'I live in Duluth') without

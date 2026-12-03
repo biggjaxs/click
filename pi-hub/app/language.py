@@ -83,6 +83,21 @@ _REAL_WORDS = {"note", "notes", "quiet", "quite", "quietly", "lights", "light", 
                "shout", "about", "above", "stop", "step", "steps", "mail", "mails", "main", "maps", "mark"}
 
 
+_DICT: set | None = None
+
+
+def _english(w: str) -> bool:
+    """A real English word ('oven', 'opera'): never 'fixed' into a command word. Uses the Mac's own word list."""
+    global _DICT
+    if _DICT is None:
+        try:
+            with open("/usr/share/dict/words", encoding="utf-8", errors="ignore") as f:
+                _DICT = {x.strip().lower() for x in f if 3 <= len(x.strip()) <= 14}
+        except OSError:
+            _DICT = set()
+    return w in _DICT or (w.endswith("s") and w[:-1] in _DICT) or (w.endswith("ing") and w[:-3] in _DICT)
+
+
 def _fix_typos(t: str) -> str:
     """'opne notse and wirte hi' -> 'open notes and write hi'. Only command words get fixed, never your text."""
     import difflib
@@ -91,7 +106,7 @@ def _fix_typos(t: str) -> str:
     content_started = False
     for i, w in enumerate(words):
         lw = w.lower().strip(",.")
-        if content_started or len(lw) < 4 or lw in _COMMAND_WORDS or lw in _REAL_WORDS:
+        if content_started or len(lw) < 4 or lw in _COMMAND_WORDS or lw in _REAL_WORDS or _english(lw):
             if lw in ("write", "type", "saying", "says", "titled", "called", "named", "about"):
                 content_started = True
             continue
@@ -583,6 +598,16 @@ def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
     extra = _extra_clause(c, low, now)
     if extra is not None:
         return extra
+    # Focus / Do Not Disturb: macOS doesn't let apps switch it, so open the Focus settings (Roxxe says so)
+    if re.match(r"^(?:turn\s+(?:on|off)|enable|disable|start|stop|switch\s+(?:on|off)|put\s+on)\s+(?:my\s+)?"
+                r"(?:do\s+not\s+disturb|dnd|focus\s+mode\s+(?:on\s+)?(?:the\s+mac|macos)|sleep\s+focus|work\s+focus)$|"
+                r"^(?:do\s+not\s+disturb|dnd)(?:\s+(?:on|off))?$", low):
+        return [{"skill": "open_settings", "pane": "Focus"}]
+    # window size: full screen, exit full screen
+    if re.match(r"^(?:make|put|set|turn)\s+(?:this|the|my)?\s*(?:window|app|screen|it|this)?\s*(?:to\s+|into\s+)?"
+                r"(?:full\s*screen|fullscreen)(?:\s+mode)?$|^(?:go|enter)\s+full\s*screen$|^full\s*screen(?:\s+this)?$|"
+                r"^(?:exit|leave|get\s+out\s+of)\s+full\s*screen$", low):
+        return [{"skill": "keys", "keys": "ctrl+cmd+f", "what": "Full screen on/off (⌃⌘F)"}]
     # music controls
     if re.match(r"^(?:pause|stop)(?:\s+(?:the\s+)?(?:music|song|playing|it))?$", low):
         return [{"skill": "music_control", "action": "pause"}]

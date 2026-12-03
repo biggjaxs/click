@@ -893,7 +893,22 @@ async function renderPlugins(content) {
     }
     return el("div", { class: "perm plugin" }, head, el("div", { class: "plugin-body" }, ...body.filter(Boolean)));
   };
+  const news = await api("/api/news").catch(() => null);
+  const newsBox = [];
+  if (news) {
+    const ns = news.settings;
+    const topics = el("input", { class: "input", value: ns.topics.join(", "), placeholder: "Topics, separated by commas (e.g. Donald Trump, Tesla)" });
+    const saveNews = async patch => { try { await api("/api/news", { method: "PUT", body: patch }); toast("News alerts saved"); } catch (e) { toast(e.message); } };
+    newsBox.push(section("🗞️ News alerts", `Roxxe checks the news quietly every ${ns.every_min} minutes and only tells you when something important happens about your topics.`,
+      switchRow("News alerts on", ns.on, on => saveNews({ on })),
+      switchRow("Also major breaking news (not just my topics)", ns.general, on => saveNews({ general: on })),
+      el("div", { class: "row" }, topics, el("button", { class: "btn primary", text: "Save topics", onclick: () =>
+        saveNews({ topics: topics.value.split(",").map(t => t.trim()).filter(Boolean), on: true }) })),
+      ...(news.recent.length ? [el("p", { class: "help", text: "Latest alerts:" }),
+        ...news.recent.slice(0, 5).map(r => el("a", { class: "news-item", href: r.link, target: "_blank", rel: "noopener", text: `${r.title} — ${r.source || ""}` }))] : [])));
+  }
   content.replaceChildren(
+    ...newsBox,
     section("Connected plugins", "Connect the apps you use so Roxxe can do things in them directly: no web browser needed. Keys stay in your Mac's Keychain. Anything that sends (an email or a message) always asks you first.",
       ...list.map(card)),
     section("Little plugins", "Coin flip, dice, decision maker and more are built in. Say “what plugins do I have” in the chat, or “open my plugins folder” to make your own."));
