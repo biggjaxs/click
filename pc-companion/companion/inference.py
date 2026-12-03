@@ -163,7 +163,13 @@ class Inference:
 
     async def chat(self, payload: dict, emit: Callable[[dict], Awaitable[None]]) -> dict:
         role = payload.get("role")
-        model = self.models["vision"] if role == "vision" else (
+        inst = getattr(self, "_installed", set())
+        # code: the smartest installed model (Qwen3.5 4B: it builds apps that actually work; slower, a few minutes for
+        # an app on a processor-only Mac). The "code_model" setting picks another (e.g. "qwen2.5:3b" for speed).
+        code_model = next((m for m in (self.settings.get("code_model"), "qwen3.5:4b", "qwen2.5-coder:3b")
+                           if m and (m in inst or f"{m}:latest" in inst)), None)
+        model = (code_model or self.medium_model() or self.models["chat"]) if role == "code" else \
+            self.models["vision"] if role == "vision" else (
             (self.smart_model() or self.models["chat"]) if role == "smart" else
             (self.planner_model() or self.medium_model() or self.models["chat"]) if role == "planner" else
             (self.medium_model() or self.models["chat"]) if role in ("medium", "reason") else self.models["chat"])

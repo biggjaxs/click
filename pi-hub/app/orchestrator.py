@@ -1716,17 +1716,31 @@ class Orchestrator:
                 return Reply("I can't see any code on your screen. Open it (or paste it here) and ask again.")
             prompt = (coding.FIX_PROMPT.format(code=code[:5000], ask="Find and fix the mistakes") if kind == "fix"
                       else coding.EXPLAIN_PROMPT.format(code=code[:5000]))
-            out = await self._small_model(prompt, 900, role="medium", show=send)
+            out = await self._small_model(prompt, 1500, role="code" if kind == "fix" else "medium", show=send)
             r = Reply(out)
             r.streamed = True
             return r
         lang, what, task = coding.details(text)
         web = kind == "web"
         await send({"type": "token", "text": f"*Writing {('a one-page ' + what) if web else ('the ' + lang + ' ' + what)}"
-                                             f"{' (about a minute or two)' if web else ''}\u2026*\n\n"})
+                                             f"{' (a few minutes: I write it, then check every button works)' if web else ''}"
+                                             "\u2026*\n\n"})
         prompt = coding.WRITE_PROMPT.format(what=f"a {what}", task=task, lang=lang,
                                             extra=coding.WEB_EXTRA if web else "")
-        reply = await self._small_model(prompt, 2400 if web else 900, role="medium", show=send)
+        reply = await self._small_model(prompt, 1800, role="code", show=send)
+        for _ in range(4):  # it ran out of room mid-code: carry on exactly where it stopped, and stitch it together
+            if not coding.cut_off(reply, lang):
+                break
+            await send({"type": "token", "text": ""})
+            tail = reply[-1400:]
+            more = await self._small_model(coding.CONTINUE_PROMPT.format(
+                lang=lang, tail=tail, close=" and end with </html> and the closing ```" if web or "<html" in reply.lower()
+                else " and end with the closing ```"), 1500, role="code",
+                show=lambda ev: send(ev) if ev.get("type") != "token" else send({"type": "token", "text": ev["text"]}))
+            if not more.strip():
+                break
+            reply = coding.stitch(reply, more)
+        reply = coding.trim_repeats(reply)
         tag, code = coding.code_block(reply)
         note = ""
         if (lang == "Python" or tag in ("python", "py")) and code:
@@ -1734,7 +1748,7 @@ class Orchestrator:
             if err:  # a mistake: fix it once, then show the fixed version
                 await send({"type": "token", "text": f"\n\n*Found a mistake ({err}); fixing it\u2026*\n\n"})
                 fixed = await self._small_model(coding.FIX_PROMPT.format(code=code, ask=f"It has this error: {err}. "
-                                                                         "Fix it"), 900, role="medium", show=send)
+                                                                         "Fix it"), 1800, role="code", show=send)
                 _, code2 = coding.code_block(fixed)
                 if code2 and not coding.python_error(code2):
                     code, reply = code2, reply + "\n\n" + fixed
@@ -1742,10 +1756,40 @@ class Orchestrator:
                     note = "\n\n(Heads up: I couldn't fully fix a mistake in it, so check it before running.)"
             else:
                 note = "\n\n\u2705 Checked: no mistakes in the code."
+        elif code and (web or tag in ("html", "js", "javascript")):
+            code = coding.trim_repeats(code)
+            err = await asyncio.to_thread(coding.js_error, code)
+            if not err and web and not re.search(r"<script(?![^>]*\bid=[\"']roxxe-)[^>]*>\s*\S", code, re.I):
+                err = ("the page has no JavaScript, so nothing works. Add the <script> that makes every button and "
+                       "feature work")
+            undefined = coding.undefined_handlers(code) if not err else []
+            if undefined:
+                err = ("buttons/forms call functions the script never defines: " + ", ".join(undefined)
+                       + ". Write those functions so every button and form works")
+            gone = coding.missing_ids(code) if not err else []
+            if gone:  # the script looks for page parts that aren't there: features would silently not work
+                err = ("the script looks for page elements that don't exist in the HTML: " + ", ".join(gone)
+                       + ". Add those elements (or give the right elements those ids/classes) so every feature is "
+                       "visible and works")
+            if err:  # a JavaScript mistake: fix it once
+                await send({"type": "token", "text": f"\n\n*Found a mistake in the JavaScript ({err}); fixing it\u2026*\n\n"})
+                fixed = await self._small_model(coding.FIX_PROMPT.format(code=code, ask=f"It has this error: {err}. Fix it"),
+                                                1800, role="code", show=send)
+                _, code2 = coding.code_block(fixed)
+                if code2 and not await asyncio.to_thread(coding.js_error, code2) and not coding.missing_ids(code2) \
+                        and not coding.undefined_handlers(code2):
+                    code = code2
+                    note = "\n\n\u2705 Fixed and checked: no mistakes in the JavaScript."
+                else:
+                    note = "\n\n(Heads up: I couldn't fully fix a mistake in it.)"
+            else:
+                note = "\n\n\u2705 Checked: the page is complete and its JavaScript has no mistakes."
         if code:
             ext = "html" if web or tag == "html" else {"python": "py", "py": "py", "javascript": "js", "js": "js",
                                                         "bash": "sh", "shell": "sh", "sh": "sh"}.get(tag or lang.lower(), "txt")
             name = coding.file_name(task, ext)
+            if ext == "html":
+                code = coding.add_base(code)  # Roxxe's polished design system, dark mode included
             step = {"skill": "make_file", "name": name, "text": code + "\n"}
             if ext == "html":
                 step["app"] = "Safari"  # see it working right away
@@ -1988,8 +2032,11 @@ class Orchestrator:
 
     async def _small_model(self, prompt: str, n: int = 300, role: str = "medium", fmt=None, show=None) -> str:
         out = []
+        opts = {"num_predict": n, "temperature": 0.0}
+        if role == "code":  # writing code: a little variety and a penalty for repeating itself (it can get stuck in loops)
+            opts.update({"temperature": 0.2, "repeat_penalty": 1.12, "repeat_last_n": 256})
         async for ev in self.deps.pc_backend.chat_stream([{"role": "user", "content": prompt}], None, role=role,
-                                                         fmt=fmt, options={"num_predict": n, "temperature": 0.0}):
+                                                         fmt=fmt, options=opts):
             if ev["type"] == "token":
                 out.append(ev["text"])
                 if show:
