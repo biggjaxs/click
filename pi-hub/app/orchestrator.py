@@ -3749,15 +3749,29 @@ class Orchestrator:
                         f"[{i + 1}] {r['title']} - {r['snippet']} ({r['url']})" for i, r in enumerate(results[:5]))
             except Exception:  # noqa: BLE001
                 web = ""
-        messages = [{"role": "system", "content": self._system_prompt("pc", False)}]
-        messages += self._history(conv, None) if conv else []
         note, room = brief_note(text)
         brief = f"\n\n{note}" if sp.get("brief") and not self.fast else ""
-        messages.append({"role": "user",
-                         "content": f"{self._context_block(recalled, conv, False, None)}{web}\n\n{text}{brief}"})
+        from . import dialect
+
+        slang = dialect.notes(text)
+        if not about_them_q(text) and not re.search(r"\bi\b", text, re.I):
+            # the same fast lane as a typed question (short fixed instructions the model already knows): the answer is
+            # usually ready before they finish typing
+            kind = think.classify(text)
+            style = think.style_for(kind)[0] if kind else ""
+            messages = [{"role": "system", "content": self._lean_system()},
+                        {"role": "user", "content": f"{text}{web}" + (f"\n\n{slang}" if slang else "")
+                         + (f"\n\n{style}" if style else "") + brief}]
+            sp["role"] = "medium"
+        else:
+            messages = [{"role": "system", "content": self._system_prompt("pc", False)}]
+            messages += self._history(conv, None) if conv else []
+            messages.append({"role": "user",
+                             "content": f"{self._context_block(recalled, conv, False, None)}{web}\n\n{text}{brief}"
+                                        + (f"\n\n{slang}" if slang else "")})
         out: list[str] = []
         opts = {"num_predict": room if sp.get("brief") else 220} if self.fast else ({"num_predict": room} if sp.get("brief") else {})
-        async for ev in deps.pc_backend.chat_stream(messages, None, options=opts, role=model_role(text)):
+        async for ev in deps.pc_backend.chat_stream(messages, None, options=opts, role=sp.get("role") or model_role(text)):
             if ev["type"] == "token":
                 out.append(ev["text"])
                 sp["answer"] = "".join(out)
