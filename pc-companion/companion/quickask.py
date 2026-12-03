@@ -257,8 +257,7 @@ class QuickAsk(QWidget):
         from .tile import reduce_motion
 
         if self.isVisible():
-            self._goo_t += 0.02 if reduce_motion() else 0.03
-            self.update()
+            self._goo_t += 0.02 if reduce_motion() else 0.03  # (the panel itself is still: no constant redrawing)
             if self.busy and not self.answer and self._bubble is not None:
                 n = int(self._goo_t * 2.5) % 4
                 self._bubble.setText(f"<span style='color:#7dd3fc'>Thinking{'.' * n}</span>")

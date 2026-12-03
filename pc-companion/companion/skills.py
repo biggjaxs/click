@@ -109,6 +109,36 @@ class SkillError(RuntimeError):
     pass
 
 
+def _frontmost_app() -> str:
+    try:
+        from AppKit import NSWorkspace
+
+        a = NSWorkspace.sharedWorkspace().frontmostApplication()
+        return str(a.localizedName() or "") if a else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _tuck_away(player: str, back_to: str) -> None:
+    """Hide the music app (it keeps playing) and bring back the app the person was using."""
+    import time as _t
+
+    try:
+        from AppKit import NSApplicationActivateIgnoringOtherApps, NSWorkspace
+
+        _t.sleep(0.6)
+        apps = NSWorkspace.sharedWorkspace().runningApplications()
+        for a in apps:
+            if str(a.localizedName() or "") == player:
+                a.hide()
+        for a in apps:
+            if str(a.localizedName() or "") == back_to:
+                a.activateWithOptions_(NSApplicationActivateIgnoringOtherApps)
+                break
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def app_name(name: str) -> str:
     n = name.strip().strip(".").lower()
     return APP_ALIASES.get(n, " ".join(w.capitalize() if w.islower() else w for w in name.strip().split()))
@@ -1321,6 +1351,17 @@ end run""", step.get("text", ""), *parts)
         return "emptied the Trash"
 
     async def play_music(self, step: dict) -> str:
+        """Play it, then get out of the way: Music is hidden again and the app you were using comes back to the
+        front, so the music plays in the background (setting "music_background", on by default)."""
+        before = await asyncio.to_thread(_frontmost_app)
+        try:
+            return await self._play_music(step)
+        finally:
+            if self.app.settings.get("music_background", True) and before and before not in ("Music", "Spotify"):
+                await asyncio.to_thread(_tuck_away, "Spotify" if self.app.settings.get("music_app") == "spotify"
+                                        else "Music", before)
+
+    async def _play_music(self, step: dict) -> str:
         """Play exactly what was asked for (see music.py): that song, only that artist, that album..."""
         if sys.platform != "darwin":
             raise SkillError("Playing music is Mac-only for now.")

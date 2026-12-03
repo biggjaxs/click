@@ -10,7 +10,7 @@ import math
 import sys
 
 from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPainterPath, QPen, QRadialGradient
+from PySide6.QtGui import QBrush, QColor, QDesktopServices, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizeGrip, QStackedLayout, QVBoxLayout, QWidget,
 )
@@ -79,7 +79,7 @@ class Header(QWidget):
         self.setFixedHeight(40)
         self._drag: QPoint | None = None
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(12, 0, 6, 0)
+        lay.setContentsMargins(84 if sys.platform == "darwin" else 12, 0, 10, 0)  # (Apple's window buttons on the left)
         lay.setSpacing(2)
         self.logo = QLabel()
         self.logo.setFixedSize(18, 18)
@@ -101,10 +101,11 @@ class Header(QWidget):
         self.minimize.clicked.connect(tile.hide_tile)
         self._spin = QTimer(self)
         self._spin.timeout.connect(lambda: self.update(self.logo.geometry().adjusted(-4, -4, 4, 4)))
-        self._spin.start(50)
+        self._spin.start(120)
         self.close_btn = IconButton("close", "Close (Roxxe keeps running in the menu bar)")
         self.close_btn.clicked.connect(tile.hide_tile)
-        for b in (self.pin, self.browser, self.minimize, self.close_btn):
+        for b in ((self.pin, self.browser) if sys.platform == "darwin" else (self.pin, self.browser, self.minimize,
+                                                                               self.close_btn)):
             lay.addWidget(b)
 
     def paintEvent(self, e):
@@ -332,89 +333,59 @@ def reduce_motion() -> bool:
 
 def paint_goo(p: QPainter, area: QRectF, margin: float, panel_r: float, t: float, accent_hex: str,
               off: float = GOO_OFF, amp: float = GOO_AMP, droplets: bool = False) -> None:
-    """A floating ball of goo: a flat, calm panel inside (easy to read), wrapped in slowly flowing
-    liquid in the orb's colours (cyan to blue), with little droplets drifting by.
-    Used by the full chat and the Ask panel, so both look the same."""
+    """Roxxe's panel look (Ask panel): a calm, solid dark glass card with a fine hairline edge, a soft shadow and a
+    faint top light, like Apple's own panels. It doesn't animate (the old flowing goo did, which looked busy and cost
+    processor time). The name is kept so every caller stays the same."""
     p.setRenderHint(QPainter.Antialiasing)
-    accent = QColor(accent_hex)
-    cyan = QColor("#22d3ee")
     panel = area.adjusted(margin, margin, -margin, -margin)
-    goo = goo_path(panel, panel_r, t, off=off, amp=amp)
-    # 1. soft glow in space around the goo
-    for width, alpha in ((22, 18), (12, 30)):
-        g = QColor(cyan)
-        g.setAlpha(alpha)
-        p.setPen(QPen(g, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        p.setBrush(Qt.NoBrush)
-        p.drawPath(goo)
-    # 2. the goo itself, coloured like the orb, with its light slowly drifting
-    c = panel.center()
-    drift = QPointF(c.x() + panel.width() * 0.25 * math.cos(t * 0.35), c.y() + panel.height() * 0.25 * math.sin(t * 0.3))
-    body = QRadialGradient(drift, max(panel.width(), panel.height()) * 0.75)
-    body.setColorAt(0.0, cyan)
-    body.setColorAt(0.55, accent)
-    body.setColorAt(1.0, accent.darker(170))
-    p.setPen(Qt.NoPen)
-    p.setBrush(body)
-    p.drawPath(goo)
-    # 3. droplets floating beside it (goo in space)
-    if droplets:
-        for k, (u0, speed, r0) in enumerate(((0.12, 0.010, 7.5), (0.61, -0.008, 5.5))):
-            u = (u0 + t * speed) % 1.0
-            pt, nrm = _rr_point(panel, panel_r + off, u, panel_r)
-            dist = amp + 9 + 5 * math.sin(t * 0.6 + k * 2)
-            dc = QPointF(pt.x() + nrm.x() * dist, pt.y() + nrm.y() * dist)
-            dg = QRadialGradient(dc + QPointF(-r0 * 0.3, -r0 * 0.3), r0 * 1.4)
-            dg.setColorAt(0, cyan)
-            dg.setColorAt(1, accent)
-            p.setBrush(dg)
-            p.drawEllipse(dc, r0 * (1 + 0.08 * math.sin(t * 1.3 + k)), r0 * (1 - 0.08 * math.sin(t * 1.3 + k)))
-    # 4. shine on the goo, like light on the orb
-    inner = QPainterPath()
-    inner.addRoundedRect(panel, panel_r, panel_r)
-    p.save()
-    p.setClipPath(goo.subtracted(inner))
-    shine = QRadialGradient(QPointF(panel.x() + panel.width() * 0.25, panel.y()), panel.width() * 0.55)
-    shine.setColorAt(0, QColor(255, 255, 255, 150))
-    shine.setColorAt(1, QColor(255, 255, 255, 0))
-    p.fillRect(area, shine)
-    p.restore()
-    # 5. the flat panel inside (2D, calm, easy to read)
-    p.fillPath(inner, QColor(13, 13, 19, 250))
-    edge = QColor(cyan)
-    edge.setAlpha(70)
-    p.setPen(QPen(edge, 1.2))
+    radius = min(panel_r, 18.0)
+    # soft shadow: a few faint, growing rounded rectangles under the card
+    for i, alpha in enumerate((26, 18, 11, 6)):
+        grow = 2 + i * 3.5
+        sh = QPainterPath()
+        sh.addRoundedRect(panel.adjusted(-grow, -grow + 6, grow, grow + 10), radius + grow, radius + grow)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 0, 0, alpha))
+        p.drawPath(sh)
+    card = QPainterPath()
+    card.addRoundedRect(panel, radius, radius)
+    fill = QLinearGradient(panel.topLeft(), panel.bottomLeft())
+    fill.setColorAt(0.0, QColor(30, 31, 37, 250))
+    fill.setColorAt(1.0, QColor(20, 21, 26, 250))
+    p.setBrush(fill)
+    p.drawPath(card)
+    # hairline edge, a touch brighter at the top (light from above)
+    edge = QLinearGradient(panel.topLeft(), panel.bottomLeft())
+    edge.setColorAt(0.0, QColor(255, 255, 255, 46))
+    edge.setColorAt(1.0, QColor(255, 255, 255, 14))
     p.setBrush(Qt.NoBrush)
-    p.drawPath(inner)
+    p.setPen(QPen(QBrush(edge), 1.0))
+    p.drawPath(card)
 
 
 class Tile(QWidget):
     moved = Signal()
 
     def __init__(self, url: str, profile_dir: str, accent: str = "#6d5dfc"):
-        super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        super().__init__(None, Qt.Window)  # a real Mac window: native buttons, resizing, rounded corners, full screen
         from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
         from PySide6.QtWebEngineWidgets import QWebEngineView
 
         self.url = url
         self.accent = accent
-        self.pinned = True
+        self.pinned = False
         self.setWindowTitle("Roxxe")
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setMinimumSize(320, 360)
+        self.setMinimumSize(380, 420)
+        self.setStyleSheet("Tile { background: #0f1014; }")
         self.frame = QWidget(self)
         self.frame.setObjectName("frame")
-        # The tile paints its own liquid glass (see paintEvent); the frame and the page are see-through.
-        self.frame.setStyleSheet("QWidget#frame { background: transparent; } QLabel { color: #f4f4f5; }")
+        self.frame.setStyleSheet("QWidget#frame { background: #0f1014; } QLabel { color: #f4f4f5; }")
         self._glow_t = 0.0
-        self._glow = QTimer(self)
-        self._glow.timeout.connect(self._tick_glow)
-        self._glow.start(50)  # small, slow steps = smooth, calm motion
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(GLOW, GLOW, GLOW, GLOW)
+        outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(self.frame)
         lay = QVBoxLayout(self.frame)
-        lay.setContentsMargins(9, 9, 9, 9)  # keep the content inside the thick glass rim
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         self.header = Header(self)
         lay.addWidget(self.header)
@@ -438,9 +409,7 @@ class Tile(QWidget):
 
         self.web = QWebEngineView()
         self.web.setPage(Page(profile, self.web))
-        self.web.page().setBackgroundColor(Qt.transparent)
-        self.web.setAttribute(Qt.WA_TranslucentBackground)
-        self.web.setStyleSheet("background: transparent;")
+        self.web.page().setBackgroundColor(QColor("#0f1014"))  # solid: no see-through redrawing (smooth, light on the GPU)
         self.web.loadFinished.connect(self._loaded)
         self.web.page().renderProcessTerminated.connect(
             lambda status, code: __import__("logging").getLogger("click.tile").error(
@@ -448,12 +417,7 @@ class Tile(QWidget):
         self.stack.addWidget(self.web)
         self._tries = 0
         self._want_chat = False
-        grip_row = QHBoxLayout()
-        grip_row.setContentsMargins(0, 0, 2, 2)
-        grip_row.addStretch()
-        grip_row.addWidget(QSizeGrip(self.frame))
-        lay.addLayout(grip_row)
-        self.resize(TILE_W, TILE_H)
+        self.resize(TILE_W + 80, TILE_H)
         self.place_top_right()
 
     def moveEvent(self, e):
@@ -466,15 +430,10 @@ class Tile(QWidget):
         self._moved_timer.start(150)
 
     # ---- liquid glass look ------------------------------------------------------------------------------
-    def _tick_glow(self):
-        if self.isVisible() and not reduce_motion():
-            self._glow_t += 0.035
-            self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        paint_goo(p, QRectF(self.rect()), GLOW, PANEL_R, self._glow_t, self.accent)
-        p.end()
+    def closeEvent(self, e):
+        """The red close button hides the chat (Roxxe keeps running in the menu bar)."""
+        e.ignore()
+        self.hide_tile()
 
     # ---- window behaviour ------------------------------------------------------------------------------
     def place_top_right(self):
@@ -523,7 +482,8 @@ class Tile(QWidget):
         self.pinned = not self.pinned
         self.header.pin.checked_look = self.pinned
         self.header.pin.update()
-        self.setWindowFlag(Qt.WindowStaysOnTopHint, self.pinned)
+        if sys.platform != "darwin":
+            self.setWindowFlag(Qt.WindowStaysOnTopHint, self.pinned)
         self.show_tile()
 
     def open_in_browser(self):
@@ -605,15 +565,20 @@ def _diagnose(url: str) -> str:
 
 
 def _mac_round_and_float(widget, pinned: bool) -> None:
-    """Keep the tile above other apps (and on every Space) on macOS."""
+    """The modern Mac look: content runs under a see-through title bar, Apple's own window buttons sit over Roxxe's
+    header, no title text. Pinned keeps it above other apps on every Space; otherwise it's a normal window that can
+    go full screen."""
     if QApplication.platformName() != "cocoa":
         return
     try:
         import objc
 
         win = objc.objc_object(c_void_p=int(widget.winId())).window()
-        win.setLevel_(3 if pinned else 0)                 # floating / normal
-        win.setCollectionBehavior_((1 << 0) | (1 << 8))   # all Spaces, next to full-screen apps
+        win.setStyleMask_(win.styleMask() | (1 << 15))   # full-size content view
+        win.setTitlebarAppearsTransparent_(True)
+        win.setTitleVisibility_(1)                       # hidden title
+        win.setLevel_(3 if pinned else 0)                # floating / normal
+        win.setCollectionBehavior_(((1 << 0) | (1 << 8)) if pinned else (1 << 7))  # all Spaces / can go full screen
         win.setHasShadow_(True)
     except Exception:  # noqa: BLE001
         pass

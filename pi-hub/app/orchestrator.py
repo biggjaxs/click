@@ -20,6 +20,7 @@ import logging
 import re
 import time
 import uuid
+from pathlib import Path
 
 from .extract import is_image
 from . import assist, imagine, buddy, crossapp, guides, language, quickmath, think
@@ -564,6 +565,10 @@ class Orchestrator:
         from . import dialect
 
         self._orig_text = text
+        if re.match(r"^\s*(?:yo+|ayo|hey+|sup|wass+up|whaddup|wsg|hello|hi+)?[,!\s]*(?:what'?s|whats|wats|wuts)\s+(?:good|up|poppin|"
+                    r"crackin|happening|new)(?:\s+(?:bro|fam|man|dude|g|bestie|roxxe))?\s*[?!.]*$|^\s*(?:wsg|wsp|sup|wassup|wyd|"
+                    r"hbu|how\s+you\s+doin|how\s+u\s+doin)\s*[?!.]*$", text, re.I):
+            text = "hi, how are you?"  # "yo what's good" is a greeting, not a question about food
         text = dialect.clean_command(text)  # "yo bet lowkey play some drake fr" -> "play some drake"
         self._turn_text = text
         if not getattr(state, "nested", False):
@@ -729,6 +734,8 @@ class Orchestrator:
                 point_note = await self._study(kind, text, send, conversation_id)  # flashcards / practice test
         if point_note is None and backend.source == "pc":
             point_note = await self._deals(text, send)  # coupons at checkout, cheaper prices
+        if point_note is None and backend.source == "pc":
+            point_note = await self._build_site(text, send)  # Roxxe builds the website/logo itself, opens it in Safari
         if point_note is None and backend.source == "pc":
             point_note = await self._web_build(text, send, conversation_id, state)  # real sites/tools, via Safari
         if point_note is None and backend.source == "pc":
@@ -1550,6 +1557,80 @@ class Orchestrator:
         except PcError as exc:
             jobs.record(self.deps.db, cur, "not sent")
             return f"I didn't submit to {cur['company']} ({exc}). "
+
+    async def _build_site(self, text: str, send) -> "Reply | None":
+        """'make me a website for my bakery': written and designed here, saved, opened in Safari (see sitebuilder.py).
+        Then 'make it blue' / 'change the name to ...' / 'put my website online'."""
+        from . import sitebuilder as sb
+
+        db = self.deps.db
+        last = db.get_setting("last_site", {}) or {}
+        t = text.strip().rstrip("?.! ")
+
+        def open_in_safari(path) -> None:
+            if sys.platform == "darwin":
+                subprocess.run(["open", "-a", "Safari", str(path)], capture_output=True)
+
+        edit = sb.EDIT.match(t) if last.get("folder") else None
+        if edit:
+            data = json.loads((Path(last["folder"]) / "site.json").read_text(encoding="utf-8"))
+            c, theme = data["content"], tuple(data["theme"])
+            if edit.group("color"):
+                theme = sb.COLORS[edit.group("color").lower()] + (theme[3],)
+            if edit.group("name"):
+                c["name"] = edit.group("name").strip(" .\"'")
+            if edit.group("headline"):
+                c["tagline"] = edit.group("headline").strip(" .\"'")
+            path = await asyncio.to_thread(sb.save, c, theme, last.get("kind", "site"))
+            db.set_setting("last_site", {"folder": str(path.parent), "kind": last.get("kind", "site"), "name": c["name"]})
+            open_in_safari(path)
+            return Reply(f"Done: updated **{c['name']}** and opened it in Safari.")
+        if sb.PUBLISH.search(t) and last.get("folder"):
+            open_in_safari("https://app.netlify.com/drop")
+            if sys.platform == "darwin":
+                subprocess.run(["open", "-R", str(Path(last["folder"]) / "index.html")], capture_output=True)
+            return Reply("To put it online for free: I opened **Netlify Drop** in Safari and your site's folder in Finder. "
+                         f"Drag the **{Path(last['folder']).name}** folder onto the Netlify page. You'll get a web address "
+                         "in seconds (sign in with a free account to keep it). That last step is yours: I don't sign "
+                         "up for accounts.")
+        want = sb.wants(t)
+        if not want:
+            return None
+        await send({"type": "tool", "name": "click", "status": "running", "caption": "Designing your website"
+                    if want["kind"] == "site" else "Designing your logo"})
+        await send({"type": "token", "text": ("Building your website: writing the content and designing it (about 20–40 "
+                                              "seconds)…\n\n" if want["kind"] == "site" else
+                                              "Designing your logo (about 15 seconds)…\n\n")})
+        raw = await self._small_model(sb.CONTENT_PROMPT.format(ask=t), 700, role="medium", fmt=sb.SCHEMA)
+        try:
+            c = json.loads(raw)
+        except Exception:  # noqa: BLE001
+            m = re.search(r"\{.*\}", raw or "", re.S)
+            c = json.loads(m.group(0)) if m else {}
+        if not c.get("name"):
+            await send({"type": "tool", "name": "click", "status": "failed"})
+            return Reply("I couldn't write the content just now. Try again in a moment?")
+        theme = sb.theme_for(f"{t} {c.get('kind', '')} {c.get('name', '')}")
+        path = await asyncio.to_thread(sb.save, c, theme, want["kind"])
+        db.set_setting("last_site", {"folder": str(path.parent), "kind": want["kind"], "name": c["name"]})
+        open_in_safari(path)
+        await send({"type": "tool", "name": "click", "status": "done"})
+        if want["kind"] == "logo":
+            r = Reply(f"Designing your logo (about 15 seconds)…\n\nHere's a logo for **{c['name']}**, open in Safari "
+                      f"(saved as logo.svg in Documents/Roxxe/Sites/{path.parent.name}). Want a different color? Say "
+                      "“make it blue”.")
+        else:
+            svc = ", ".join(x.get("title", "") for x in (c.get("services") or [])[:4])
+            r = Reply(f"Building your website: writing the content and designing it (about 20–40 seconds)…\n\n"
+                      f"✅ **{c['name']}** is ready and open in Safari: “{c.get('tagline', '')}”\n\n"
+                      f"It has a headline, services ({svc}), an about section, reviews and a contact button, and it "
+                      f"works on phones too. It's saved in **Documents/Roxxe/Sites/{path.parent.name}** (with a logo).\n\n"
+                      "Change anything: “make it blue”, “change the name to …”, “change the headline to …”. "
+                      "When you like it, say **“put my website online”**.")
+        head = r.split("…\n\n", 1)
+        await send({"type": "token", "text": head[1] if len(head) > 1 else str(r)})
+        r.streamed = True
+        return r
 
     async def _web_build(self, text: str, send, conv, state) -> "Reply | None":
         """'build me a website for my bakery' / 'set up HighLevel for me': pick the online tool, ask guide-or-do, open
@@ -3891,6 +3972,11 @@ class Orchestrator:
             if not self.fast:  # processor-only Macs: the standing instruction says it once (less to re-read)
                 memory_note = (memory_note + "\n" if memory_note else "") + brief_note(text)[0]
         max_rounds = 3 if self.fast else deps.cfg.max_tool_rounds
+        from . import dialect as _dialect
+
+        _slang = _dialect.notes(getattr(self, "_orig_text", text) or text)
+        if _slang:  # the full route gets the slang glossary too
+            memory_note = (memory_note + "\n" if memory_note else "") + _slang
         lean = (source == "pc" and not tools and not screen and not images and not getattr(state, "brief", False)
                 and kind not in ("long", "format", "reasoning", "notes", "word_problem", "current", "personal")
                 and not about_them_q(text) and not re.search(r"\bi\b", re.sub(r"\b(?:tell|give|show|help|teach)\s+me\b",
@@ -3911,7 +3997,7 @@ class Orchestrator:
             # (never old chats on other topics: those made the small model drift back to them)
             from . import dialect
 
-            extra = dialect.notes(getattr(self, "_orig_text", text) or text)
+            extra = ""  # (the slang glossary is already in memory_note)
             user = text + (("\n\n(What you know about the user: " + "; ".join(facts) + ")") if facts else "") \
                 + (f"\n\n{extra}" if extra else "") + (f"\n\n{memory_note}" if memory_note else "")
             messages = [{"role": "system", "content": self._lean_system()}] + prev + [{"role": "user", "content": user}]

@@ -447,6 +447,7 @@ def play_artist_shuffled(want: str, url: str, wait: float = 15.0) -> bool:
             time.sleep(0.4)
         return []
 
+    _show_music()
     if not wait_for(lambda r, d: r != "AXGroup" and bool(d) and score(want, d) >= 0.85, wait):
         return False
     def song_rows():
@@ -525,6 +526,20 @@ def home_mix_name(q: str) -> str:
     return re.sub(r"^heavy\s+rotation\s+mix$", "heavy rotation", t).strip()
 
 
+def _show_music() -> None:
+    """Music may be hidden (Roxxe tucks it away after playing): bring its window back before using it."""
+    try:
+        from AppKit import NSApplicationActivateIgnoringOtherApps, NSWorkspace
+
+        for a in NSWorkspace.sharedWorkspace().runningApplications():
+            if a.bundleIdentifier() == "com.apple.Music":
+                a.unhide()
+                a.activateWithOptions_(NSApplicationActivateIgnoringOtherApps)
+        time.sleep(0.5)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def play_home_mix(q: str, wait: float = 12.0) -> str:
     """Apple Music's personal mixes and stations on the Home page (Supermix, Heavy Rotation, Favorites Mix, your
     station...): open it and press its Shuffle button. Returns the mix's name, or "" if it isn't there."""
@@ -545,7 +560,9 @@ def play_home_mix(q: str, wait: float = 12.0) -> str:
                 if a.bundleIdentifier() == "com.apple.Music"]
         if not apps:
             return None
-        return attr(AXUIElementCreateApplication(apps[0].processIdentifier()), "AXMainWindow")
+        app_el = AXUIElementCreateApplication(apps[0].processIdentifier())
+        # (a Music that isn't the active app has no "main window": use its first window)
+        return attr(app_el, "AXMainWindow") or attr(app_el, "AXFocusedWindow") or (attr(app_el, "AXWindows") or [None])[0]
 
     def find(test, start, depth=42):
         hit = []
@@ -562,6 +579,13 @@ def play_home_mix(q: str, wait: float = 12.0) -> str:
         walk(start)
         return hit[0] if hit else None
 
+    def exact(e) -> bool:
+        if attr(e, "AXRole") != "AXGroup":
+            return False
+        d = norm(str(attr(e, "AXDescription") or ""))
+        return bool(d) and (d == want or re.sub(r"\s+mix$", "", d) == re.sub(r"\s+mix$", "", want)
+                            or d.rstrip("!") == want.rstrip("!"))
+
     def matches(e) -> bool:
         if attr(e, "AXRole") != "AXGroup":
             return False
@@ -571,6 +595,7 @@ def play_home_mix(q: str, wait: float = 12.0) -> str:
         return bool(d) and (score(want, d) >= 0.86 or score(w2, d2) >= 0.86 or d.replace(" ", "") == want.replace(" ", ""))
 
     subprocess.run(["open", "-a", "Music"], capture_output=True, timeout=10)
+    _show_music()
     end = time.time() + 6
     win = None
     while time.time() < end and win is None:
@@ -602,7 +627,7 @@ def play_home_mix(q: str, wait: float = 12.0) -> str:
         if time.time() > end:
             break
         win = window() or win
-        hit = find(matches, win)
+        hit = find(exact, win) or find(matches, win)  # "Chill" (your mix) before "Chill Music" (an artist)
         if hit is not None:
             break
         rows = []
@@ -618,7 +643,7 @@ def play_home_mix(q: str, wait: float = 12.0) -> str:
         lists(win)
         for lst in rows:
             for _ in range(3):
-                got = find(matches, lst, 8)
+                got = find(exact, lst, 8) or find(matches, lst, 8)
                 for g in _groups(lst, attr):
                     if g not in seen:
                         seen.append(g)
