@@ -10,6 +10,7 @@ _WRITE = re.compile(
     r"^(?:(?:can|could)\s+(?:you|u)\s+|please\s+|pls\s+)?(?:write|make|create|code|build|program|generate|give\s+me)\s+"
     r"(?:me\s+)?(?:a\s+|an\s+|some\s+|the\s+)?(?:simple\s+|small\s+|quick\s+|basic\s+|little\s+)?"
     r"(?:(?P<lang>python|javascript|js|html|css|java|c\+\+|c#|swift|bash|shell|sql|ruby|go|rust|php|typescript)\s+)?"
+    r"(?:(?!(?:web\s*site|website|landing|portfolio|logo)\b)[\w'-]+\s+){0,3}?"
     r"(?P<what>script|program|code|function|class|app|game|website|web\s*site|web\s*page|webpage|page|calculator|"
     r"timer|to-?do\s+list|quiz)\b(?P<rest>.*)$", re.I)
 _FIX = re.compile(r"\b(?:fix|debug|what'?s\s+wrong\s+with|find\s+the\s+(?:bug|error|mistake)\s+in)\s+(?:this|my|the)\s+"
@@ -118,8 +119,9 @@ def wants(text: str) -> str | None:
     if what in ("app", "page", "quiz") and not m.group("lang") and not re.search(
             r"\b(?:that|which|to|for|where|with|in\s+html|code|game|website)\b", rest, re.I):
         return None  # "make a page" / "make a quiz" alone is probably something else (a note, flashcards)
-    return "web" if (what in _WEB and (m.group("lang") or "").lower() in ("", "html", "css", "javascript", "js")) \
-        and not re.search(r"\bpython\b", t, re.I) else "write"
+    # Unless they name another language, everything is built as an app that runs right away in Safari: nothing to
+    # install, no files to run (Macs don't come with Python, and "make a file and run it" was too much to ask).
+    return "web" if (m.group("lang") or "").lower() in ("", "html", "css", "javascript", "js") else "write"
 
 
 def details(text: str) -> tuple[str, str, str]:
@@ -128,7 +130,7 @@ def details(text: str) -> tuple[str, str, str]:
     lang = (m.group("lang") or "").lower() if m else ""
     what = m.group("what").lower() if m else "program"
     lang = {"js": "JavaScript", "javascript": "JavaScript", "c++": "C++", "c#": "C#", "html": "HTML", "css": "HTML"}.get(
-        lang, lang.capitalize() if lang else ("HTML" if what in _WEB else "Python"))
+        lang, lang.capitalize() if lang else "HTML")
     return lang, what, text.strip()
 
 
