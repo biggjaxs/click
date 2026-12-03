@@ -178,8 +178,8 @@ def trash_gb() -> float:
 class Brain:
     # Roxxe speaks up when it's useful: at most about every 30 minutes and DAILY_MAX times a day by default
     # ("more" / "less" in the menu bar change that; battery almost empty and meetings always get through)
-    GAP = 30 * 60
-    DAILY_MAX = 10
+    GAP = 10 * 60      # at most one suggestion every 10 minutes (only when there's something worth saying)
+    DAILY_MAX = 40
     URGENT = {"battery", "meeting"}
     TIMELY = {"video_do"}  # right after the moment, or it's pointless: skips the gap between offers
 
@@ -371,11 +371,14 @@ class Brain:
         self._auto(now)  # small, safe things it just does (and says so)
         gap = self.GAP * {"low": 3, "more": 0.4, "lots": 0.1}.get(level, 1)  # "lots": every few minutes
         daily = {"low": 6, "more": 30, "lots": 200}.get(level, self.DAILY_MAX)
+        card_open = getattr(self.app, "_card_showing", lambda: False)()  # the last card still waits for an answer
         relaxed = now - self.last_offer >= gap and self.offers_today[1] < daily
         cands = self._candidates(now, name, title)
         for kind_, label, question, say in cands:
             if kind_ not in self.URGENT and kind_ not in self.TIMELY and not relaxed:
                 continue
+            if card_open and kind_ not in self.URGENT:
+                continue  # never stack a new idea on a card they haven't answered (a dying battery still gets through)
             if self.muted(kind_) or now - self.cooldown.get(kind_, float("-inf")) < self._cool(kind_):
                 continue
             if self._shown_today(kind_, say, day):

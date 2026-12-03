@@ -113,7 +113,11 @@ class SuggestionCard(QWidget):
         label = offer.get("label") or "OK"
         self.go.setText(label)
         self.go.setVisible(bool(label) and label not in ("ok", "OK"))
-        self.later.setText("Got it" if offer.get("info") else "Not now")
+        self.later.setText("Not now")
+        # a fortune or a heads-up has one button ("Thanks"); a suggestion has its action and "Not now"
+        self.later.setVisible(not (offer.get("info") and self.go.isVisible()))
+        if offer.get("info") and not self.go.isVisible():
+            self.later.setText("Thanks")
         self._style_go()
         self.text.setMinimumHeight(self.text.heightForWidth(self.text.width()))
         self.layout().activate()
@@ -132,7 +136,9 @@ class SuggestionCard(QWidget):
         self.show()
         self.raise_()
         self._animate(final, 1.0, 380, QEasingCurve.OutCubic)
-        self._timer.start(int(offer.get("stay_s", 25) * 1000))
+        # it stays until they answer ("Not now" / "Thanks" / the action): no disappearing before they've read it
+        if offer.get("stay_s"):
+            self._timer.start(int(offer["stay_s"] * 1000))
 
     def _animate(self, to: QPoint, opacity: float, ms: int, curve) -> None:
         if self._anim is not None:

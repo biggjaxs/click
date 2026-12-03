@@ -35,9 +35,11 @@ class FortuneOnOpen:
         self._observer = None
 
     def show(self, why: str = "") -> None:
-        if not self.app.settings.get("fortune_on_open", True) or time.time() - self.last < GAP_S:
-            return
+        today = time.strftime("%Y-%m-%d")
+        if not self.app.settings.get("fortune_on_open", True) or self.app.settings.get("fortune_day") == today:
+            return  # once a day: after they've seen today's fortune it doesn't pop up again until tomorrow
         self.last = time.time()
+        self.app.settings.set("fortune_day", today)
         try:
             self.app.bridge.companionOffer.emit({"kind": "", "say": "Good to see you! Your fortune cookie: " + text(),
                                                  "label": "Thanks", "question": "", "info": True})
