@@ -23,7 +23,7 @@ import uuid
 from pathlib import Path
 
 from .extract import is_image
-from . import assist, imagine, buddy, crossapp, guides, language, quickmath, think
+from . import assist, imagine, buddy, crossapp, guides, language, quickmath, screenops, think
 from .intents import SCREENISH, is_summon, mentions_clicky, point_target, strip_clicky
 from .llm import BackendUnavailable
 from .memory import estimate_tokens
@@ -565,6 +565,8 @@ class Orchestrator:
         from . import dialect
 
         self._orig_text = text
+        if not getattr(state, "nested", False):
+            self._state = state  # long jobs (screen tasks) check this to stop when you press Stop
         if re.match(r"^\s*(?:yo+|ayo|hey+|sup|wass+up|whaddup|wsg|hello|hi+)?[,!\s]*(?:what'?s|whats|wats|wuts)\s+(?:good|up|poppin|"
                     r"crackin|happening|new)(?:\s+(?:bro|fam|man|dude|g|bestie|roxxe))?\s*[?!.]*$|^\s*(?:wsg|wsp|sup|wassup|wyd|"
                     r"hbu|how\s+you\s+doin|how\s+u\s+doin)\s*[?!.]*$", text, re.I):
@@ -981,7 +983,8 @@ class Orchestrator:
         from . import coding, crossapp, deals, jobs, study
 
         return not (jobs.APPLY_RE.search(text) or deals.COUPON_RE.search(text) or study.wants(text) or coding.wants(text)
-                    or crossapp.parse_cross(text) or re.search(r"\bhomework|worksheet\b", text, re.I))
+                    or crossapp.parse_cross(text) or re.search(r"\bhomework|worksheet\b", text, re.I)
+                    or screenops.prefer(text) or screenops.names_a_box(text))
 
     async def _big_task(self, text: str, send, conv, state, steps: list[dict] | None = None) -> "Reply | None":
         """A bigger job ("find 20 fitness YouTubers under 50k and draft an email to each"): planned into steps from
@@ -2091,6 +2094,13 @@ class Orchestrator:
             doc = await deps.link.request("screen", "document", {}, timeout=30)  # exact words (Accessibility)
         except PcError:
             doc = {}
+        from . import homework as _hw
+
+        if doc and _hw.is_chat_app(str(doc.get("app", "")), str(doc.get("title", ""))):
+            await send({"type": "tool", "name": "click", "status": "done"})
+            return Reply(f"The window in front is {doc.get('app') or 'a chat app'}, not a worksheet, so I didn't "
+                         "touch it. Click on your homework (the page, PDF or document) so it's in front, then ask me "
+                         "again.")
         page = (doc.get("text") or "").strip()
         if (len(page.split()) < 4 or not imagine.page_questions(page)) and imagine.page_questions(doc.get("page_text", "")):
             page = doc["page_text"]  # a web worksheet or a PDF: the questions, read exactly from the page
@@ -2109,7 +2119,19 @@ class Orchestrator:
             return Reply("I can't see any questions on your screen. Open the homework (the page or the worksheet) so "
                          "it's showing, then ask me again.")
         await send({"type": "tool", "name": "click", "status": "running", "caption": "Working out the answers"})
+        from . import homework as _hw
+
+        sheet = _hw.split_items(page)
+        if _hw.answerable(sheet["items"]) and not _hw.is_drill(sheet["items"]):
+            # a real worksheet (explanations, blanks, a/b/c parts, research, screenshots): one question at a time
+            answers = await self._homework_sheet(sheet, send)
+            return await self._deliver_homework(hw, doc, answers, send)
         found = len(imagine.page_questions(page))
+        if not found and not _hw.answerable(sheet["items"]):
+            # no real questions (a file box, a menu, an empty page): never make some up
+            await send({"type": "tool", "name": "click", "status": "done"})
+            return Reply("I can't see any homework questions on your screen. Open the worksheet (the page, PDF or "
+                         "document) so the questions are showing, then ask me again.")
         await send({"type": "token", "text": (f"I found {found} question{'s' if found != 1 else ''}. " if found else "")
                     + "Working them out (this takes about half a minute)\u2026\n\n"})
         lines = []
@@ -2153,10 +2175,163 @@ class Orchestrator:
         else:  # the model couldn't give the structured answer: fall back to writing it out
             await send({"type": "token", "text": "**Here's how I worked it out:**\n\n"})
             answers = await self._small_model(imagine.HOMEWORK_PROMPT.format(text=page[:5000]), 900, show=send)
+        return await self._deliver_homework(hw, doc, answers, send)
+
+    async def _homework_sheet(self, sheet: dict, send) -> str:
+        """A real worksheet, one question (and part) at a time, in order: later answers see earlier ones (so "the first
+        connection I made" matches question 8), research questions get a quick web search first, blanks are filled in
+        place, directions are skipped and screenshot spots say what to capture. Returns the answer sheet."""
+        from . import homework as _hw
+        from .websearch import web_search
+
+        deps = self.deps
+        real = _hw.answerable(sheet["items"])
+        skipped = len(sheet["items"]) - len(real)
+        await send({"type": "token", "text": f"I found {len(real)} question{'s' if len(real) != 1 else ''}"
+                    + (f" (and skipped {skipped} direction step{'s' if skipped != 1 else ''})" if skipped else "")
+                    + ". Working through them one at a time…\n\n"})
+        web_ok = deps.permissions.enabled("web_search")
+        done: list[dict] = []
+        memory: list[str] = []  # short versions of earlier answers, for consistency
+
+        background = ""
+        bq = _hw.needs_background(sheet["title"], sheet.get("intro", "")) if web_ok else ""
+        if bq:  # a book chapter: one quick look-up so answers match what really happens (no made-up plot)
+            try:
+                res = await asyncio.wait_for(web_search(bq), 10)
+                background = "\n".join(f"- {r.get('title', '')}: {r.get('snippet', '')}" for r in (res or [])[:5])[:1800]
+            except Exception:  # noqa: BLE001
+                background = ""
+
+        async def ask(n: str, question: str, part: str, kind: str) -> str:
+            sources = _hw.SOURCES.format(s=background) if background else ""
+            if kind == "research" and web_ok:
+                q = re.sub(r"\b(?:research\s+online|after\s+exploring|your|my|you\s+chose)\b", "", f"{part} {question}",
+                           flags=re.I)
+                q = (" ".join(memory[-3:])[-160:] + " " + q)[:220] if re.search(r"\b(?:connection|layers?|chose|made)\b",
+                                                                              question, re.I) else q[:220]
+                try:
+                    res = await asyncio.wait_for(web_search(f"{sheet['title'][:60]} {q}"), 10)
+                    sources = _hw.SOURCES.format(s=(background + "\n" if background else "") + "\n".join(
+                        f"- {r.get('title', '')}: {r.get('snippet', '')}" for r in (res or [])[:4])[:1600])
+                except Exception:  # noqa: BLE001
+                    pass  # keep the background (if any)
+            earlier = ("Your earlier answers on this worksheet (stay consistent with them, and when a question asks for "
+                       "a new or unique choice, pick a DIFFERENT one):\n" + "\n".join(memory[-8:])) if memory else ""
+            prompt = _hw.ANSWER_PROMPT.format(title=sheet["title"][:120], intro=sheet["intro"][:700] or "(none)",
+                                              earlier=earlier, n=n, question=question[:700],
+                                              part=f"Answer this part: {part}" if part else "", sources=sources,
+                                              how=_hw.HOW.get(kind, _hw.HOW["explain"]))
+            role = "medium" if kind == "short" else "big"
+            try:
+                out = await asyncio.wait_for(self._small_model(prompt, 60 if kind == "short" else 220, role=role), 150)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("homework part failed: %s", exc)
+                try:
+                    out = await asyncio.wait_for(self._small_model(prompt, 200, role="medium"), 90)
+                except Exception:  # noqa: BLE001
+                    out = ""
+            out = _hw.tidy(out)
+            out = re.sub(r"^\s*(?:answer|a)\s*[:.-]\s*", "", (out or "").strip(), flags=re.I)
+            return re.sub(r"\*\*|__|^#+\s*", "", out).strip()
+
+        for it in real:
+            if self._cancelled():
+                break
+            await send({"type": "tool", "name": "click", "status": "running", "caption": f"Question {it['n']}"})
+            ans = {"n": it["n"], "main": "", "parts": []}
+            q = it["text"]
+            if it["kind"] == "math" and not it["parts"]:
+                from . import mathsolve
+
+                try:
+                    exact = await asyncio.wait_for(asyncio.to_thread(mathsolve.solve, q), 12)
+                except Exception:  # noqa: BLE001
+                    exact = None
+                steps = "; ".join(exact["steps"][1:3])[:140] if exact else ""
+                ans["main"] = ((f"{exact['answer']}  ({steps})" if steps else exact["answer"]) if exact else
+                               await ask(it["n"], q, "", "math"))
+            elif it["kind"] == "fill":
+                used = [p_ for p_ in (_hw.pair_of(d.get("main", "")) for d in done) if p_]
+                hint = ("Do NOT reuse these pairs, choose a NEW pair: " + "; ".join(" + ".join(sorted(u)) for u in used)
+                        ) if used and re.search(r"comparison\s*#\s*[2-9]", q, re.I) else ""
+                raw = await ask(it["n"], q, hint, "fill")
+                ans["main"] = _hw.fill_blanks(q, raw)
+                if used and _hw.pair_of(ans["main"]) in used:  # same pair again: one more try, with a real new pair
+                    pick = _hw.fresh_pair(used) if re.search(r"\blayer", q, re.I) else None
+                    more = (f" Use the {pick[0]} layer and the {pick[1]} layer." if pick else
+                            " (You just repeated one. Pick two different layers.)")
+                    raw = await ask(it["n"], q, hint + more, "fill")
+                    ans["main"] = _hw.fill_blanks(q, raw)
+            elif it["kind"] == "screenshot" and not it["parts"]:
+                ans["main"] = _hw.screenshot_tip(it, None, " ".join(memory))
+            elif not it["parts"] or (q and _hw._ASKS.search(q) and it["kind"] != "research"):
+                ans["main"] = await ask(it["n"], q, "", it["kind"])
+                if it["kind"] == "draw" and ans["main"]:
+                    ans["main"] = "You draw this one: " + ans["main"]
+            if ans["main"]:
+                memory.append(f"{it['n']}. {ans['main'][:220]}")
+            for p in it["parts"]:
+                if p["kind"] == "screenshot":
+                    a = _hw.screenshot_tip(it, p, " ".join(memory))
+                elif p["kind"] == "fill":
+                    a = _hw.fill_blanks(p["text"], await ask(it["n"], q, f"{p['label']} {p['text']}", "fill"))
+                else:
+                    part = f"{p['label']} {p['text']}".strip()
+                    k = _hw.ordinal_ref(p["text"])
+                    picks = [d for d in done if re.search(r"\bcomparison\b|_{3,}", d.get("main", ""), re.I) or
+                             d.get("kind") == "fill"]
+                    if k and len(picks) >= k:  # "the second connection I made" = question 9's answer, exactly
+                        part += f"\n(The student's {p['text'].split()[1] if len(p['text'].split()) > 1 else ''} " \
+                                f"connection was: {picks[k - 1]['main'][:260]})"
+                    eqs = _hw.equations_in(" ".join(x["answer"] for x in ans["parts"]))
+                    if len(eqs) >= 2 and p["kind"] in ("math", "short", "explain", "fill"):
+                        from . import mathsolve  # an earlier part wrote the equations: the exact solver does the math
+
+                        try:
+                            ex = await asyncio.wait_for(asyncio.to_thread(mathsolve.solve, " and ".join(eqs[:2])), 12)
+                        except Exception:  # noqa: BLE001
+                            ex = None
+                        if ex and ex.get("answer"):
+                            part += (f"\n(Solving {'; '.join(eqs[:2])} exactly gives {ex['answer']}. In ONE sentence, "
+                                     "answer the question with these exact numbers.)")
+                            p = {**p, "kind": "short", "exact": ex["answer"]}
+                    if p["label"] and not re.fullmatch(r"[a-z][.)]", p["label"].strip(), re.I) and len(it["parts"]) > 1:
+                        part += f"\nAnswer ONLY the “{p['label'].rstrip(':')}” part, not the other parts."
+                    a = await ask(it["n"], q, part, p["kind"])
+                    if p.get("exact"):  # the solver's numbers lead, so a long-winded model can't lose them
+                        a = f"{p['exact']}. {a}".strip() if p["exact"].split(",")[0].split("=")[-1].strip() not in a \
+                            else a
+                    a = _hw.tidy(a, p["label"])
+                    if p["text"] and re.search(r"(?:because|is)\s*[.…]*$", p["text"], re.I):
+                        a = _hw.finish_sentence(re.sub(r"[.…]+$", "", p["text"]).strip(), a)  # finish their sentence
+                        a = re.sub(r"\bconfirmed\s+or\s+rejected\b", "confirmed" if not re.search(r"\breject", a[60:], re.I)
+                                   else "rejected", a, count=1)
+                ans["parts"].append({"label": p["label"], "answer": a})
+                memory.append(f"{it['n']} {p['label']} {a[:200]}")
+            if re.search(r"\b(?:is|are)\s*$", ans["main"]) and ans["parts"]:  # 'The connection is' left open
+                first = next((x["answer"] for x in ans["parts"] if not x["answer"].startswith("You add")), "")
+                if first:
+                    ans["main"] = _hw.finish_sentence(ans["main"], _hw.first_sentence(first))
+            ans["kind"] = it["kind"]
+            done.append(ans)
+            await send({"type": "token", "text": _hw.format_sheet([ans]) + "\n\n"})
+        await send({"type": "token", "text": "Check these over and put them in your own words before you hand it in.\n"})
+        r = _hw.format_sheet(done)
+        self._homework_streamed = True
+        return r
+
+    async def _deliver_homework(self, hw: dict, doc: dict, answers: str, send) -> Reply:
+        """Put the answers where they go: typed into the worksheet, written with the pen, or a note (PDFs/pictures)."""
+        deps = self.deps
         await send({"type": "tool", "name": "click", "status": "done"})
         if not answers:
             return Reply("I couldn't work those out, sorry.")
         app = language.nice_app(hw["app"]) if hw["app"] else ""
+        from . import homework as _hw
+
+        if _hw.is_chat_app(app) or _hw.is_chat_app(str(doc.get("app", "")), str(doc.get("title", ""))):
+            doc, app = {**doc, "view_only": True}, ""  # never type into a chat or email app: Return there sends
         if doc.get("view_only") and hw["mode"] != "pen" and not app:
             # a PDF, a picture or a page with no answer box: there's nowhere to type, so put them in a note instead
             try:
@@ -2543,10 +2718,14 @@ class Orchestrator:
         if not (deps.link.connected and deps.permissions.enabled("input_actions")):
             return None
         st = self.dialog.setdefault(conversation_id or 0, language.DialogState())
+        if screenops.names_a_box(text) or screenops.prefer(text):  # "type hello in the search box", "search youtube for X"
+            return await self._screen_task(text, send)
         task = language.plan(text, st)
         if task is None and st.nothing_running:  # "pause" / "stop it" with nothing going on: say so, never guess
             st.nothing_running = False
             return Reply("Nothing is playing or running right now, so there's nothing to stop.")
+        if task is None and screenops.wants(text):  # buttons, links, boxes on the screen: numbered-list mode
+            return await self._screen_task(text, send)
         if task is None and language.looks_like_command(text) and not st.nothing_running \
                 and not getattr(st, "no_plan", False):
             task = await self._llm_plan(text, st, send, conversation_id)
@@ -2599,6 +2778,290 @@ class Orchestrator:
             r.streamed = True
             return r
         return Reply(msg)
+
+    async def _screen_task(self, text: str, send, max_steps: int = 12) -> "Reply | None":
+        """A job on the screen (screenops.py): a recipe if there is one, else numbered-list mode, one checked step at a
+        time, with the bigger model taking over when the quick one gets stuck."""
+        deps = self.deps
+        tid = "screen-" + uuid.uuid4().hex[:8]  # "Allow for this task" on the first popup covers the rest
+        done: list[str] = []
+
+        async def note(line: str) -> None:
+            done.append(line)
+            await send({"type": "token", "text": ("" if len(done) == 1 else "\n") + f"{len(done)}. {line}"})
+
+        async def run_op(op: dict) -> None:
+            kind = op["op"]
+            if kind == "wait":
+                await asyncio.sleep(float(op.get("s", 0.5)))
+            elif kind == "skill":
+                await deps.link.request("skills", "run", {"plan": [op["step"]], "summary": "", "preapproved": True},
+                                        timeout=60)
+            elif kind in ("url", "app"):
+                step = {"skill": "open_url", "url": op["url"]} if kind == "url" else {"skill": "open_app", "app": op["app"]}
+                await deps.link.request("skills", "run", {"plan": [step], "summary": "", "preapproved": True}, timeout=60)
+                await asyncio.sleep(1.2 if kind == "url" else 0.6)
+            elif kind == "keys":
+                await deps.link.request("cursor", "press_keys", {"keys": op["keys"], "task_id": tid,
+                                                                 **({"search_submit": True} if op.get("search") else {})},
+                                        timeout=60,
+                                        requires_confirmation=True)
+                await asyncio.sleep(0.35)
+            elif kind == "type":
+                await deps.link.request("cursor", "type_text", {"text": op["text"], "task_id": tid}, timeout=120,
+                                        requires_confirmation=True)
+
+        await send({"type": "tool", "name": "click", "status": "running", "caption": "Working on your screen"})
+        goal = screenops.goal_from(text)
+        rec = screenops.recipe(goal)
+        try:
+            if rec:
+                for op in rec["steps"]:
+                    await run_op(op)
+                if not rec.get("then"):
+                    await send({"type": "tool", "name": "click", "status": "done"})
+                    return Reply(rec["say"])
+                await note(rec["say"].rstrip("."))
+                goal = rec["then"]
+            stuck, role, last_sig, fails = 0, "medium", "", 0
+            typed, opener_used = False, 0
+            last_key, repeats = None, 0
+            start_app, end_note = "", ""
+            menus_tried: set = set()
+            if screenops.target_name(goal):
+                max_steps = min(max_steps, 5)  # "open Displays": a few steps at most, never a wander
+            waited = 0
+            for turn in range(max_steps + 4):
+                if turn - waited >= max_steps:
+                    break  # waiting for a window doesn't use up steps, but steps stay capped
+                if self._cancelled():
+                    break
+                look = await deps.link.request("screen", "get_ui_elements", {}, timeout=20)
+                window, els = look.get("window") or {}, look.get("elements") or []
+                if done and screenops.reached(goal, window):
+                    break  # the window is now what you asked for
+                app_now = str(window.get("app") or "")
+                opened = next((op.get("app") for op in (rec or {}).get("steps", []) if op.get("op") == "app"), "")
+                if not done[1:] and opened and app_now and opened.lower() not in app_now.lower() and \
+                        app_now.lower() not in opened.lower():
+                    if waited < 4:  # apps like System Settings take a second or two to show their window
+                        waited += 1
+                        await asyncio.sleep(1.0)
+                        continue
+                    stuck = 99  # the app we opened has no window in front: don't click around in another app
+                    end_note = f"{opened} opened but has no window in front, so I stopped."
+                    break
+                if not start_app:
+                    start_app = app_now
+                elif app_now and app_now != start_app and done:
+                    stuck = 99  # another app came to the front: stop rather than click around in it
+                    break
+                top = screenops.first_result(goal, els, window) if not done else None
+                if top:  # "click the first result": the top matching link on the results page
+                    await deps.link.request("cursor", "click", {"element_id": top["id"], "task_id": tid,
+                                                                "description": f"Click “{top.get('name')}”"},
+                                            timeout=120, requires_confirmation=True)
+                    await note(f"Clicked “{str(top.get('name'))[:60]}”")
+                    await asyncio.sleep(1.0)
+                    break
+                listing, items = screenops.build_list(els, goal, window=window)
+                sig = screenops.signature(window, els)
+                if done and sig == last_sig:
+                    stuck += 1
+                    role = "big"  # nothing changed: the bigger model looks next
+                last_sig = sig
+                if not items and waited < 4:  # the page is still loading: give it a moment
+                    waited += 1
+                    await asyncio.sleep(1.0)
+                    continue
+                if not items:
+                    break
+                bg = screenops.box_goal(goal)
+                if bg and not stuck and not typed:  # "type X in the search box": find that box and type, no guessing
+                    box_n, opener = screenops.find_box(items, bg[1])
+                    if box_n:
+                        el = items[box_n]
+                        await deps.link.request("cursor", "click", {"element_id": el["id"], "task_id": tid,
+                                                                    "description": f"Click “{el.get('label') or 'the box'}”"},
+                                                timeout=120, requires_confirmation=True)
+                        await asyncio.sleep(0.3)
+                        if el.get("value"):
+                            await run_op({"op": "keys", "keys": "cmd+a"})
+                        await run_op({"op": "type", "text": bg[0]})
+                        step = {"do": "type", "item": box_n, "text": bg[0]}
+                        if el.get("kind") == "search box" or re.search(r"\b(?:search|find|address)\b",
+                                                                       f"{el.get('label', '')} {bg[1]}", re.I):
+                            await run_op({"op": "keys", "keys": "return", "search": True})
+                            step["entered"] = True
+                        typed = True
+                        await note(screenops.describe(step, items))
+                        break
+                    if not box_n and not opener and not done and waited < 3:  # the box may not be there yet
+                        waited += 1
+                        await asyncio.sleep(1.0)
+                        continue
+                    if opener and opener_used < 2:  # a "Search" button that shows the box: click it, then look again
+                        opener_used += 1
+                        el = items[opener]
+                        await deps.link.request("cursor", "click", {"element_id": el["id"], "task_id": tid,
+                                                                    "description": f"Click “{el.get('label')}”"},
+                                                timeout=120, requires_confirmation=True)
+                        await asyncio.sleep(0.9)
+                        await note(f"Clicked “{el.get('label')}”")
+                        continue
+                want = screenops.target_name(goal)
+                if want and not done and not screenops.match_item(items, want) and waited < 2:
+                    waited += 1  # a fresh page may not show the thing yet: one quick second look before menus
+                    await asyncio.sleep(1.0)
+                    continue
+                if want and not screenops.match_item(items, want) and len(menus_tried) < 3:
+                    openers = screenops.menu_openers(items, menus_tried)
+                    if openers:  # it's not showing: open a menu ("Main menu", "Tools"...) and look again
+                        el = items[openers[0]]
+                        menus_tried.add(el.get("label"))
+                        await deps.link.request("cursor", "click", {"element_id": el["id"], "task_id": tid,
+                                                                    "description": f"Click \u201c{el.get('label')}\u201d"},
+                                                timeout=120, requires_confirmation=True)
+                        await asyncio.sleep(0.8)
+                        await note(f"Opened \u201c{el.get('label')}\u201d to look for \u201c{want}\u201d")
+                        continue
+                if want and not stuck and (not done or menus_tried):
+                    hit = screenops.match_item(items, want)
+                    if not hit:  # not in the window's list: look deeper (menus bar, Dock, the words on screen)
+                        try:
+                            found = await deps.link.request("screen", "find_ui_element", {"query": want}, timeout=25)
+                            cand = [c for c in (found.get("matches") or [])  # only inside the app we're working in
+                                    if screenops._visible(c, window)
+                                    and (not c.get("where") or c.get("where") == window.get("title"))][:1]
+                            if cand and screenops.match_item({1: {"label": cand[0].get("name", "")}}, want):
+                                hit = max(items) + 1
+                                items[hit] = {**cand[0], "kind": "button", "label": cand[0].get("name", want)}
+                        except PcError:
+                            pass
+                    if hit:  # you named it and it's right there: click it, no guessing
+                        el = items[hit]
+                        risk = screenops.danger({"do": "click", "item": hit}, items)
+                        if risk != "never":
+                            await deps.link.request("cursor", "click", {
+                                "element_id": el["id"], "description": f"Click “{el.get('label')}”",
+                                "task_id": tid, **({"risk": "high"} if risk == "ask" else {})}, timeout=120,
+                                requires_confirmation=True)
+                            await asyncio.sleep(0.9)
+                            await note(f"Clicked “{el.get('label')}”")
+                            break
+                hint = screenops.MENU_HINT.format(name=want) if want and not screenops.match_item(items, want) else ""
+                prompt = screenops.STEP_PROMPT.format(
+                    goal=goal, app=window.get("app", "?"), title=(window.get("title") or "")[:80],
+                    history="\n".join(f"- {d}" for d in done[-6:]) or "(nothing yet)",
+                    note=" ".join(x for x in ("(The last step changed NOTHING on screen. Try something different.)"
+                                              if stuck else "", hint) if x),
+                    items=listing)
+                await send({"type": "tool", "name": "click", "status": "running",
+                            "caption": "Looking at the screen" + (" (thinking harder)" if role == "big" else "")})
+                step = None
+                for attempt_role in ([role, "big"] if role != "big" else ["big"]):
+                    try:
+                        raw = await asyncio.wait_for(self._small_model(prompt, 80, role=attempt_role,
+                                                                       fmt=screenops.STEP_SCHEMA), 120)
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning("screen step failed (%s): %s", attempt_role, exc)
+                        raw = ""
+                    step = screenops.parse_step(raw, items, allow_area=screenops.may_write_in_area(goal))
+                    if step:
+                        break
+                    role = "big"
+                if not step:
+                    fails += 1
+                    if fails >= 2:
+                        break
+                    continue
+                step["goal"] = goal
+                if step["do"] == "done" and screenops.box_goal(goal) and not typed:
+                    stuck += 1  # "done" before typing what was asked: not done
+                    continue
+                if step["do"] == "done":
+                    break
+                if step["do"] == "stuck" or stuck >= 3:
+                    stuck = 99
+                    break
+                if screenops.off_goal(step, items, goal, window.get("app", "")):
+                    stuck += 1  # it would change a setting you didn't ask about: not allowed, look again
+                    role = "big"
+                    if stuck >= 3:
+                        stuck = 99
+                        break
+                    continue
+                risk = screenops.danger(step, items)
+                if risk == "never":
+                    await send({"type": "tool", "name": "click", "status": "done"})
+                    label = items.get(step["item"], {}).get("label", "that button")
+                    msg = (f"\n\nThe next step is “{label}”, which spends money. I never press buy or pay "
+                           "buttons: you press that one yourself.")
+                    await send({"type": "token", "text": msg})
+                    r = Reply("\n".join(f"{i + 1}. {d}" for i, d in enumerate(done)) + msg)
+                    r.streamed = True
+                    return r
+                el = items.get(step["item"], {})
+                key = (step["do"], el.get("label", ""), step.get("text", ""))
+                if key == last_key:
+                    repeats += 1
+                    if repeats >= 1:  # the same step again: it didn't work the first time, so stop guessing
+                        stuck = 99
+                        break
+                else:
+                    repeats = 0
+                last_key = key
+                if step["do"] == "click":
+                    await deps.link.request("cursor", "click", {
+                        "element_id": el["id"], "description": f"Click “{el.get('label') or el.get('kind')}”",
+                        "task_id": tid, **({"risk": "high"} if risk == "ask" else {})}, timeout=120,
+                        requires_confirmation=True)
+                    await asyncio.sleep(0.9)
+                elif step["do"] == "type":
+                    if el:
+                        await deps.link.request("cursor", "click", {"element_id": el["id"], "task_id": tid,
+                                                                    "description": f"Click “{el.get('label') or 'the box'}”"},
+                                                timeout=120, requires_confirmation=True)
+                        await asyncio.sleep(0.3)
+                        if el.get("value"):
+                            await run_op({"op": "keys", "keys": "cmd+a"})  # replace what's in the box
+                    await run_op({"op": "type", "text": step["text"]})
+                    typed = True
+                    if el.get("kind") == "search box" or re.search(r"\b(?:search|find|address)\b", el.get("label", ""), re.I):
+                        await run_op({"op": "keys", "keys": "return", "search": True})  # a search box: Enter runs the search
+                        step["entered"] = True
+                    await asyncio.sleep(0.9)
+                elif step["do"] == "key":
+                    await deps.link.request("cursor", "press_keys", {"keys": step["text"], "task_id": tid,
+                                                                     **({"risk": "high"} if risk == "ask" else {})},
+                                            timeout=120, requires_confirmation=True)
+                    await asyncio.sleep(0.8)
+                elif step["do"] == "scroll":
+                    await deps.link.request("cursor", "scroll", {"direction": step["text"], "amount": 5, "task_id": tid},
+                                            timeout=60, requires_confirmation=True)
+                    await asyncio.sleep(0.6)
+                await note(screenops.describe(step, items))
+        except PcError as exc:
+            await send({"type": "tool", "name": "click", "status": "failed", "error": str(exc)})
+            msg = f"\n\nI stopped: {exc}"
+            await send({"type": "token", "text": msg})
+            r = Reply("\n".join(done) + msg)
+            r.streamed = True
+            return r
+        await send({"type": "tool", "name": "click", "status": "done"})
+        if stuck == 99 or (not done and not rec):
+            end = ("\n\n" if done else "") + (end_note or "I got stuck: I couldn't find a way to do that on this "
+                                                          "screen. Try saying exactly which button or box to use.")
+        else:
+            end = ("\n\nDone." if done else "Done.")
+        await send({"type": "token", "text": end})
+        r = Reply("\n".join(f"{i + 1}. {d}" for i, d in enumerate(done)) + end)
+        r.streamed = True
+        return r
+
+    def _cancelled(self) -> bool:
+        st = getattr(self, "_state", None)
+        return bool(st and getattr(st, "cancel", None) and st.cancel.is_set())
 
     async def _terminal_lesson(self, text: str, send, state) -> "Reply | None":
         """'show me how to use the Terminal' / 'how do I make a folder in terminal': a typing lesson. Roxxe shows each

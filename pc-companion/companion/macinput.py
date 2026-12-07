@@ -22,6 +22,8 @@ KEYCODES = {
     "left": 123, "right": 124, "down": 125, "up": 126,
     "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100, "f9": 101, "f10": 109,
     "f11": 103, "f12": 111,
+    # number-pad keys: math symbols without Shift (Calculator, spreadsheets)
+    "kpmultiply": 67, "kpplus": 69, "kpminus": 78, "kpdivide": 75, "kpenter": 76, "kpequals": 81, "kpdecimal": 65,
 }
 MODS = {"cmd": 1 << 20, "command": 1 << 20, "ctrl": 1 << 18, "control": 1 << 18, "alt": 1 << 19, "option": 1 << 19,
         "opt": 1 << 19, "shift": 1 << 17, "fn": 1 << 23}

@@ -98,7 +98,7 @@ def best_app(name: str, apps: dict[str, str]) -> str | None:
 
 
 SKILL_NAMES = ("open_app", "play_music", "new_note", "type_text", "open_settings", "quit_app", "music_control",
-               "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume",
+               "open_url", "open_file", "append_note", "make_folder", "open_folder", "send_message", "email_draft", "reminder", "volume",
                "dark_mode", "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
                "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates", "handwrite", "call_alerts", "save_drafts", "suggest_level")
 LOW_RISK = {"focus", "undo", "listen", "call_alerts", "suggest_level"}  # nothing to approve: it only watches which app is in front and nudges
@@ -188,6 +188,10 @@ return sp & "|" & mu''', timeout=5)
 
 def describe(step: dict) -> str:
     k = step.get("skill")
+    if k == "open_folder":
+        return f"Open your {str(step.get('folder', '')).title()} folder"
+    if k == "make_folder":
+        return f"Make a folder called \u201c{step.get('name', '')}\u201d in {step.get('where') or 'Desktop'}"
     if k == "organize_files":
         from . import tidy
 
@@ -578,6 +582,39 @@ class Skills:
                 await asyncio.to_thread(subprocess.run, ["open", str(path)], capture_output=True, timeout=20)
                 return f"made {path.name} in Documents/Roxxe ({app} isn't installed, so I opened it in your default app)"
         return f"made {path.name} in Documents/Roxxe" + (f" and opened it in {app}" if app else "")
+
+    async def open_folder(self, step: dict) -> str:
+        """One of your main folders (Downloads, Documents, Desktop...) in a Finder window."""
+        from pathlib import Path
+
+        names = {"downloads": "Downloads", "documents": "Documents", "desktop": "Desktop", "pictures": "Pictures",
+                 "music": "Music", "movies": "Movies", "home": "", "applications": "/Applications"}
+        key = str(step.get("folder") or "").lower().strip()
+        if key not in names:
+            raise SkillError("I can open Downloads, Documents, Desktop, Pictures, Music, Movies, Applications or Home.")
+        sub = names[key]
+        path = Path(sub) if sub.startswith("/") else Path.home() / sub
+        if sys.platform == "darwin":
+            await asyncio.to_thread(subprocess.run, ["open", str(path)], capture_output=True, timeout=20)
+        return f"opened {path.name or 'your home folder'}"
+
+    async def make_folder(self, step: dict) -> str:
+        """A new, named folder on the Desktop (or Documents/Downloads), never replacing one, then shown in Finder."""
+        from pathlib import Path
+
+        where = str(step.get("where") or "Desktop").title()
+        if where not in ("Desktop", "Documents", "Downloads"):
+            where = "Desktop"
+        name = re.sub(r"[/:\\]+", "-", str(step.get("name") or "New Folder")).strip(" .")[:80] or "New Folder"
+        path = Path.home() / where / name
+        n = 2
+        while path.exists():
+            path = Path.home() / where / f"{name} {n}"
+            n += 1
+        path.mkdir()
+        if sys.platform == "darwin":
+            await asyncio.to_thread(subprocess.run, ["open", "-R", str(path)], capture_output=True, timeout=20)
+        return f"made the folder “{path.name}” in {where}"
 
     # ---- routines: "every morning at 8 open mail and calendar" ---------------------------------------------------
     async def routine(self, step: dict) -> str:

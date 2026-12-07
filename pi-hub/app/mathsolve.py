@@ -107,6 +107,13 @@ def solve(text: str) -> dict | None:
                r"teach\s+me\s+(?:how\s+to\s+)?|explain\s+(?:how\s+to\s+)?|how\s+do\s+(?:i|you)\s+)+", "", t, flags=re.I)
     t = re.sub(r"\s+(?:step\s+by\s+step|with\s+(?:the\s+)?steps|and\s+show\s+(?:me\s+)?(?:the\s+|your\s+)?(?:work|steps)|"
                r"show\s+(?:your\s+)?work)\s*[?.!]*$", "", t, flags=re.I)
+    # worksheet wording: "Solve by substitution:", "$64.50", "Round to the nearest cent", "18% of", "4x − 3y"
+    t = t.replace("\u2212", "-").replace("\u2013", "-").replace("\u00d7", "*").replace("\u00f7", "/")
+    t = re.sub(r"\b(?:by|using)\s+(?:substitution|elimination|graphing|factoring|the\s+quadratic\s+formula|"
+               r"completing\s+the\s+square|inverse\s+operations)\s*:?", "", t, flags=re.I)
+    t = re.sub(r"[.,]?\s*(?:and\s+)?round(?:ed)?\s+(?:your\s+answer\s+)?to\s+the\s+nearest\s+[a-z]+\.?\s*$", "", t, flags=re.I)
+    t = re.sub(r"\$\s*(?=\d)", "", t)
+    t = re.sub(r"(\d+(?:\.\d+)?)\s*%\s*of\s+", r"(\1/100)*", t, flags=re.I)
     kind = kind_of(t)
     try:
         if kind == "derivative":

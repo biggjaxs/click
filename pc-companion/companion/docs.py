@@ -28,7 +28,17 @@ def front_window_owner() -> tuple[int, str, str] | None:
     import Quartz
 
     opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
-    for w in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:  # front to back
+    wins = list(Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or [])
+    try:  # the app you're actually using comes first (another app's window can float above it)
+        from AppKit import NSWorkspace
+
+        front = NSWorkspace.sharedWorkspace().frontmostApplication()
+        fpid = int(front.processIdentifier()) if front else -1
+        wins = [w for w in wins if int(w.get("kCGWindowOwnerPID", 0)) == fpid] + \
+               [w for w in wins if int(w.get("kCGWindowOwnerPID", 0)) != fpid]
+    except Exception:  # noqa: BLE001
+        pass
+    for w in wins:  # front to back
         pid = int(w.get("kCGWindowOwnerPID", 0))
         if pid == _OWN or int(w.get("kCGWindowLayer", 0)) != 0 or float(w.get("kCGWindowAlpha", 1)) < 0.05:
             continue
@@ -107,6 +117,31 @@ def page_text(pid: int) -> str:
     return "\n".join(out)[:20000]
 
 
+def pdf_text(pid: int, max_pages: int = 30) -> str:
+    """The text of the PDF open in the front window (its file, from Accessibility's AXDocument), all pages."""
+    copy, create_app, *_ = _ax()
+
+    def attr(e, a):
+        err, v = copy(e, a, None)
+        return v if err == 0 else None
+
+    try:
+        win = attr(create_app(pid), "AXFocusedWindow") or attr(create_app(pid), "AXMainWindow")
+        doc = str(attr(win, "AXDocument") or "") if win is not None else ""
+        if not doc.lower().endswith(".pdf"):
+            return ""
+        from urllib.parse import unquote, urlparse
+
+        path = unquote(urlparse(doc).path) if doc.startswith("file:") else doc
+        from pypdf import PdfReader
+
+        reader = PdfReader(path)
+        return "\n".join((p.extract_text() or "") for p in reader.pages[:max_pages])[:30000]
+    except Exception as exc:  # noqa: BLE001
+        log.info("couldn't read the PDF: %s", exc)
+        return ""
+
+
 def front_document(blocked=lambda title, app: False) -> dict:
     """{"app", "title", "pid", "text"} of the document in front ("" text if it can't be read that way)."""
     owner = front_window_owner()
@@ -123,6 +158,10 @@ def front_document(blocked=lambda title, app: False) -> dict:
         area, text = None, ""
     # editable: there's a box to type the answers into (a document, or a web worksheet's answer box)
     out = {"app": app, "title": title, "pid": pid, "text": text[:20000], "editable": area is not None}
+    pdf = pdf_text(pid)  # a PDF worksheet (Preview, Acrobat...): every page, word for word, not just what's showing
+    if pdf:
+        out.update({"page_text": pdf, "editable": False, "pdf": True})
+        return out
     if len(text.split()) < 25:
         try:  # a web worksheet: the questions are on the page around the (empty) answer box
             out["page_text"] = page_text(pid)

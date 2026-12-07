@@ -324,6 +324,7 @@ class ScreenService:
         for el in els[:limit]:
             eid = self.elements.add(el)
             out.append({"id": eid, "name": el.name, "role": el.role, "rect": el.rect.as_list(),
+                        **({"value": el.value} if getattr(el, "value", "") and not el.is_password else {}),
                         **({"password_field": True} if el.is_password else {}),
                         **({"disabled": True} if not el.enabled else {})})
         return out

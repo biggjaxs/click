@@ -41,6 +41,28 @@ def _wait_for_click_mac(area: Rect, timeout: float, killed, interrupt=None) -> b
         time.sleep(0.05)
     return False
 
+def _on_screen(x: float, y: float, rect) -> tuple[float, float]:
+    """A click point the mouse can actually reach: macOS keeps the pointer on a display, so a point past the screen
+    edge (the middle of a very tall text area) would look like 'the user moved the mouse'. Keep it inside the element
+    and inside the screen."""
+    try:
+        import Quartz
+
+        err, ids, n = Quartz.CGGetDisplaysWithPoint((x, y), 4, None, None)
+        if n:
+            return x, y
+        b = Quartz.CGDisplayBounds(Quartz.CGMainDisplayID())
+        sx0, sy0 = b.origin.x + 4, b.origin.y + 30
+        sx1, sy1 = b.origin.x + b.size.width - 4, b.origin.y + b.size.height - 8
+        x0, y0 = max(rect.x, sx0), max(rect.y, sy0)
+        x1, y1 = min(rect.x + rect.w, sx1), min(rect.y + rect.h, sy1)
+        if x1 > x0 and y1 > y0:
+            return (x0 + x1) // 2, (y0 + y1) // 2
+        return min(max(x, sx0), sx1), min(max(y, sy0), sy1)
+    except Exception:  # noqa: BLE001
+        return x, y
+
+
 class ActionError(RuntimeError):
     pass
 
@@ -100,6 +122,15 @@ class Actions:
             rect = self.screen.element_rect(a["element_id"])
             el = self.screen.elements.get(a["element_id"])
             cx, cy = rect.center
+            win = self.platform.window_at(rect.x + 2, rect.y + 2) or self.platform.window_at(cx, cy)
+            if win and not win.rect.contains(cx, cy):  # a tall text area: click the middle of the part you can see
+                x0, y0 = max(rect.x, win.rect.x), max(rect.y, win.rect.y)
+                x1 = min(rect.x + rect.w, win.rect.x + win.rect.w)
+                y1 = min(rect.y + rect.h, win.rect.y + win.rect.h)
+                if x1 > x0 and y1 > y0:
+                    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+            if sys.platform == "darwin":
+                cx, cy = _on_screen(cx, cy, rect)
             return cx, cy, rect, el.name if el else ""
         if a.get("x") is not None and a.get("y") is not None:
             return float(a["x"]), float(a["y"]), None, ""
@@ -220,7 +251,10 @@ class Actions:
         if self.killed.is_set():
             raise Stopped("Stopped by the kill switch. Everything is paused.")
         self.bridge.indicator.emit("control", True)
-        return self.mouse.position
+        first = self.mouse.position
+        time.sleep(0.03)
+        second = self.mouse.position  # the first read can be stale on macOS (see click)
+        return second if math.hypot(second[0] - first[0], second[1] - first[1]) > 0 else first
 
     def _user_moved(self, expected: tuple[float, float]) -> bool:
         pos = self.mouse.position
@@ -241,7 +275,15 @@ class Actions:
         try:
             self.mouse.position = (x, y)
             time.sleep(0.04)
+            for i in range(10):  # macOS sometimes reports the OLD position for a moment right after a move
+                if not self._user_moved((x, y)):
+                    break
+                if i == 5:
+                    self.mouse.position = (x, y)  # one more nudge; a real hand on the mouse still wins
+                time.sleep(0.04)
             if self._user_moved((x, y)) or self.killed.is_set():
+                log.info("click stopped: wanted (%s, %s), mouse reads %s, killed=%s", x, y, self.mouse.position,
+                         self.killed.is_set())
                 raise Stopped("You moved your mouse, so Roxxe stopped and let go.")
             self.mouse.click(Button.right if a.get("button") == "right" else Button.left, 2 if a.get("double") else 1)
             time.sleep(0.05)
@@ -291,8 +333,19 @@ class Actions:
 
     async def press_keys(self, a: dict) -> dict:
         keys = str(a.get("keys", ""))
-        combo = parse_keys(keys)
-        if risky_keys(keys):
+        if sys.platform == "darwin":  # the Mac key table (macinput) knows more keys, like the number pad
+            from . import macinput
+
+            bad = [p for p in (q.strip("<>") for q in keys.lower().replace(" ", "").split("+") if q)
+                   if p not in macinput.KEYCODES and p not in macinput.MODS]
+            if bad:
+                raise ActionError(f"Unknown key '{bad[0]}'.")
+            combo = []
+        else:
+            combo = parse_keys(keys)
+        search_enter = (a.get("search_submit") and keys.lower().strip() in ("return", "enter")
+                        and getattr(self.platform, "focused_is_search_box", lambda: False)())
+        if risky_keys(keys) and not search_enter:  # Return in a search box only runs the search
             a = {**a, "risk": "high"}
         aw = self.platform.active_window()
         if aw and is_blocked(aw.title, aw.app, self.settings["blocklist"]):

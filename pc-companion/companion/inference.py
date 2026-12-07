@@ -168,6 +168,12 @@ class Inference:
         # an app on a processor-only Mac). The "code_model" setting picks another (e.g. "qwen2.5:3b" for speed).
         code_model = next((m for m in (self.settings.get("code_model"), "qwen3.5:4b", "qwen2.5-coder:3b")
                            if m and (m in inst or f"{m}:latest" in inst)), None)
+        # big: the smartest model that still answers in seconds (Qwen3.5 4B, it can also see pictures) for screen steps
+        # the quick model got stuck on and for homework explanations. The "big_model" setting picks another.
+        big_model = next((m for m in (self.settings.get("big_model"), "qwen3.5:4b") if m and (m in inst or f"{m}:latest" in inst)),
+                         None)
+        if role in ("big", "big_vision"):
+            role, code_model = "code", big_model  # same model choice path as code (falls back to the 3B)
         model = (code_model or self.medium_model() or self.models["chat"]) if role == "code" else \
             self.models["vision"] if role == "vision" else (
             (self.smart_model() or self.models["chat"]) if role == "smart" else

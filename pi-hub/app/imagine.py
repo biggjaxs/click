@@ -269,7 +269,9 @@ YES = re.compile(r"^\s*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|let'?s\s+(?:go|do\s+it
 # ---- homework -----------------------------------------------------------------------------------------------------------
 _HOMEWORK = re.compile(
     r"\b(?:do|finish|complete|answer|solve|work\s+out|help\s+me\s+(?:with|do|finish))\s+(?:all\s+)?(?:of\s+)?"
-    r"(?:my|this|the|these|those)\s+(?:math\s+|maths\s+|science\s+|english\s+|history\s+)?"
+    r"(?:my|this|the|these|those)\s+(?:(?:math|maths|science|english|history|biology|bio|chemistry|chem|physics|"
+    r"spanish|french|german|social\s+studies|geography|earth\s+science|algebra|geometry|calc(?:ulus)?|economics|econ|"
+    r"health|ela|reading|government|civics|psych(?:ology)?|computer\s+science|ap\s+\w+)\s+)?"
     r"(?:homework|hw|homeworks|worksheet|assignment|questions?|problems?|exercises?|quiz)\b", re.I)
 
 

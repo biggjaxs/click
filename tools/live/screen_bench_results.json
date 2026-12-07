@@ -1,0 +1,63 @@
+{
+ "when": "2026-12-07 05:40",
+ "score": 5,
+ "of": 7,
+ "results": [
+  {
+   "n": 6,
+   "task": "click the Random article link",
+   "pass": true,
+   "s": 42.89,
+   "answer": "1. Opened \u201cnavigation\u201d to look for \u201cRandom article\u201d\n2. Clicked \u201cArticle\u201d\n\nI got stuck: I couldn't find a way to do that on this screen. Try saying exactly which button or box to use.",
+   "errors": []
+  },
+  {
+   "n": 8,
+   "task": "click the View history tab",
+   "pass": true,
+   "s": 3.06,
+   "answer": "1. Clicked \u201cView history\u201d\n\nDone.",
+   "errors": []
+  },
+  {
+   "n": 9,
+   "task": "click the Talk tab",
+   "pass": true,
+   "s": 3.21,
+   "answer": "1. Clicked \u201cTalk\u201d\n\nDone.",
+   "errors": []
+  },
+  {
+   "n": 12,
+   "task": "calculate 12*7 in calculator",
+   "pass": false,
+   "s": 34.76,
+   "answer": "Typed 12*7 into Calculator.",
+   "errors": []
+  },
+  {
+   "n": 16,
+   "task": "click the Images tab",
+   "pass": true,
+   "s": 4.8,
+   "answer": "1. Clicked \u201cImages\u201d\n\nDone.",
+   "errors": []
+  },
+  {
+   "n": 17,
+   "task": "click on the first result",
+   "pass": true,
+   "s": 82.6,
+   "answer": "1. Clicked \u201ccreate a draft and submit it for review\u201d\n2. Clicked \u201cIgneous rock types\u201d\n3. Clicked \u201cWikipedia The Free Encyclopedia\u201d\n4. Clicked \u201cSearch\u201d\n5. Clicked \u201cEnglish\u201d\n\nI got stuck: I couldn't find a way to do that on this screen. Try saying exactly which button or box to use.",
+   "errors": []
+  },
+  {
+   "n": 19,
+   "task": "type hello from roxxe in the text box",
+   "pass": false,
+   "s": 47.26,
+   "answer": "1. Typed \u201chello\u201d\n\nDone.",
+   "errors": []
+  }
+ ]
+}

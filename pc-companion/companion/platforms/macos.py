@@ -96,6 +96,25 @@ def _role_name(role: str) -> str:
     return (role or "").removeprefix("AX")
 
 
+def _child_text(el, depth: int = 0) -> str:
+    """The words inside a web link or button (its AXStaticText children), up to a few levels down."""
+    if depth > 3:
+        return ""
+    bits = []
+    for c in (_attr(el, "AXChildren") or [])[:6]:
+        if (_attr(c, "AXRole") or "") == "AXStaticText":
+            v = _attr(c, "AXValue") or ""
+            if v:
+                bits.append(str(v).strip())
+        else:
+            t = _attr(c, "AXTitle") or _attr(c, "AXDescription") or _child_text(c, depth + 1)
+            if t:
+                bits.append(str(t).strip())
+        if sum(len(b) for b in bits) > 80:
+            break
+    return " ".join(b for b in bits if b)[:120]
+
+
 class MacPlatform(Platform):
     name = "macos"
 
@@ -151,16 +170,23 @@ class MacPlatform(Platform):
                 continue
             role = _attr(el, "AXRole") or ""
             name = (_attr(el, "AXTitle") or _attr(el, "AXDescription") or _attr(el, "AXHelp") or "")
-            if not name and role in ("AXTextField", "AXTextArea"):
+            if not name and role in ("AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"):
                 name = _attr(el, "AXPlaceholderValue") or ""
-            if not name and role not in ("AXButton", "AXTextField", "AXCheckBox", "AXPopUpButton", "AXMenuItem"):
+            if not name and role in ("AXLink", "AXButton", "AXTab", "AXRadioButton", "AXCell", "AXRow"):
+                name = _child_text(el)  # web links/buttons: the words are inside them (a text child)
+            if not name and role not in ("AXButton", "AXTextField", "AXTextArea", "AXCheckBox", "AXPopUpButton",
+                                         "AXMenuItem", "AXComboBox", "AXSearchField"):
                 continue
             rect = _rect_of(el)
             if not rect or rect.w <= 1 or rect.h <= 1:
                 continue
             subrole = _attr(el, "AXSubrole") or ""
-            out.append(Element(name=str(name)[:120], role=_role_name(role), rect=rect,
-                               is_password=subrole == "AXSecureTextField", enabled=bool(_attr(el, "AXEnabled")),
+            value = ""
+            if role in ("AXTextField", "AXTextArea", "AXComboBox", "AXSearchField", "AXCheckBox", "AXRadioButton"):
+                v = _attr(el, "AXValue") if subrole != "AXSecureTextField" else ""  # never read passwords
+                value = str(v)[:80] if v is not None else ""
+            out.append(Element(name=str(name)[:120], role=_role_name(role), rect=rect, value=value,
+                               is_password=subrole == "AXSecureTextField", enabled=_attr(el, "AXEnabled") is not False,
                                window_title=window.title))
         return out
 
@@ -434,6 +460,27 @@ class MacPlatform(Platform):
             name = _attr(el, "AXTitle") or _attr(el, "AXDescription") or _attr(el, "AXValue") or ""
         return Element(name=str(name)[:120], role=_role_name(role), rect=rect,
                        is_password=(_attr(el, "AXSubrole") or "") == "AXSecureTextField")
+
+    def focused_is_search_box(self) -> bool:
+        """The typing focus is a search box (Return there just runs a search, it can't send anything)."""
+        try:
+            front = NSWorkspace.sharedWorkspace().frontmostApplication()
+            fpid = front.processIdentifier() if front else -1
+            if fpid <= 0 or fpid == _OWN_PID:
+                return False
+            el = _attr(AXUIElementCreateApplication(fpid), "AXFocusedUIElement")
+            if el is None:
+                return False
+            role, sub = _attr(el, "AXRole") or "", _attr(el, "AXSubrole") or ""
+            if sub == "AXSearchField" or role == "AXSearchField":
+                return True
+            if role not in ("AXTextField", "AXComboBox") or sub == "AXSecureTextField":
+                return False
+            name = " ".join(str(_attr(el, a) or "") for a in ("AXTitle", "AXDescription", "AXPlaceholderValue",
+                                                               "AXHelp", "AXIdentifier")).lower()
+            return any(k in name for k in ("search", "find", "address", "query"))
+        except Exception:  # noqa: BLE001 - if we can't tell, it asks like before
+            return False
 
     def focused_is_sensitive(self) -> bool:
         try:
