@@ -2263,6 +2263,14 @@ class Orchestrator:
                             " (You just repeated one. Pick two different layers.)")
                     raw = await ask(it["n"], q, hint + more, "fill")
                     ans["main"] = _hw.fill_blanks(q, raw)
+                if "____" in ans["main"]:  # a blank left empty: ask once more for every blank
+                    n_bl = len(re.findall(r"_{3,}", q))
+                    raw = await ask(it["n"], q, (hint + " " if hint else "") +
+                                    f"Give exactly {n_bl} answers separated by | (one for EACH blank), then || and why.",
+                                    "fill")
+                    better = _hw.fill_blanks(q, raw)
+                    if better.count("____") < ans["main"].count("____"):
+                        ans["main"] = better
             elif it["kind"] == "screenshot" and not it["parts"]:
                 ans["main"] = _hw.screenshot_tip(it, None, " ".join(memory))
             elif not it["parts"] or (q and _hw._ASKS.search(q) and it["kind"] != "research"):
