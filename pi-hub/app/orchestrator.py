@@ -23,7 +23,7 @@ import uuid
 from pathlib import Path
 
 from .extract import is_image
-from . import assist, imagine, buddy, crossapp, guides, language, quickmath, screenops, think
+from . import assist, imagine, buddy, crossapp, formatrules, guides, language, quickmath, screenops, think
 from .intents import SCREENISH, is_summon, mentions_clicky, point_target, strip_clicky
 from .llm import BackendUnavailable
 from .memory import estimate_tokens
@@ -673,6 +673,9 @@ class Orchestrator:
 
         # Pick the backend: the PC when it's connected, otherwise the Pi's backup model.
         backend = deps.pc_backend if deps.link.connected else deps.pi_backend
+        if quick is None and not pending_q and (typed_in or incognito) and deps.link.connected \
+                and not getattr(state, "nested", False):
+            text = await self._standalone(text, conversation_id, incognito_key)  # "how tall is it?" -> "...the Eiffel Tower?"
         recalled = {"core": [], "relevant": []}
         about_them = about_them_q(text) or bool(re.search(r"\b(?:last\s+time|earlier|yesterday)\b", text, re.I))
         if not incognito and (about_them or not self.fast):
@@ -683,7 +686,21 @@ class Orchestrator:
                 log.exception("recall failed")
 
         state.route = think.classify(text, follow_up=bool(typed_in))  # how much thinking this needs (see think.py)
+        from . import intent as _intent
+
+        asking = _intent.is_ask(text)  # a question or words for the chat: nothing may act on the screen for it
+        state.asking = asking
         point_note = quick
+        if point_note is None and _intent.kind(text) != "do":
+            from . import exact as _exact
+
+            ex = _exact.answer(text)  # spelling backwards, counting letters, patterns, dates: worked out, never guessed
+            if not ex and (asking or re.search(r"\b(?:shortcut|keyboard|hotkey)\b", text, re.I)):
+                from . import macfacts
+
+                ex = macfacts.shortcut_answer(text)  # "shortcut to copy on a Mac?": the real Mac keys, not Ctrl+C
+            if ex:
+                point_note = Reply(ex)
         final_text = None  # set when the shown answer is tidied at the end (see whole_sentences)
         lesson_q = re.match(r"^\(I'm in the lesson \"(?P<t>[^\"]*)\", on step (?P<n>\d+) of \d+: \"(?P<s>[^\"]*)\"\. "
                             r"Answer briefly about this step\.\)\s*(?P<q>.+)$", text, re.S)
@@ -724,7 +741,7 @@ class Orchestrator:
             from . import extras
 
             point_note = await extras.handle(self, text, send, conversation_id)  # features 40-60 (see extras.py)
-        if point_note is None and not incognito and backend.source == "pc":
+        if point_note is None and not incognito and backend.source == "pc" and not asking:
             point_note = await self._jobs_flow(text, send, conversation_id, attach_text)  # job applications
         if point_note is None and not incognito and (self.__dict__.get("_quiz", {}).get(conversation_id or 0)):
             point_note = await self._quiz_answer(text, conversation_id)  # an answer to the practice test going on
@@ -734,11 +751,11 @@ class Orchestrator:
             kind = study.wants(text)
             if kind:
                 point_note = await self._study(kind, text, send, conversation_id)  # flashcards / practice test
-        if point_note is None and backend.source == "pc":
+        if point_note is None and backend.source == "pc" and not asking:
             point_note = await self._deals(text, send)  # coupons at checkout, cheaper prices
-        if point_note is None and backend.source == "pc":
+        if point_note is None and backend.source == "pc" and not asking:
             point_note = await self._build_site(text, send)  # Roxxe builds the website/logo itself, opens it in Safari
-        if point_note is None and backend.source == "pc":
+        if point_note is None and backend.source == "pc" and not asking:
             point_note = await self._web_build(text, send, conversation_id, state)  # real sites/tools, via Safari
         if point_note is None and backend.source == "pc":
             from . import coding
@@ -746,7 +763,8 @@ class Orchestrator:
             ckind = coding.wants(text)
             if ckind:
                 point_note = await self._coding(ckind, text, send)  # small programs, one-page sites, fix/explain
-        if point_note is None and backend.source == "pc" and not getattr(state, "nested", False) and self._agent_ok(text):
+        if point_note is None and backend.source == "pc" and not asking and not getattr(state, "nested", False) \
+                and self._agent_ok(text):
             from . import agent as _agent
 
             if _agent.rule_plan(text) or (_agent._YT.search(text) and _agent._FIND.search(text)):
@@ -755,7 +773,7 @@ class Orchestrator:
             point_note = await self._weather(text, conversation_id)  # real weather, never guessed
         if point_note is None and not getattr(state, "nested", False):
             point_note = await self._clarify_if_needed(text, conversation_id, send)  # ask instead of guessing
-        if point_note is None and backend.source == "pc":
+        if point_note is None and backend.source == "pc" and not asking:
             point_note = await self._find_duplicates(text)  # "find duplicate files": list them, move nothing
         if point_note is None and backend.source == "pc" and SCREEN_WHAT_RE.match(text) \
                 and not deps.link.capabilities.get("vision_in_chat"):  # Macs that see pictures use the screenshot
@@ -787,12 +805,13 @@ class Orchestrator:
                 point_note = Reply(known)
             elif think.statement_ack(text) and deps.permissions.enabled("memory_saving"):
                 point_note = Reply(think.statement_ack(text))  # "my dog's name is Biscuit": saved right after this
-            elif think.asks_about_me(text) and not RECALL_RE.search(text):
+            elif think.asks_about_me(text) and not RECALL_RE.search(text) and not self._told_in_chat(
+                    think.asks_about_me(text), conversation_id, incognito_key):
                 # about them, and nothing saved: say so (the small AI would guess, or claim it "saw" something)
                 what = think.asks_about_me(text)
                 tip = f" (for example \u201c{what.replace('your ', 'my ', 1)} is \u2026\u201d)" if what.startswith("your ") else ""
                 point_note = Reply(f"I don't know {what} yet. Tell me{tip} and I'll remember it.")
-        if point_note is None and backend.source == "pc":
+        if point_note is None and backend.source == "pc" and not asking:
             point_note = await self._skills_talk(text, send)  # recording / saved skills
         if point_note is None and re.match(r"^\s*(?:suggest|recommend|any ideas for)\s+(?:a\s+|some\s+)?routines?\b", text, re.I):
             from . import profile
@@ -888,23 +907,25 @@ class Orchestrator:
                 point_note = Reply(f"Done: it's back, on your Desktop ({res.get('restored_to', '').split('/')[-1]}).")
             except Exception as exc:  # noqa: BLE001
                 point_note = Reply(f"I couldn't take it out of the Trash: {exc}")
-        if point_note is None and backend.source == "pc" and (crossapp.parse_cross(text) or crossapp.parse_research(text)):
+        if point_note is None and backend.source == "pc" and not asking and (crossapp.parse_cross(text) or
+                                                                             crossapp.parse_research(text)):
             point_note = await self._cross_app(text, send)  # moving information between apps / research to a sheet
-        if point_note is None and backend.source == "pc":
+        if point_note is None and backend.source == "pc" and not asking:
             point_note = await self._terminal_lesson(text, send, state)  # typing lessons for Terminal
         if point_note is None and backend.source == "pc":
             from . import extras as _ex
 
-            if not _ex.answer_not_lesson(deps.db, text):
+            if not _ex.answer_not_lesson(deps.db, text) and not asking:
                 point_note = await self._guide(text, send)  # "show me how to send an email": a guided lesson
         if point_note is None and backend.source == "pc" and mentions_clicky(text):
             point_note = await self._summon_clicky(text, send)
-        if point_note is None and backend.source == "pc" and not getattr(state, "nested", False) and self._agent_ok(text):
+        if point_note is None and backend.source == "pc" and not asking and not getattr(state, "nested", False) \
+                and self._agent_ok(text):
             from . import agent as _agent
 
             if _agent.is_big_task(text) and not language.plan(text, language.DialogState()):
                 point_note = await self._big_task(text, send, conversation_id, state)  # AI-planned bigger jobs
-        if point_note is None:
+        if point_note is None and not asking:
             point_note = await self._direct_task(text, send, conversation_id,
                                                  preapproved=bool(getattr(state, "routine", False))) \
                 if backend.source == "pc" else None
@@ -945,6 +966,21 @@ class Orchestrator:
             if trimmed != answer:  # a short answer that ran out of room mid-sentence: end on the last full sentence
                 answer = trimmed
                 final_text = trimmed
+        rules = formatrules.parse(self._orig_text or text) if answer and not state.cancel.is_set() else {}
+        if rules:  # "only yes or no", "exactly 3, one per line", "all capitals": make sure the answer obeys
+            fixed = formatrules.fix(answer, rules)
+            problems = formatrules.check(fixed, rules)
+            if problems and deps.link.connected:
+                try:
+                    again = await asyncio.wait_for(self._small_model(
+                        formatrules.reask_prompt(self._orig_text or text, fixed, problems), 300, role="medium"), 40)
+                    again = formatrules.fix(again, rules)
+                    if again and len(formatrules.check(again, rules)) < len(problems):
+                        fixed = again
+                except Exception:  # noqa: BLE001 - keep the best we have
+                    pass
+            if fixed and fixed != answer:
+                answer = final_text = fixed
 
         total_ms = int((time.perf_counter() - t_start) * 1000)
         meta = {"source": source, "model": model, "tools": tool_log["calls"], "images": tool_log["images"],
@@ -2032,6 +2068,39 @@ class Orchestrator:
             elif st.get("skill") in ("play_music", "new_note", "search_web", "open_url"):
                 return False
         return True
+
+    def _told_in_chat(self, what: str, conv, incognito_key) -> bool:
+        """'your dog's name': did they say something about their dog earlier in this chat? (then the AI answers from
+        the conversation instead of 'I don't know')"""
+        words = [w for w in re.findall(r"[a-z]{3,}", (what or "").lower()) if w not in ("your", "name", "the", "what")]
+        if not words or not (conv or incognito_key):
+            return False
+        said = [str(m["content"]).lower() for m in self._history(conv, incognito_key)[:-1] if m.get("role") == "user"]
+        return any(re.search(rf"\b{re.escape(w)}", s) for w in words for s in said[-12:])
+
+    async def _standalone(self, text: str, conv, incognito_key) -> str:
+        """A follow-up ("what else did he write?") rewritten so it makes sense alone, for every feature that reads it."""
+        from . import followup
+        from . import intent as _intent
+
+        if not followup.needs_context(text) or _intent.kind(text) == "do":
+            return text
+        hist = self._history(conv, incognito_key)
+        if hist and hist[-1].get("role") == "user":
+            hist = hist[:-1]  # the message being answered (already saved)
+        prompt = followup.build_prompt(hist, text)
+        if not prompt:
+            return text
+        try:
+            out = await asyncio.wait_for(self._small_model(prompt, 60, role="medium"), 25)
+        except Exception:  # noqa: BLE001 - keep their words
+            return text
+        new = followup.clean(out, text)
+        if new:
+            log.info("follow-up rewritten")
+            self._turn_text = new
+            return new
+        return text
 
     async def _small_model(self, prompt: str, n: int = 300, role: str = "medium", fmt=None, show=None) -> str:
         out = []
@@ -4458,6 +4527,8 @@ class Orchestrator:
 
     def _lean_system(self) -> str:
         """Roxxe's short standing instructions for everyday questions (the same all day, so the model keeps them)."""
+        from . import macfacts
+
         today = dt.date.today()
         if getattr(self, "_lean_day", None) != today:
             name = self.deps.db.get_setting("assistant_name", "") or "Roxxe"
@@ -4466,7 +4537,7 @@ class Orchestrator:
                 f"{today.strftime('%A, %B %-d, %Y')}. Answer the user's message directly and correctly in 1-3 short "
                 "sentences of plain, everyday words (more only if they ask for detail or steps). Understand casual talk, "
                 "slang and typos. Never make up facts, prices, scores or recent events: if something may have changed "
-                "after 2024, say you can look it up. Don't say you are an AI language model.")
+                "after 2024, say you can look it up. Don't say you are an AI language model. " + macfacts.SYSTEM_NOTE)
             self._lean_day = today
         return self._lean_text
 

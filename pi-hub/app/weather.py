@@ -26,8 +26,19 @@ _CODES = {0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "cloudy", 45: "f
 _DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
+_GENERAL = re.compile(r"\b(?:boil\w*|freez\w*|melt\w*|difference|between|climate|average|celsius|fahrenheit|kelvin|"
+                      r"planet|sun'?s|surface|body|oven|cook\w*|water|science|define|definition|mean(?:s|ing)?|causes?|"
+                      r"why|explain|history|record|hottest|coldest|ever|absolute|convert)\b", re.I)
+_NOW = re.compile(r"\b(?:today|tonight|tomorrow|tmrw|tmr|outside|right\s+now|this\s+(?:week|weekend|morning|afternoon|"
+                  r"evening)|forecast|forcast|jacket|coat|umbrella|sweater|hoodie|sunscreen|shorts|here)\b", re.I)
+
+
 def is_weather(text: str) -> bool:
-    return bool(_ASK.search(text or ""))
+    """The weather where you are (or a named city), not a science question that mentions temperature or climate."""
+    t = text or ""
+    if not _ASK.search(t):
+        return False
+    return not (_GENERAL.search(t) and not _NOW.search(t))
 
 
 def place_in(text: str) -> str:

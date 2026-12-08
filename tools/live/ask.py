@@ -45,6 +45,8 @@ async def ask_one(ws, text: str, conv: int | None, brief: bool, timeout: float) 
         elif kind == "error":
             errors.append(ev.get("message"))
         elif kind == "done":
+            if ev.get("final_text"):
+                answer = ev["final_text"]  # the app replaces the streamed words with this tidied answer
             break
         elif kind not in ("status",):
             others.append({k: (str(v)[:200]) for k, v in ev.items()})

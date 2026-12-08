@@ -37,7 +37,9 @@ _REASONING = re.compile(
     r"(?:mother|father|parents?)\s+has\s+\w+\s+(?:daughters|sons|children|kids)|what\s+place\s+are\s+you|"
     r"how\s+long\s+(?:for|would\s+it\s+take)\s+\d+\s+\w+\s+to|true\s+or\s+false|is\s+it\s+possible|"
     r"what\s+am\s+i\b|who\s+am\s+i\b(?!\s+(?:talking|speaking))|cost\s+\$?\d.*more\s+than|add\s+up\s+to|"
-    r"one\s+of\s+them\s+is\s+not|how\s+is\s+that\s+possible|what\s+weighs\s+more)\b", re.I)
+    r"one\s+of\s+them\s+is\s+not|how\s+is\s+that\s+possible|what\s+weighs\s+more|all\s+but\s+\w+|turns?\s+(?:left|right)|"
+    r"facing\s+(?:north|south|east|west)|(?:is|are)\s+\w+\s+(?:older|younger|taller|shorter|faster|bigger)\s+than|"
+    r"if\s+.+,\s+(?:is|are|does|do|can)\s+|what\s+(?:has|is)\s+.+\s+but\s+(?:no|can'?t|cannot))\b", re.I)
 _FACT = re.compile(r"^\W*(?:what|who|when|where|which|how\s+many|how\s+much|how\s+tall|how\s+far|how\s+old|"
                    r"how\s+long|how\s+big|what's|whats|who's|whos|name\s+(?:the|a))\b", re.I)
 _PERSONAL = re.compile(r"\b(?:my|mine|i|i'm|im|me|i've|i'd)\b", re.I)
@@ -115,14 +117,18 @@ def classify(text: str, follow_up: bool = False) -> str:
     else:
         personal_ok = True
     personal = bool(_PERSONAL.search(t))
-    if personal_ok and _SAW.search(t) and _FACT.match(t):
-        return "personal"
+    if personal_ok and personal and _SAW.search(t) and _FACT.match(t):
+        return "personal"  # "what was that site I saw?" (needs I/my/me: "what was the cause of the Civil War" isn't)
     if personal_ok and personal and _FACT.match(t) and not re.search(r"\b(?:should|can|could|do|how\s+do)\s+i\b", t, re.I) \
             and not re.search(r"\b(?:good|best|nice|cool|cheap|ideas?|suggest\w*|recommend\w*|gift|present|for\s+my|to\s+my|"
                               r"with\s+my|help\s+(?:me|my))\b", t, re.I):
         return "personal"  # "what's my dog's name" (asks what Roxxe knows), not "what's a good gift for my mom"
     if _EXPLAIN.search(t):
         return "explain"
+    dm = re.match(r"^\W*(?:what\s+(?:is|are)|what'?s|whats)\s+(?:a\s+|an\s+)?[a-z][a-z-]+(?:\s+[a-z][a-z-]+)?\s*[?.!]", t, re.I)
+    if dm and not _PERSONAL.search(dm.group(0)) and not re.search(
+            r"\d|\b(?:time|date|day|weather|up|new|good|wrong|it|this|that|going\s+on|happening)\b", dm.group(0), re.I):
+        return "explain"  # "what is photosynthesis?": a definition needs a sentence or two, not a 20-word fact
     if _FACT.match(t) and len(t.split()) <= 14 and not personal and not _CHATTY.search(t):
         # "how tall is it?" right after a question: the fast model already has this conversation in memory
         return "followup" if follow_up and _FOLLOW.search(t) else "fact"
@@ -491,6 +497,7 @@ def pal_answer(raw: str, question: str = "") -> str | None:
 # ---- puzzles: a few hidden lines of thinking, then the answer ---------------------------------------------------
 REASON_PROMPT = """Solve the question. Read every word: puzzles often hide the answer in the wording.
 Think it through in at most 3 short lines, then write 'Answer:' and the answer in one short, friendly sentence.
+If it is a yes-or-no question, the answer starts with Yes or No. Check your thinking once before you answer.
 Examples of careful thinking:
 Q: Which is longer, a meter of rope or a meter of ribbon? -> Both are one meter. Answer: They're the same length.
 Q: What day is three days after Friday? -> Saturday, Sunday, Monday. Answer: Monday.
