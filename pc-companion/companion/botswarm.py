@@ -13,11 +13,11 @@ import math
 import time
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QRadialGradient, QRegion
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QRadialGradient, QRegion
 from PySide6.QtWidgets import QApplication, QToolTip, QWidget
 
 MINI = 28            # a mini orb's size
-RING = 62            # how far they float from the middle of the big orb
+RING = 66            # how far they float from the middle of the big orb
 PAD = 22
 SPAN_MAX = 250       # degrees of arc they may spread over
 
@@ -26,7 +26,7 @@ def arc_angles(n: int, facing: float, t: float = 0.0) -> list[float]:
     """Where each of n bots sits (degrees), spread on an arc centred on `facing`, drifting gently with time t."""
     if n <= 0:
         return []
-    step = min(34.0, SPAN_MAX / max(1, n - 1)) if n > 1 else 0.0
+    step = min(42.0, SPAN_MAX / max(1, n - 1)) if n > 1 else 0.0
     start = facing - step * (n - 1) / 2
     return [start + i * step + 5.0 * math.sin(t * 0.45 + i * 1.3) for i in range(n)]
 
@@ -50,12 +50,14 @@ class BotSwarm(QWidget):
         self.flash: dict[str, float] = {}     # bot id -> when it finished something (a little glow)
         self.born: dict[str, float] = {}      # bot id -> when it appeared (pop-in)
         self._spots: list[tuple[QPointF, dict]] = []
-        self._t0 = time.time()
+        self._t0 = time.monotonic()
         self._shown = 0.0                     # fades with the orb
         self._hover: str | None = None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
-        self.timer.start(40)
+        self.timer.start(16)     # 60 frames a second: they glide, never step
+        self._ang: dict[str, float] = {}      # where each bot is now (eases toward where it should be)
+        self._mask_at = 0.0
 
     # ---- data from the hub -----------------------------------------------------------------------------------------
     def set_bots(self, bots: list[dict]) -> None:
@@ -98,20 +100,34 @@ class BotSwarm(QWidget):
             return
         c = self._orb_center()
         self.move(int(c.x() - self.width() / 2), int(c.y() - self.height() / 2))
-        t = time.time() - self._t0
+        now = time.monotonic()
+        dt = min(0.05, now - getattr(self, "_last_t", now - 0.016))
+        self._last_t = now
+        t = now - self._t0
         local = QPointF(self.width() / 2, self.height() / 2)
         spots = []
+        ease = 1 - math.exp(-dt * 4.0)  # glide to a new place over about half a second (a new bot, a moved orb)
         for ang, bot in zip(arc_angles(len(self.bots), self._facing(c), t), self.bots):
-            r = RING + 2.5 * math.sin(t * 1.4 + hash(bot.get("id")) % 7)
-            p = local + QPointF(r * math.cos(math.radians(ang)), r * math.sin(math.radians(ang)))
+            bid = bot.get("id")
+            cur = self._ang.get(bid, ang)
+            diff = (ang - cur + 180) % 360 - 180  # the short way round
+            cur += diff * ease
+            self._ang[bid] = cur
+            seed = (sum(map(ord, str(bid))) % 17) / 3.0
+            r = RING + 2.5 * math.sin(t * 1.2 + seed)  # a gentle float in and out
+            a = math.radians(cur)
+            p = local + QPointF(r * math.cos(a), r * math.sin(a) + 1.5 * math.sin(t * 1.7 + seed))
             spots.append((p, bot))
         self._spots = spots
-        region = QRegion()
-        for p, _ in spots:
-            region = region.united(QRegion(QRect(int(p.x() - MINI / 2 - 2), int(p.y() - MINI / 2 - 2), MINI + 4, MINI + 4),
-                                           QRegion.Ellipse))
-        if not region.isEmpty():
-            self.setMask(region)
+        if now - self._mask_at > 0.1:  # only the bots take clicks (with room to float until the next update)
+            self._mask_at = now
+            region = QRegion()
+            for p, _ in spots:
+                pad = MINI / 2 + 7
+                region = region.united(QRegion(QRect(int(p.x() - pad), int(p.y() - pad), int(2 * pad), int(2 * pad)),
+                                               QRegion.Ellipse))
+            if not region.isEmpty():
+                self.setMask(region)
         if not self.isVisible():
             self.show()
         self.update()
@@ -144,7 +160,7 @@ class BotSwarm(QWidget):
             g.setColorAt(1.0, col.darker(150))
             p.setPen(QPen(QColor(255, 255, 255, 70), 1))
             p.setBrush(g)
-            p.drawEllipse(pt, size / 2, size / 2)
+            p.drawPath(self._drop(pt, size / 2, now + (sum(map(ord, str(bid))) % 11)))
             f = QFont("Apple Color Emoji")
             f.setPixelSize(max(6, int(size * 0.5)))
             p.setFont(f)
@@ -152,6 +168,21 @@ class BotSwarm(QWidget):
             p.drawText(QRectF(pt.x() - size / 2, pt.y() - size / 2, size, size), Qt.AlignCenter,
                        str(bot.get("emoji") or "🤖"))
         p.end()
+
+    @staticmethod
+    def _drop(c: QPointF, r: float, t: float) -> QPainterPath:
+        """A little liquid drop: round, with a soft wave drifting round its edge (one smooth curve)."""
+        n, pts = 20, []
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            rr = r * (1 + 0.05 * math.sin(3 * a + t * 1.6) + 0.035 * math.sin(2 * a - t * 1.1))
+            pts.append(QPointF(c.x() + rr * math.cos(a), c.y() + rr * math.sin(a)))
+        path = QPainterPath(pts[0])
+        for i in range(n):
+            p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+            path.cubicTo(p1 + (p2 - p0) / 6.0, p2 - (p3 - p1) / 6.0, p2)
+        path.closeSubpath()
+        return path
 
     # ---- mouse -----------------------------------------------------------------------------------------------------
     def _at(self, pos) -> dict | None:

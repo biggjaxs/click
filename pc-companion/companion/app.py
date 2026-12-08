@@ -787,7 +787,11 @@ class App:
             return
         if not self.ask.isVisible():
             self.ask.toggle(self.bubble)
-        self.ask.input.setText(f"@{bot.get('name', '')} ")
+        if bot.get("conversation_id"):  # its own chat: everything typed goes to the bot
+            self.ask.talk_to(bot["conversation_id"], f"{bot.get('emoji', '')} {bot.get('name', '')}".strip())
+            self.ask.input.clear()
+        else:
+            self.ask.input.setText(f"@{bot.get('name', '')} ")
         self.ask.input.setFocus()
         self.ask.input.end(False)
 

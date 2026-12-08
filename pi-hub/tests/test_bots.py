@@ -93,3 +93,21 @@ def test_emoji_follows_the_subject_not_word_pieces():
     assert bots.pick_emoji("a bot that tells jokes") == "😂"
     assert bots.pick_emoji("function benefit today already") == "🤖"
     assert bots.pick_emoji("cat facts") == "🐾"
+
+
+def test_missions_and_own_chat():
+    assert bots.mission_of("Find 10 local businesses that could hire my web design business in Minneapolis") == "leads"
+    assert bots.mission_of("Find new customers for my bakery") == "leads"
+    assert bots.mission_of("Research my competitors in lawn care in St Paul") == "research"
+    assert bots.mission_of("Look up the current best price for AirPods Pro") == "watch"
+    assert bots.mission_of("find fun events in duluth this weekend") == "find"
+    assert bots.mission_of("Quiz me on spanish verbs") == "chat"
+    db = FakeDB()
+    b = bots.make(db, {"name": "Client Finder", "job": "find clients for my lawn care business in St Paul"})
+    assert b["mission"] == "leads" and b["web"]  # task bots always use the web
+    bots.set_field(db, b["id"], conversation_id=42)
+    assert bots.by_conversation(db, 42)["id"] == b["id"] and bots.by_conversation(db, 7) is None
+    assert "own chat" in bots.intro(bots.find(db, "client finder"))
+    # editing keeps its chat
+    again = bots.make(db, {"id": b["id"], "name": "Lead Hunter", "job": "find clients for my lawn care business"})
+    assert again["conversation_id"] == 42

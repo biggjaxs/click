@@ -331,7 +331,15 @@ class QuickAsk(QWidget):
             self.hide()
 
     # ---- chatting ------------------------------------------------------------------------------------------------
+    def talk_to(self, conversation_id, name: str) -> None:
+        """Chat with one of your bots: messages go to its own chat (the hub sends them to the bot)."""
+        if self.conversation_id != conversation_id:
+            self._new()
+        self.conversation_id = conversation_id
+        self.input.setPlaceholderText(f"Talk to {name}…" if name else "Ask or tell Roxxe anything…")
+
     def _new(self):
+        self.input.setPlaceholderText("Ask or tell Roxxe anything…")
         self.conversation_id = None
         self.answer = ""
         while self.msgs.count() > 1:

@@ -968,7 +968,7 @@ async def delete_shortcut(key: str):
 async def list_bots():
     from . import bots
 
-    return {"bots": [bots.public(b) for b in bots.all_bots(S().db)], "templates": bots.TEMPLATES,
+    return {"bots": [bots.public(b) for b in bots.all_bots(S().db)], "templates": bots.TEMPLATES, "missions": bots.MISSIONS,
             "colors": bots.COLORS, "max": bots.MAX_BOTS}
 
 
@@ -977,7 +977,7 @@ async def save_bot(body: dict):
     """Create a bot, or update one (pass its id). The schedule can be {days, time} or words like 'every friday at 5pm'."""
     from . import bots
 
-    spec = {k: body.get(k) for k in ("id", "name", "emoji", "color", "job", "style", "web", "uses", "paused")}
+    spec = {k: body.get(k) for k in ("id", "name", "emoji", "color", "job", "style", "web", "uses", "paused", "mission")}
     if not str(spec.get("job") or "").strip():
         raise HTTPException(400, "Tell the bot what its job is.")
     sched = body.get("schedule")
@@ -992,8 +992,9 @@ async def save_bot(body: dict):
         bot = bots.make(S().db, spec)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    S().orchestrator.bot_chat_for(bot)  # every bot has its own chat
     await S().orchestrator._bots_changed()
-    return {"bot": bots.public(bot)}
+    return {"bot": bots.public(next((b for b in bots.all_bots(S().db) if b["id"] == bot["id"]), bot))}
 
 
 @app.delete("/api/bots/{bot_id}")
@@ -1020,8 +1021,8 @@ async def run_bot_now(bot_id: str, body: dict | None = None):
 
     reply = await o.run_bot(bot, str((body or {}).get("ask") or "")[:500], quiet)
     text = str(reply)
-    conv = o._new_conversation(f"{bot['emoji']} {bot['name']}")
-    o._save_message(conv, "assistant", text, {"source": "pc", "model": "bot"})
+    conv = o.bot_chat_for(bot)  # what it found goes in its own chat
+    o._save_message(conv, "assistant", text, {"source": "pc", "model": "bot", "bot": bot["id"]})
     return {"text": text, "conversation_id": conv, "bot": bots.public(
         next((b for b in bots.all_bots(S().db) if b["id"] == bot_id), bot))}
 

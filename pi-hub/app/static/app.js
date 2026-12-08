@@ -681,6 +681,11 @@ async function renderFeatures(content) {
 
 // ---------- Bots (your own little helpers; they also float as mini orbs around the orb) ----------
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MISSION_LABELS = { chat: ["Chat helper", "Talks with you: quizzes, coaching, advice", "💬"],
+  research: ["Researcher", "Searches, reads pages, writes a brief with sources (competitors, any topic)", "🔍"],
+  leads: ["Client finder", "Works out who'd buy from you and finds real businesses", "💼"],
+  find: ["Finder", "Finds a list of real places, products or events", "📍"],
+  watch: ["Price watcher", "Checks prices and where it's cheapest", "🏷️"] };
 const botOrb = (b, size = 44) => el("div", { class: "bot-orb", style: `--c:${b.color};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.48)}px` }, el("span", { text: b.emoji || "🤖" }));
 async function renderBots(content) {
   const d = await api("/api/bots");
@@ -695,7 +700,7 @@ async function renderBots(content) {
     try {
       const r = await api(`/api/bots/${b.id}/run`, { method: "POST", body: {} });
       const md = el("div", { class: "md" }); renderMarkdown(md, r.text);
-      out.replaceChildren(md, el("button", { class: "btn small", text: "Open as a chat", onclick: () => { closePanel(); openConversation(r.conversation_id); } }));
+      out.replaceChildren(md, el("button", { class: "btn small", text: `Open ${b.name}'s chat`, onclick: () => { closePanel(); openConversation(r.conversation_id); } }));
       loadConversations && loadConversations();
     } catch (e) { out.replaceChildren(el("p", { class: "help", text: e.message })); }
     card.classList.remove("running");
@@ -704,12 +709,14 @@ async function renderBots(content) {
     const c = el("div", { class: "bot-card", style: `--c:${b.color}` },
       el("div", { class: "bot-head" }, botOrb(b),
         el("div", { class: "bot-title" }, el("b", { text: b.name }),
-          el("small", { text: `${b.when}${b.web ? " · uses the web" : ""}${b.runs ? ` · ran ${b.runs}× (${ago(b.last_run)})` : ""}` }))),
+          el("small", { text: `${b.when}${b.runs ? ` · ran ${b.runs}× (${ago(b.last_run)})` : ""}` })),
+        el("span", { class: "bot-badge", text: (MISSION_LABELS[b.mission] || MISSION_LABELS.chat)[0] })),
       el("p", { class: "bot-job", text: b.job }),
       el("div", { class: "bot-actions" },
         el("button", { class: "btn primary small", text: "Run now", onclick: () => runBot(b, c) }),
-        el("button", { class: "btn small", text: "Chat", title: `Puts @${b.name} in the chat box`, onclick: () => {
-          closePanel(); const box = $("#input"); box.value = `@${b.name} `; box.focus(); } }),
+        el("button", { class: "btn small", text: "Open chat", title: `${b.name}'s own chat`, onclick: () => {
+          closePanel(); if (b.conversation_id) openConversation(b.conversation_id);
+          else { const box = $("#input"); box.value = `@${b.name} `; box.focus(); } } }),
         el("button", { class: "btn small", text: "Edit", onclick: () => openBuilder(b) }),
         el("button", { class: "btn small ghost", text: "Delete", onclick: async () => {
           if (!confirm(`Delete ${b.name}?`)) return; await api(`/api/bots/${b.id}`, { method: "DELETE" }); toast(`${b.name} deleted`); refresh(); } })),
@@ -727,7 +734,7 @@ async function renderBots(content) {
   function openBuilder(b = null) {
     const v = { id: b?.id || null, name: b?.name || "", emoji: b?.emoji || "🤖", color: b?.color || d.colors[d.bots.length % d.colors.length],
       job: b?.job || "", style: b?.style || "friendly and short", web: !!b?.web, uses: b?.uses || "",
-      days: b?.schedule?.days || [], time: b?.schedule?.time || "08:00" };
+      days: b?.schedule?.days || [], time: b?.schedule?.time || "08:00", mission: b?.mission || "" };
     const preview = el("div", { class: "bot-preview" });
     const draw = () => preview.replaceChildren(botOrb(v, 64), el("b", { text: v.name || "Your bot" }));
     const field = (label, input) => el("label", { class: "bot-field" }, el("span", { text: label }), input);
@@ -741,19 +748,36 @@ async function renderBots(content) {
     const dayBtns = el("div", { class: "day-btns" }, ...DAY_NAMES.map((n, i) => el("button", { type: "button", class: "day" + (v.days.includes(i) ? " on" : ""), text: n,
       onclick: e => { v.days = v.days.includes(i) ? v.days.filter(x => x !== i) : [...v.days, i]; e.currentTarget.classList.toggle("on"); } })));
     const time = el("input", { class: "input time-in", type: "time", value: v.time, oninput: e => { v.time = e.target.value; } });
+    // what kind of bot: each kind has its own real way of working
+    const kinds = el("div", { class: "bot-kinds" }, ...Object.entries(MISSION_LABELS).map(([k, [label, desc, ic]]) =>
+      el("button", { type: "button", class: "bot-kind" + (v.mission === k ? " on" : ""), title: desc,
+        onclick: e => { v.mission = v.mission === k ? "" : k; kinds.querySelectorAll(".bot-kind").forEach(x => x.classList.remove("on"));
+          if (v.mission) e.currentTarget.classList.add("on"); if (k !== "chat") { v.web = true; } } },
+        el("span", { class: "bot-kind-ic", text: ic }), el("b", { text: label }), el("small", { text: desc }))));
+    // when it runs: one tap for the usual times of day, or pick days and a time
+    const setWhen = (days, t) => { v.days = days; v.time = t; time.value = t;
+      dayBtns.querySelectorAll(".day").forEach((x, i) => x.classList.toggle("on", days.includes(i)));
+      presets.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x.dataset.k === `${days.join("")}|${t}`)); };
+    const ALL = [0, 1, 2, 3, 4, 5, 6], WK = [0, 1, 2, 3, 4];
+    const presets = el("div", { class: "when-presets" }, ...[["Only when I ask", [], v.time], ["Every morning · 8 AM", ALL, "08:00"],
+      ["Weekdays · 7 AM", WK, "07:00"], ["After school · 3:30 PM", WK, "15:30"], ["Every evening · 7 PM", ALL, "19:00"],
+      ["Mondays · 9 AM", [0], "09:00"], ["Fridays · 5 PM", [4], "17:00"]].map(([label, days, t]) =>
+      el("button", { type: "button", class: "chip" + (`${v.days.join("")}|${v.time}` === `${days.join("")}|${t}` || (!days.length && !v.days.length) ? " on" : ""),
+        "data-k": `${days.join("")}|${t}`, text: label, onclick: () => setWhen(days, t) })));
     draw();
     builder.replaceChildren(
       el("div", { class: "bot-builder-top" }, preview, el("div", { class: "bot-builder-fields" },
         el("div", { class: "row" }, field("Name", name), field("Emoji", emoji)), field("Colour", swatches))),
-      field("Its job", job),
+      field("What kind of bot? (optional: I'll work it out from its job)", kinds),
+      field("Its job (be specific: your business, your city, the topic)", job),
       field("Personality", style),
       switchRow("Look things up on the web (news, prices, scores…)", v.web, on => { v.web = on; }),
-      field("Run by itself (optional: pick days, or leave empty to run only when you ask)", el("div", { class: "row" }, dayBtns, time)),
+      field("When should it run by itself?", el("div", {}, presets, el("div", { class: "row when-custom" }, el("small", { class: "help", text: "Or pick days and a time:" }), dayBtns, time))),
       el("div", { class: "bot-actions" },
         el("button", { class: "btn primary", text: b ? "Save changes" : "Create bot", onclick: async () => {
           try {
             await api("/api/bots", { method: "POST", body: { id: v.id, name: v.name.trim() || "My Bot", emoji: v.emoji, color: v.color, job: v.job,
-              style: v.style, web: v.web, uses: v.uses, schedule: v.days.length ? { days: v.days, time: v.time } : null } });
+              style: v.style, web: v.web, uses: v.uses, mission: v.mission || null, schedule: v.days.length ? { days: v.days, time: v.time } : null } });
             toast(b ? "Saved" : `${v.emoji} ${v.name || "Your bot"} is ready, look next to the orb!`, 3500, "check"); refresh();
           } catch (e) { toast(e.message); } } }),
         el("button", { class: "btn", text: "Cancel", onclick: () => builder.classList.add("hidden") })));
@@ -768,7 +792,7 @@ async function renderBots(content) {
   content.replaceChildren(
     el("div", { class: "bots-hero" },
       el("div", {}, el("h2", { text: "Your bots" }),
-        el("p", { class: "help", text: `Little helpers that each do one job for you. Talk to one with @Name in the chat, or click its mini orb next to Roxxe's. ${d.bots.length}/${d.max} made.` })),
+        el("p", { class: "help", text: `Little helpers that each do one job for you: research competitors, find clients, quiz you, watch prices. Each bot has its own chat; click its mini orb next to Roxxe's to open it. ${d.bots.length}/${d.max} made.` })),
       el("button", { class: "btn primary", onclick: () => openBuilder() }, icon("plus"), "Create a bot")),
     builder, mine,
     el("h2", { class: "home-section", text: "Start from a template" }),

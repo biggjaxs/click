@@ -142,16 +142,22 @@ class LiquidBubble(QWidget):
         self._slide(self._home, 1.0, 650, QEasingCurve.OutCubic)
 
     def _fast(self, on: bool) -> None:
-        """60 frames a second while it moves (smooth), 30 while it just sits there breathing (light on the CPU)."""
-        want = 16 if on else 33
+        """60 frames a second whenever it's out (smooth liquid), 30 while it's tucked away (light on the CPU).
+        The animation runs on real time, so changing the frame rate never changes its speed."""
+        want = 16 if (on or not self.tucked) else 33
         if self.timer.interval() != want:
             self.timer.setInterval(want)
 
     def _tick(self) -> None:
         self._frame += 1
+        now = time.monotonic()
+        dt = min(0.05, max(0.001, now - getattr(self, "_last_t", now - 0.016)))
+        self._last_t = now
         pos = self.pos()
-        self._vel += (min(1.0, (pos - self._last_pos).manhattanLength() / 25.0) - self._vel) * 0.35
+        move = pos - self._last_pos
+        self._vel += (min(1.0, move.manhattanLength() / 25.0) - self._vel) * min(1.0, dt * 20)
         self._last_pos = pos
+        self._jiggle(move.x() / dt if dt else 0.0, move.y() / dt if dt else 0.0, dt)
         running = self._anim is not None and self._anim.state() == QParallelAnimationGroup.Running
         self._fast(running or self._vel > 0.02 or self._press is not None)
         if self._frame % (6 if self.timer.interval() == 16 else 3) == 0:
@@ -181,39 +187,59 @@ class LiquidBubble(QWidget):
         elif time.time() - self._quiet_since > QUIET_S:
             self.tuck()
 
+    # ---- liquid physics -----------------------------------------------------------------------------------
+    def _jiggle(self, vx: float, vy: float, dt: float) -> None:
+        """A drop of liquid on a spring: moving stretches it along the way it goes; when it stops it wobbles
+        back to round (a damped spring), instead of snapping."""
+        sx, sy = getattr(self, "_spring", (0.0, 0.0))
+        ux, uy = getattr(self, "_spring_v", (0.0, 0.0))
+        tx, ty = max(-1.0, min(1.0, vx / 2400.0)), max(-1.0, min(1.0, vy / 2400.0))  # pulled by the motion
+        k, damp = 140.0, 9.0                                                         # springy, settles in ~0.6 s
+        ux += (k * (tx - sx) - damp * ux) * dt
+        uy += (k * (ty - sy) - damp * uy) * dt
+        self._spring, self._spring_v = (sx + ux * dt, sy + uy * dt), (ux, uy)
+
     # ---- drawing ---------------------------------------------------------------------------------------
-    def _blob(self, c: QPointF, r: float, t: float, energy: float) -> QPainterPath:
-        path = QPainterPath()
-        n = 72
-        for i in range(n + 1):
+    def _blob(self, c: QPointF, r: float, t: float, energy: float, n: int = 40) -> QPainterPath:
+        """The liquid outline: soft waves that drift around the edge, plus the spring stretch, drawn as one smooth
+        curve (Catmull-Rom through the points), so there are no corners."""
+        sx, sy = getattr(self, "_spring", (0.0, 0.0))
+        amt = min(0.45, math.hypot(sx, sy) * 1.6)
+        ang = math.atan2(sy, sx)
+        pts = []
+        for i in range(n):
             a = 2 * math.pi * i / n
-            wobble = (math.sin(3 * a + t * 1.3) * 0.045 + math.sin(5 * a - t * 1.9) * 0.03
-                      + math.sin(2 * a + t * 0.7) * 0.035) * (1 + 1.6 * energy)
-            rr = r * (1 + wobble)
-            pt = QPointF(c.x() + rr * math.cos(a), c.y() + rr * math.sin(a))
-            if i == 0:
-                path.moveTo(pt)
-            else:
-                path.lineTo(pt)
+            wobble = (math.sin(3 * a + t * 1.1) * 0.040 + math.sin(5 * a - t * 1.6) * 0.022
+                      + math.sin(2 * a + t * 0.6) * 0.032) * (1 + 1.6 * energy)
+            stretch = amt * (0.55 * math.cos(2 * (a - ang)) + 0.25 * math.cos(a - ang))  # long along the motion
+            rr = r * (1 + wobble + stretch)
+            pts.append(QPointF(c.x() + rr * math.cos(a), c.y() + rr * math.sin(a)))
+        path = QPainterPath(pts[0])
+        for i in range(n):
+            p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+            path.cubicTo(p1 + (p2 - p0) / 6.0, p2 - (p3 - p1) / 6.0, p2)
         path.closeSubpath()
         return path
 
     def paintEvent(self, _):
         target = {"idle": 0.0, "starting": 0.1, "thinking": 0.35, "acting": 0.35, "error": 0.1,
                   "paused": 0.0}.get(self.state, 0.0)
-        self._energy += (target - self._energy) * 0.08
+        now = time.monotonic()
+        dt = min(0.05, now - getattr(self, "_paint_t", now - 0.016))
+        self._paint_t = now
+        self._energy += (target - self._energy) * min(1.0, dt * 2.5)
         e = self._energy
-        # Calm at all times: thinking only makes it glow a little brighter, never spin faster.
-        self._phase = getattr(self, "_phase", 0.0) + 0.033 * (1 + 0.25 * e)
+        # Calm at all times, on real time (never faster at 60 fps than at 30): thinking only glows a little brighter.
+        self._phase = getattr(self, "_phase", 0.0) + dt * (1 + 0.25 * e)
         t = self._phase
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         c = QPointF(SIZE / 2, SIZE / 2)
         rnd = max(0.0, self._round)
-        if self._vel > 0.02 or rnd < 0.999 or rnd > 1.001:
-            # moving: stretch like a drop of liquid; going into / out of the wall: squeezed thin, then springy round
-            sx = (1 + 0.28 * self._vel) * (0.15 + 0.85 * rnd)
-            sy = (1 - 0.16 * self._vel) * (1.0 + 0.6 * (1 - min(1.0, rnd)))
+        if rnd < 0.999 or rnd > 1.001:
+            # going into / out of the wall: squeezed thin, then springy round (moving is the spring, in _blob)
+            sx = 0.15 + 0.85 * rnd
+            sy = 1.0 + 0.6 * (1 - min(1.0, rnd))
             st = QTransform()
             edge = SIZE if self._side() == "right" else 0.0  # squeeze toward the wall it's going into
             st.translate(edge, c.y())
@@ -245,13 +271,46 @@ class LiquidBubble(QWidget):
         dark = QColor(base).darker(160)
         body.setColorAt(1.0, dark)
         p.setBrush(body)
-        p.drawPath(self._blob(c, r, t, e))
-        # glossy highlight, like light on water
-        shine = QRadialGradient(QPointF(c.x() - r * 0.35, c.y() - r * 0.45), r * 0.7)
+        shape = self._blob(c, r, t, e)
+        p.drawPath(shape)
+        # liquid inside: soft blobs of colour slowly swirling round each other (like ink in water)
+        p.save()
+        p.setClipPath(shape)
+        for k, (col, sp, rad, ph) in enumerate(((second, 0.55, 0.62, 0.0), (base.lighter(150), -0.42, 0.55, 2.1),
+                                               (QColor("#a78bfa") if self.state not in ("acting", "error") else
+                                                QColor("#fca5a5"), 0.33, 0.5, 4.2))):
+            bx = c.x() + r * 0.42 * math.cos(t * sp + ph) + r * 0.12 * math.sin(t * 1.3 + k)
+            by = c.y() + r * 0.42 * math.sin(t * sp * 1.15 + ph)
+            ink = QRadialGradient(QPointF(bx, by), r * rad)
+            cc = QColor(col)
+            cc.setAlphaF(0.55)
+            ink.setColorAt(0.0, cc)
+            cc.setAlphaF(0.0)
+            ink.setColorAt(1.0, cc)
+            p.setBrush(ink)
+            p.drawEllipse(QPointF(bx, by), r * rad, r * rad)
+        # a deeper edge, so it looks round and full of liquid
+        rim = QRadialGradient(c, r * 1.12)
+        rim.setColorAt(0.72, QColor(0, 0, 0, 0))
+        rim.setColorAt(1.0, QColor(0, 0, 0, 70))
+        p.setBrush(rim)
+        p.drawPath(shape)
+        p.restore()
+        # glossy highlight, like light on water (it slides a little as the liquid moves)
+        sx_, sy_ = getattr(self, "_spring", (0.0, 0.0))
+        shine = QRadialGradient(QPointF(c.x() - r * (0.35 + sx_ * 0.4), c.y() - r * (0.45 + sy_ * 0.4)), r * 0.7)
         shine.setColorAt(0.0, QColor(255, 255, 255, 150))
         shine.setColorAt(1.0, QColor(255, 255, 255, 0))
         p.setBrush(shine)
         p.drawPath(self._blob(c, r * 0.92, t + 0.6, e))
+        # a thin bright line along the top edge
+        p.setBrush(Qt.NoBrush)
+        edge_pen = QRadialGradient(QPointF(c.x(), c.y() - r), r * 1.4)
+        edge_pen.setColorAt(0.0, QColor(255, 255, 255, 110))
+        edge_pen.setColorAt(1.0, QColor(255, 255, 255, 0))
+        p.setPen(QPen(edge_pen, 1.2))
+        p.drawPath(shape)
+        p.setPen(Qt.NoPen)
         if self.state == "error":
             p.setPen(QPen(QColor("white"), 2.4, Qt.SolidLine, Qt.RoundCap))
             p.drawLine(QPointF(c.x(), c.y() - 7), QPointF(c.x(), c.y() + 2))
@@ -281,6 +340,8 @@ class LiquidBubble(QWidget):
 
     def mouseReleaseEvent(self, e):
         if self._press is not None and not self._dragged:
+            ux, uy = getattr(self, "_spring_v", (0.0, 0.0))
+            self._spring_v = (ux + 2.2, uy - 1.4)  # a little "plop" of the liquid when it's tapped
             self.clicked.emit()
         self._press = None
         self._quiet_since = time.time()
