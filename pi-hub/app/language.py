@@ -728,6 +728,16 @@ def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
     if re.match(r"^(?:close|quit|kill)\s+(?:everything|all\b|every\b|other)", low):
         st.no_plan = True  # closing many apps at once: answered in the chat, and the AI mustn't try it either
         return None
+    # search a site itself: "search wikipedia for volcano", "look up lofi on youtube"
+    from .steps import site_search
+
+    su = site_search(c)
+    if su:
+        return [{"skill": "open_url", "url": su}]
+    # a folder or file by its place: "open ~/Desktop/Trip photos"
+    m = re.match(r"^(?:open|show)\s+(?P<p>~/.+)$", c)
+    if m:
+        return [{"skill": "open_file", "query": m.group("p").strip()}]
     # search the web
     m = re.match(r"^(?:search(?:\s+(?:google|the web|online|the internet))?(?:\s+for)?|google|look up|look for)\s+"
                  r"(?P<q>.+?)(?:\s+(?:on|in)\s+(?:google|the web|safari|chrome|the internet))?$", c, re.I)

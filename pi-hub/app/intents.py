@@ -166,8 +166,8 @@ _POINT = re.compile(
     r"how do i (?:find|get to))\s+(?:the\s+|my\s+|a\s+|an\s+)?(?P<t>.+?)\s*[?.!]*$", re.I)
 _TRAIL = [r"\s+(?:is|are|located|at|for me)$",
           r"\s+(?:on|in)\s+(?:my\s+|the\s+)?(?:home\s*screen|desktop|screen|computer|mac|macbook|laptop|dock|menu\s*bar|"
-          r"top bar|toolbar|taskbar)$",
-          r"\s+(?:button|icon|option|tab|link|shortcut)$"]
+          r"top bar|toolbar|taskbar)$"]
+_KIND = r"\s+(?:button|icon|option|tab|link|shortcut)$"  # "the new tab button": drop ONE kind word ("new tab", not "new")
 SCREENISH = re.compile(r"\b(screen|desktop|dock|menu ?bar|button|icon|folder|file|app|window|settings|on my "
                        r"(?:computer|mac|laptop)|wi-?fi|battery|trash|bluetooth|volume|sound)\b", re.I)
 
@@ -186,5 +186,6 @@ def point_target(text: str) -> str | None:
             new = re.sub(pat, "", t, flags=re.I).strip()
             if new != t and new:
                 t, changed = new, True
+    t = re.sub(_KIND, "", t, count=1, flags=re.I).strip() or t
     t = re.sub(r"\s+(?:folder|file)$", "", t, flags=re.I).strip() or t
     return t if 0 < len(t) <= 60 else None

@@ -127,3 +127,39 @@ def test_mac_shortcuts_are_mac_keys():
 def test_definitions_get_room_to_explain():
     assert think.classify("What is osmosis?") == "explain"
     assert think.classify("What is the capital of Chile?") == "fact"
+
+
+# ---- 6. several steps in one request ---------------------------------------------------------------------------------
+
+def test_steps_split_on_and_and_commas_only_before_an_action():
+    from app import steps
+    assert steps.split("go to amazon.com, search for headphones and click the first result") == \
+        ["go to amazon.com", "search for headphones", "click the first result"]
+    assert steps.split("search youtube for dogs and play the first one") == ["search youtube for dogs", "play the first one"]
+    for one in ("search youtube for cats and dogs", "write a poem about cats and dogs", "copy and paste this",
+                "explain why the sky is blue and the sea is green"):
+        assert steps.split(one) is None, one
+
+
+def test_later_steps_know_what_earlier_steps_did():
+    from app import steps
+    said, needed = steps.contextualize_info(["make a folder called Trip on the desktop", "open it"])
+    assert said[1] == "open ~/Desktop/Trip" and needed
+    assert steps.contextualize(["go to reddit.com", "search for lego"])[1] == "search reddit for lego"
+    assert steps.contextualize(["open System Settings", "go to Bluetooth"])[1] == "open Bluetooth settings"
+    assert steps.contextualize(["open calculator", "work out 9 plus 10"])[1] == "calculate 9+10 in calculator"
+    assert steps.contextualize(["open TextEdit", "type hi there"])[1] == "type hi there"  # into the app in front
+
+
+def test_site_searches_use_the_site_itself():
+    from app import language
+    p = language.plan("search wikipedia for black holes", language.DialogState())["plan"]
+    assert p[0]["url"] == "https://en.wikipedia.org/w/index.php?search=black+holes"
+    p = language.plan("look up lego sets on amazon", language.DialogState())["plan"]
+    assert p[0]["url"].startswith("https://www.amazon.com/s?k=lego")
+
+
+def test_point_target_keeps_the_whole_name():
+    from app.intents import point_target
+    assert point_target("where's the new tab button?") == "new tab"
+    assert point_target("show me the Random article link") == "Random article"

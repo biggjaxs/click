@@ -27,6 +27,8 @@ _DO_START = re.compile(
 # "…in Notes", "…on my screen", "…into the box": a place on the computer
 _DO_PLACE = re.compile(
     r"\b(?:on\s+(?:my|the)\s+(?:screen|computer|mac|desktop)|in(?:to)?\s+(?:notes|pages|word|textedit|safari|chrome|"
+    r"calculator|numbers|excel|keynote|powerpoint|finder|terminal|system\s+settings|messages|mail|music|spotify|photos|"
+    r"preview|calendar|reminders|google\s+sheets|sheets|"
     r"google\s+docs|the\s+(?:document|doc|box|field|text\s+box|search\s+(?:box|bar)|note|email|message)|my\s+(?:document|doc|"
     r"notes?|email))|where\s+(?:my\s+)?(?:cursor|mouse)\s+is|for\s+me\s+on\s+my)\b", re.I)
 # "just tell me", "don't do it": an answer only

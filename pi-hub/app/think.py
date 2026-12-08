@@ -645,6 +645,11 @@ _DO_VERB = re.compile(r"^(?:please\s+)?(?:can\s+you\s+)?(?:open|close|quit|find|
 
 def split_steps(text: str) -> list[str] | None:
     """The separate steps of a bigger request (2 to 8), or None if it's one thing."""
+    from . import steps as _steps
+
+    found = _steps.split(text)
+    if found:
+        return found
     t = (text or "").strip()
     if len(t.split()) < 6:
         return None

@@ -108,14 +108,46 @@ def _norm(t: str) -> str:
     return SYNONYMS.get(t, t)
 
 
-def _score(q: str, name: str) -> float:
+# other names macOS gives the same thing ("address bar" is Safari's "Smart Search field")
+ALIASES = {"address bar": ["address and search", "smart search field", "search or enter website name", "url"],
+           "url bar": ["address and search", "smart search field", "search or enter website name"],
+           "search bar": ["search", "address and search", "smart search field"],
+           "new tab": ["create a new tab", "new tab", "open a new tab"],
+           "back button": ["back", "go back"], "back": ["go back"], "forward": ["go forward"],
+           "reload": ["reload this page", "reload"], "refresh": ["reload this page", "reload"],
+           "share": ["share"], "tabs": ["show tab overview", "tab overview"], "sidebar": ["show sidebar", "sidebar"]}
+_FILLER = {"the", "a", "an", "my", "this", "that"}
+_KINDS = {"box", "bar", "field", "icon", "area"}  # (not "tab": "new tab" is a real name)
+
+
+def _words(t: str) -> list[str]:
+    import re
+
+    return [w for w in re.findall(r"[a-z0-9][a-z0-9'-]*", t) if w not in _FILLER]
+
+
+def _score1(q: str, name: str) -> float:
     if not name:
         return 0.0
     if name == q:
         return 1.0
-    if len(name) >= 3 and (q in name or name in q):
-        return 0.9 if len(name) - len(q) < 15 else 0.75
-    return difflib.SequenceMatcher(None, q, name).ratio()
+    qw, nw = _words(q), _words(name)
+    if qw and nw:
+        if all(w in nw for w in qw):  # every word asked for is in the name ("view history" in "view history tab")
+            return 0.9 if len(nw) - len(qw) <= 3 else 0.78
+        core = [w for w in qw if w not in _KINDS] or qw  # "search box": the word that matters is "search"
+        if all(w in nw for w in core):
+            return 0.86  # "search box" -> the "Search" button (but "random article" is not "Article")
+    ratio = difflib.SequenceMatcher(None, q, name).ratio()
+    if not set(qw) & set(nw):
+        ratio *= 0.75  # no whole word in common ("add" is not "address bar")
+    elif any(w not in nw for w in qw) and len(qw) >= 2:
+        ratio *= 0.85  # a word they asked for is missing ("start a new article" is not "random article")
+    return min(ratio, 0.84)
+
+
+def _score(q: str, name: str) -> float:
+    return max([_score1(q, name)] + [_score1(a, name) * 0.98 for a in ALIASES.get(q, [])])
 
 
 def _overlaps(a: Rect, b: Rect) -> bool:

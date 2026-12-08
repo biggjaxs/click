@@ -580,10 +580,16 @@ class Orchestrator:
 
             if steps and _agent.rule_plan(text):
                 steps = None  # one job with a list ("find 20 ... and draft an email to each"): the task agent does it
-            if steps and (not language.plan(text, language.DialogState())
-                          or not all(language.plan(p, language.DialogState()) for p in steps)):
-                return await self._run_steps(steps, send=send, conversation_id=conversation_id,
-                                             incognito_key=incognito_key, state=state)
+            if steps:
+                from . import steps as _steps
+
+                # "open it" -> the folder just made; "search for X" -> on the site just opened
+                said, needed = _steps.contextualize_info(steps)
+                whole = language.plan(text, language.DialogState())
+                # one step at a time, unless the whole request was already understood with every step in it
+                if needed or not whole or _steps.swallowed(whole["plan"]):
+                    return await self._run_steps(said, send=send, conversation_id=conversation_id,
+                                                 incognito_key=incognito_key, state=state)
         incognito = bool(incognito_key)
         t_start = time.perf_counter()
         typed_in = conversation_id  # the chat the words were typed in (None = a new chat), for the typing guess

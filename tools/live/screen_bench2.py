@@ -133,7 +133,7 @@ TASKS = [
     ("where is the View history tab?", lambda: safari_open("https://en.wikipedia.org/wiki/Volcano"),
      pointed_at(["Safari"], ["view history"]), "point"),
     ("point to the search box", lambda: safari_open("https://en.wikipedia.org/wiki/Main_Page"),
-     pointed_at(["Safari"], ["search wikipedia"]), "point"),
+     pointed_at(["Safari"], ["search wikipedia", "search"]), "point"),  # the box, or its magnifier on narrow pages
     ("show me the Random article link", lambda: safari_open("https://en.wikipedia.org/wiki/Main_Page"),
      pointed_at(["Safari"], ["random article"]), "point"),
     ("where is the trash?", lambda: front("Finder"), pointed_at(["Dock"], ["trash"]), "point"),
@@ -211,8 +211,9 @@ async def main() -> None:
                             "tools": [f"{t.get('name')}:{t.get('status')}" for t in r["tools"]][-12:],
                             "pointed": next((t.get("result") for t in r["tools"] if t.get("name") == "ghost_move"), None)})
             print(f"{i:2}. {'PASS' if ok else 'FAIL'} {kind:6} {r['s']:6.1f}s  {msg}\n      {r['answer'][-220:]!r}", flush=True)
-    if DESK.exists():  # tidy up: the test folder goes to the Trash (never deleted outright)
-        osa(f'tell application "Finder" to move (POSIX file "{DESK}" as alias) to trash')
+    if DESK.exists():  # tidy up: the test folder goes to the Trash (never deleted outright; Finder can hang here)
+        import shutil
+        shutil.move(str(DESK), str(Path.home() / ".Trash" / f"Roxxe Multi {time.strftime('%H%M%S')}"))
     for kind in ("multi", "point", "lesson"):
         part = [r for r in results if r["kind"] == kind]
         if part:

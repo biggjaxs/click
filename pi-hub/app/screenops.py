@@ -72,10 +72,26 @@ def box_goal(goal: str) -> tuple[str, str] | None:
     return (m.group("text").strip(), "search box") if m else None
 
 
+_ADDRESS = re.compile(r"smart\s+search\s+field|address(?:\s+and\s+search)?|\burl\b|location\s+bar|search\s+or\s+enter\s+"
+                      r"(?:website|address)", re.I)
+_WANTS_ADDRESS = re.compile(r"\b(?:address|url|website|web\s+address|link\s+bar|top\s+bar)\b", re.I)
+
+
+def is_address_bar(e: dict) -> bool:
+    """The browser's own address bar (not a search box on the web page)."""
+    return bool(_ADDRESS.search(str(e.get("label") or e.get("name") or "")))
+
+
 def find_box(items: dict[int, dict], box: str) -> tuple[int, int]:
     """(text box number, or 0; a button that opens it, like Wikipedia's 'Search' button, or 0)."""
     words = _words(box) - {"box", "field", "bar", "text"}
     boxes = [n for n, e in items.items() if e["kind"] in ("text box", "search box")]
+    if not _WANTS_ADDRESS.search(box or ""):  # "the search box" on a web page means the page's own box
+        boxes = [n for n in boxes if not is_address_bar(items[n])] + [n for n in boxes if is_address_bar(items[n])]
+    else:
+        for n in boxes:
+            if is_address_bar(items[n]):
+                return n, 0
     if "search" in words:  # a search goes in a real search box, never a note or document body
         for n in boxes:
             if items[n]["kind"] == "search box":
@@ -313,8 +329,9 @@ def first_result(goal: str, elements: list[dict], window: dict | None) -> dict |
             continue
         lw = _words(name)
         if not (lw & qw) or name.lower() == " ".join(sorted(qw)) or re.search(
-                r"\b(?:create|draft|submit|search|sign\s+in|log\s+in|help|edit|images|videos|news|maps|shopping)\b", name, re.I):
-            continue
+                r"\b(?:create|draft|submit|sign\s+in|log\s+in|help|edit)\b", name, re.I) or (
+                len(name.split()) <= 3 and re.search(r"\b(?:search|images|videos|news|maps|shopping|shorts)\b", name, re.I)):
+            continue  # a page's own tabs and buttons ("Videos", "Search"), not a result (a result may say "videos")
         links.append((r[1], r[0], e))
     links.sort(key=lambda t: (t[0], t[1]))
     return links[0][2] if links else None
@@ -341,6 +358,8 @@ def build_list(elements: list[dict], goal: str, limit: int = 32, window: dict | 
             - i * 0.01  # earlier in the window (top/left) breaks ties
         if re.search(r"\b(?:close|minimi[sz]e|zoom|full\s*screen)\b", name, re.I) and kind == "button" and not hit:
             score -= 5  # window buttons: almost never what a task needs
+        if kind in ("text box", "search box") and _ADDRESS.search(name) and not _WANTS_ADDRESS.search(goal or ""):
+            score -= 12  # the browser's address bar: only when they mean it (a page's own search box comes first)
         scored.append((score, kind, name, el))
     scored.sort(key=lambda x: -x[0])
     lines, items = [], {}

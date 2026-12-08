@@ -157,18 +157,25 @@ class MacPlatform(Platform):
         if root is None:
             return []
         out: list[Element] = []
-        stack = [(root, 0)]
+        stack = [(root, 0, False)]
+        later: list = []  # web pages: read after the app's own toolbar, tabs and address bar (so they always fit)
+        win_rect = _rect_of(root)
         import time as _t
 
         stop_at = _t.time() + 1.2  # huge windows: take what we have rather than make the user wait
-        while stack and len(out) < max_elements and _t.time() < stop_at:
-            el, depth = stack.pop()
+        while (stack or later) and len(out) < max_elements and _t.time() < stop_at:
+            if not stack:
+                stack = [later.pop(0)]
+            el, depth, page = stack.pop()
+            role = _attr(el, "AXRole") or ""
+            if role == "AXWebArea" and not page:
+                later.append((el, depth, True))
+                continue
             children = _attr(el, "AXChildren") or []
             if depth < 25:
-                stack.extend((c, depth + 1) for c in reversed(list(children)))
+                stack.extend((c, depth + 1, page) for c in reversed(list(children)))
             if el is root:
                 continue
-            role = _attr(el, "AXRole") or ""
             name = (_attr(el, "AXTitle") or _attr(el, "AXDescription") or _attr(el, "AXHelp") or "")
             if not name and role in ("AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"):
                 name = _attr(el, "AXPlaceholderValue") or ""
@@ -180,6 +187,9 @@ class MacPlatform(Platform):
             rect = _rect_of(el)
             if not rect or rect.w <= 1 or rect.h <= 1:
                 continue
+            if win_rect and (rect.y + rect.h <= win_rect.y or rect.y >= win_rect.y + win_rect.h
+                             or rect.x + rect.w <= win_rect.x or rect.x >= win_rect.x + win_rect.w):
+                continue  # scrolled out of sight (far down a long page): you can't see it, so it can't be pointed at
             subrole = _attr(el, "AXSubrole") or ""
             value = ""
             if role in ("AXTextField", "AXTextArea", "AXComboBox", "AXSearchField", "AXCheckBox", "AXRadioButton"):
