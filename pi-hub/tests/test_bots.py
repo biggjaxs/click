@@ -86,3 +86,10 @@ def test_half_remembered_names_and_what_to_search():
     b, asked = bots.addressed(db, "@gym budy give me legs")
     assert b["name"] == "Gym Buddy" and asked == "give me legs"
     assert bots.addressed(db, "@Nobody hi") is None
+
+
+def test_emoji_follows_the_subject_not_word_pieces():
+    assert bots.pick_emoji("Fun Fact Bot tells me one fun science fact") == "🔬"
+    assert bots.pick_emoji("a bot that tells jokes") == "😂"
+    assert bots.pick_emoji("function benefit today already") == "🤖"
+    assert bots.pick_emoji("cat facts") == "🐾"

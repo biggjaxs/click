@@ -300,17 +300,25 @@ def guess(text: str) -> dict:
             "schedule": schedule_from(text)}
 
 
-_EMOJI = [(r"news|headline", "🗞️"), (r"price|deal|cheap|coupon|shop|sale", "🏷️"), (r"study|quiz|learn|flashcard|test", "📚"),
-          (r"workout|exercise|gym|fit", "💪"), (r"homework|math|essay|school", "✏️"), (r"plan|schedule|day|calendar", "🗓️"),
-          (r"weather|rain|sun", "🌤️"), (r"music|song|playlist", "🎵"), (r"game|gaming", "🎮"), (r"cook|recipe|food|meal", "🍳"),
-          (r"money|budget|save", "💰"), (r"code|program|python", "💻"), (r"job|career|resume", "💼"), (r"flight|travel|trip", "✈️"),
-          (r"sport|score|team|nba|nfl", "🏀"), (r"youtube|video", "🎬"), (r"joke|fun|laugh", "😂"), (r"motivat|quote", "✨"),
-          (r"email|mail|inbox", "✉️"), (r"remind|todo|to-do", "✅"), (r"book|read", "📖"), (r"art|draw", "🎨")]
+# whole words only ("fun" is not "function", "art" is not "start"), the subject first, moods ("fun") last
+_EMOJI = [(r"news|headlines?", "🗞️"), (r"prices?|deals?|cheap\w*|coupons?|shopping|sales?", "🏷️"),
+          (r"homework|math\w*|essays?|algebra|worksheets?", "✏️"), (r"study\w*|quiz\w*|flashcards?|tests?|exams?", "📚"),
+          (r"workouts?|exercises?|gym|fitness|training|run(?:ning)?", "💪"), (r"weather|rain|forecast", "🌤️"),
+          (r"space|planets?|stars?|nasa|astronom\w*", "🚀"), (r"science\w*|chemistry|physics|biology|experiments?", "🔬"),
+          (r"animals?|dogs?|cats?|pets?|wildlife", "🐾"), (r"history|historical|ancient", "🏛️"),
+          (r"music|songs?|playlists?|albums?", "🎵"), (r"games?|gaming|minecraft|fortnite", "🎮"),
+          (r"cook\w*|recipes?|food|meals?|dinners?|snacks?|lunch", "🍳"), (r"money|budget\w*|savings?", "💰"),
+          (r"code|coding|programming|python|javascript", "💻"), (r"jobs?|careers?|resumes?", "💼"),
+          (r"flights?|travel|trips?|vacation", "✈️"), (r"sports?|scores?|nba|nfl|soccer|football|basketball", "🏀"),
+          (r"youtube|videos?|movies?", "🎬"), (r"emails?|mail|inbox", "✉️"), (r"remind\w*|todos?|to-dos?|tasks?", "✅"),
+          (r"books?|reading|stories|story", "📖"), (r"art|drawing|draw|paint\w*", "🎨"),
+          (r"plan\w*|schedules?|calendar|agenda", "🗓️"), (r"motivat\w*|quotes?|inspir\w*", "✨"),
+          (r"facts?|trivia", "💡"), (r"jokes?|laugh\w*|funny|puns?", "😂")]
 
 
 def pick_emoji(text: str) -> str:
     for pat, e in _EMOJI:
-        if re.search(pat, text or "", re.I):
+        if re.search(rf"\b(?:{pat})\b", text or "", re.I):
             return e
     return "🤖"
 

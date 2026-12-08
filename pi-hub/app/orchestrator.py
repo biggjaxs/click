@@ -1464,6 +1464,9 @@ class Orchestrator:
                 spec.update({k: v for k, v in got.items() if k in ("emoji", "job", "style", "web") and v not in (None, "")})
                 if not named and str(got.get("name") or "").strip():
                     spec["name"] = str(got["name"]).strip()
+                sure = bots.pick_emoji(f"{text} {spec.get('job', '')}")  # a clear subject beats the small AI's pick
+                if sure != "🤖":
+                    spec["emoji"] = sure
         except Exception as exc:  # noqa: BLE001
             log.info("bot design fell back to the simple guess: %s", exc)
         await send({"type": "tool", "name": "click", "status": "done"})
