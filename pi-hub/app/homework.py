@@ -333,3 +333,25 @@ def fresh_pair(used: list) -> tuple[str, str] | None:
         if frozenset((a.lower(), b.lower())) not in used:
             return a, b
     return None
+
+
+def place_items(done: list[dict]) -> list[dict]:
+    """The answers as {key, anchor, answer} for putting each one in its spot on the worksheet: the question's own
+    words find where it is. Tips for the student (what to draw or screenshot) aren't written in."""
+    out = []
+    for a in done:
+        if a.get("kind") in ("screenshot", "draw"):
+            continue
+        n, q = str(a.get("n", "")), (a.get("question") or "").strip()
+        main = (a.get("main") or "").strip()
+        if main and q and not main.lower().startswith(("you draw", "you add", "take a screenshot")):
+            out.append({"key": n, "anchor": f"{n}. {q}", "answer": main})
+        for p in a.get("parts") or []:
+            ans = (p.get("answer") or "").strip()
+            if not ans or ans.lower().startswith(("you add", "you draw", "take a screenshot", "paste")):
+                continue
+            label = (p.get("label") or "").strip()
+            text = (p.get("text") or "").strip()
+            anchor = f"{label} {text}".strip() if text else (f"{label}" if len(label) > 3 else f"{n}. {q}")
+            out.append({"key": f"{n}{label.rstrip('.):')}", "anchor": anchor, "answer": ans, "part": label})
+    return out

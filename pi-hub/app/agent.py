@@ -240,7 +240,7 @@ _WRITE = re.compile(r"\b(?:itinerary|plan|schedule|essay|post|posts|caption|scri
                     r"cover\s+letter|lesson\s+plan|study\s+guide|workout|packing\s+list|check\s?list|to-?do\s+list|shopping\s+list|"
                     r"grocery\s+list|calendar|timeline|playlist\s+ideas|business\s+plan|resume)\b", re.I)
 _FIND = re.compile(r"\b(?:find|search\s+for|look\s+for|look\s+up|get\s+me|gather|collect|compile|list|research|compare|"
-                   r"rank|show\s+me|give\s+me|pull\s+up|dig\s+up|hunt\s+down|track\s+down|identify|i\s+need|i\s+want|"
+                   r"rank|show\s+me|give\s+me|pull\s+up|dig\s+up|hunt\s+down|track\s+down|identify|i\s+need(?!\s+to\b)|i\s+want(?!\s+to\b)|"
                    r"i'?m\s+looking\s+for)\b", re.I)
 
 
@@ -322,7 +322,15 @@ def what_of(text: str) -> str:
     return t.strip(" ,.") or ""
 
 
-_NOT_A_JOB = re.compile(r"\bhow\s+(?:to|do|can|would|does)\b|\bteach\s+me\b|\bwalk\s+me\b|\bwhere\s+(?:is|are|do|can)\b|"
+# "jobs for teens in st paul", "coffee shops near me": a kind of thing, many of them, out in the world
+_MANY = re.compile(r"^\s*(?:please\s+)?(?:can\s+you\s+)?(?:find|search\s+for|look\s+for|look\s+up|get\s+me|list)\s+(?:me\s+)?"
+                   r"(?:some\s+|a\s+few\s+|good\s+|cheap\s+|the\s+best\s+)?(?:[\w'-]+\s+){0,3}?[a-z]+(?<!ss)s\s+"
+                   r"(?:for|in|near|around|under|that|who|with|nearby)\b", re.I)
+_ON_MAC = re.compile(r"\b(?:files|folders|apps|photos|pictures|documents|docs|windows|tabs|e-?mails|messages|notes|songs|"
+                     r"screenshots|downloads|duplicates|reminders|contacts|videos)\b", re.I)
+_NOT_A_JOB = re.compile(r"^\s*i\s+(?:need|have|gotta|got|ought|should|must|still\s+need)\s+to\b(?!\s+(?:find|get|gather|collect|compile|research|compare|list|look))|"
+                        r"^\s*i'?ve\s+got\s+to\b(?!\s+(?:find|get|gather|research))|"
+                        r"\bhow\s+(?:to|do|can|would|does)\b|\bteach\s+me\b|\bwalk\s+me\b|\bwhere\s+(?:is|are|do|can)\b|"
                         r"\bwhat\s+(?:is|are)\b|\bwhy\b|^\s*(?:explain|tell\s+me\s+about|define)\b", re.I)
 
 
@@ -347,7 +355,8 @@ def rule_plan(text: str) -> list[dict]:
         steps.append({"tool": "find_youtubers", "args": {"topic": topic, "count": n, "max_subscribers": hi,
                                                          "min_subscribers": lo},
                       "save_as": "list", "say": f"Find {n} {topic} YouTubers{sub}"})
-    elif not (making and _WRITE.search(t)) and _FIND.search(t) and (want_emails or want_sheet or want_note or re.search(r"\b\d{1,3}\s+\w+", t)):
+    elif not (making and _WRITE.search(t)) and _FIND.search(t) and (want_emails or want_sheet or want_note or re.search(r"\b\d{1,3}\s+\w+", t)
+                                                                  or (_MANY.search(t) and not _ON_MAC.search(t))):
         what = what_of(t)
         if not what or len(what.split()) > 12:
             return []

@@ -201,6 +201,23 @@ async def watch_loop(s: Services) -> None:
             log.exception("watch loop error")
 
 
+async def bots_loop(s: Services) -> None:
+    """Runs bots whose time has come, and re-sends the bot list whenever the Mac (re)connects (for the mini orbs)."""
+    was, tick = False, 0
+    while True:
+        await asyncio.sleep(15)
+        tick += 1
+        try:
+            now = s.link.connected
+            if now and not was:
+                await s.orchestrator._bots_changed()
+            was = now
+            if tick % 4 == 0:
+                await s.orchestrator.run_scheduled_bots()
+        except Exception:  # noqa: BLE001
+            log.exception("bots loop error")
+
+
 async def consolidation_loop(s: Services) -> None:
     while True:
         await asyncio.sleep(3600)
@@ -364,7 +381,8 @@ async def lifespan(app: FastAPI):
     s.pairing.on_paired = s.link.reconnect_now
     s.audit.listeners.append(lambda e: asyncio.get_event_loop().create_task(s._broadcast({"type": "activity", "entry": e})))
     s.link.start()
-    loops = [asyncio.create_task(watch_loop(s)), asyncio.create_task(consolidation_loop(s))]
+    loops = [asyncio.create_task(watch_loop(s)), asyncio.create_task(consolidation_loop(s)),
+             asyncio.create_task(bots_loop(s))]
     log.info("Roxxe Pi Hub started (encrypted memory: %s)", s.db.encrypted)
     yield
     for t in loops:
@@ -943,6 +961,69 @@ async def delete_shortcut(key: str):
     db = S().db
     db.set_setting("shortcuts", [x for x in (db.get_setting("shortcuts", []) or []) if x["key"] != key])
     return {"ok": True}
+
+
+# ---- bots ------------------------------------------------------------------------------------------------
+@app.get("/api/bots")
+async def list_bots():
+    from . import bots
+
+    return {"bots": [bots.public(b) for b in bots.all_bots(S().db)], "templates": bots.TEMPLATES,
+            "colors": bots.COLORS, "max": bots.MAX_BOTS}
+
+
+@app.post("/api/bots")
+async def save_bot(body: dict):
+    """Create a bot, or update one (pass its id). The schedule can be {days, time} or words like 'every friday at 5pm'."""
+    from . import bots
+
+    spec = {k: body.get(k) for k in ("id", "name", "emoji", "color", "job", "style", "web", "uses", "paused")}
+    if not str(spec.get("job") or "").strip():
+        raise HTTPException(400, "Tell the bot what its job is.")
+    sched = body.get("schedule")
+    if isinstance(sched, str):
+        sched = bots.schedule_from(sched) if sched.strip() else None
+    if isinstance(sched, dict):
+        days = [int(d) for d in (sched.get("days") or []) if str(d).isdigit() and 0 <= int(d) <= 6]
+        tm = str(sched.get("time") or "")
+        sched = {"days": sorted(set(days)), "time": tm} if days and re.fullmatch(r"\d{2}:\d{2}", tm) else None
+    spec["schedule"] = sched
+    try:
+        bot = bots.make(S().db, spec)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    await S().orchestrator._bots_changed()
+    return {"bot": bots.public(bot)}
+
+
+@app.delete("/api/bots/{bot_id}")
+async def remove_bot(bot_id: str):
+    from . import bots
+
+    ok = bots.delete(S().db, bot_id)
+    await S().orchestrator._bots_changed()
+    return {"ok": ok}
+
+
+@app.post("/api/bots/{bot_id}/run")
+async def run_bot_now(bot_id: str, body: dict | None = None):
+    """Run a bot now (the Run button). Returns what it said; it's also saved as a chat."""
+    from . import bots
+
+    bot = next((b for b in bots.all_bots(S().db) if b["id"] == bot_id), None)
+    if not bot:
+        raise HTTPException(404, "That bot doesn't exist any more.")
+    o = S().orchestrator
+
+    async def quiet(ev):
+        return None
+
+    reply = await o.run_bot(bot, str((body or {}).get("ask") or "")[:500], quiet)
+    text = str(reply)
+    conv = o._new_conversation(f"{bot['emoji']} {bot['name']}")
+    o._save_message(conv, "assistant", text, {"source": "pc", "model": "bot"})
+    return {"text": text, "conversation_id": conv, "bot": bots.public(
+        next((b for b in bots.all_bots(S().db) if b["id"] == bot_id), bot))}
 
 
 @app.post("/api/tasks/{task_id}/done")

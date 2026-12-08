@@ -46,7 +46,9 @@ _PATTERNS = [
                r"\bsearch\s+(?:my\s+)?(?:files|computer|mac|documents)\s+for\b"),
     ("backup", r"\b(?:backups?|backed\s+up|time\s+machine)\b"),
     ("save", r"^(?:please\s+)?(?:save|remember|keep|bookmark|clip)\s+(?:this|that|the)\s*(?:page|website|site|article|"
-             r"info|information|stuff|for\s+later|to\s+my\s+brain)?\b.*(?:for\s+later|to\s+my\s+brain|brain|later)?$"),
+             r"info|information|stuff|for\s+later|to\s+my\s+brain)?\b.*(?:for\s+later|to\s+my\s+brain|brain|later)?$"
+             r"|^(?:please\s+)?(?:save|remember|keep|bookmark|clip|add|put|store|stick)\b.{0,50}?\b(?:to|in|into|on)\s+"
+             r"(?:my\s+|your\s+)?(?:second\s+)?brain\b"),
     ("graph", r"\b(?:what\s+do\s+you\s+know\s+about|everything\s+(?:you\s+know\s+)?about|what'?s\s+(?:connected|related)"
               r"\s+to|tell\s+me\s+about\s+my|status\s+of\s+my|catch\s+me\s+up\s+on)\b"),
     ("time", r"\b(?:how\s+(?:did|do)\s+i\s+spend\s+my\s+time|screen\s*time|where\s+(?:did|does)\s+my\s+time\s+go|"

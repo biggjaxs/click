@@ -587,9 +587,9 @@ def test_morning_briefing_uses_your_own_apps(services, monkeypatch):
     services.pc_backend = FakeBackend([[{"type": "token", "text": "Good morning! Dentist at 9."}]])
     out = run(services.orchestrator.handle(send=Recorder(), text="Good morning!", conversation_id=None, upload_ids=[],
                                            incognito_key=None, state=_state()))
-    assert out["answer"].endswith("Good morning! Dentist at 9.")
-    prompt = services.pc_backend.calls[0]["messages"][0]["content"]
-    assert "Dentist" in prompt and "Pay rent" in prompt and "Keyboard" in prompt and "72 and sunny" in prompt
+    # v1.40: written straight from the facts (no AI in between to mix them up)
+    a = out["answer"]
+    assert "Dentist" in a and "Pay rent" in a and "Keyboard" in a and "72 and sunny" in a and "UNREAD 3" in a
     assert any(c[:2] == ("skills", "briefing") for c in calls)
 
 

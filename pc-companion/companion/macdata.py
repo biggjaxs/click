@@ -218,3 +218,102 @@ def duplicates(folder: Path, limit: int = 200) -> list[list[str]]:
             if len(same) > 1:
                 groups.append([str(p) for p in sorted(same, key=lambda p: p.stat().st_mtime)])
     return groups[:limit]
+
+
+# ---- the data inside an app, for "take the emails from Mail and put them in a spreadsheet" ---------------------
+_APP_SCRIPTS = {
+    "mail": ("From\tSubject\tDate", """
+set out to ""
+tell application "Mail"
+    set msgs to messages of inbox
+    set n to count of msgs
+    if n > {N} then set n to {N}
+    repeat with i from 1 to n
+        set m to item i of msgs
+        set out to out & (sender of m) & tab & (subject of m) & tab & ((date received of m) as string) & linefeed
+    end repeat
+end tell
+return out"""),
+    "contacts": ("Name\tEmail\tPhone", """
+set out to ""
+tell application "Contacts"
+    set ps to people
+    set n to count of ps
+    if n > {N} then set n to {N}
+    repeat with i from 1 to n
+        set p to item i of ps
+        set e to ""
+        set ph to ""
+        try
+            set e to value of first email of p
+        end try
+        try
+            set ph to value of first phone of p
+        end try
+        set out to out & (name of p) & tab & e & tab & ph & linefeed
+    end repeat
+end tell
+return out"""),
+    "calendar": ("Event\tStarts\tCalendar", """
+set out to ""
+set t0 to current date
+set t1 to t0 + 30 * days
+tell application "Calendar"
+    repeat with c in calendars
+        repeat with ev in (every event of c whose start date >= t0 and start date <= t1)
+            set out to out & (summary of ev) & tab & ((start date of ev) as string) & tab & (name of c) & linefeed
+        end repeat
+    end repeat
+end tell
+return out"""),
+    "reminders": ("Reminder\tDue", """
+set out to ""
+tell application "Reminders"
+    set nm to name of (every reminder whose completed is false)
+    set dd to due date of (every reminder whose completed is false)
+end tell
+repeat with i from 1 to count of nm
+    set d to item i of dd
+    if d is missing value then
+        set d to ""
+    else
+        set d to d as string
+    end if
+    set out to out & (item i of nm) & tab & d & linefeed
+end repeat
+return out"""),
+    "notes": ("Note\tChanged", """
+set out to ""
+tell application "Notes"
+    set ns to notes
+    set n to count of ns
+    if n > {N} then set n to {N}
+    repeat with i from 1 to n
+        set x to item i of ns
+        set out to out & (name of x) & tab & ((modification date of x) as string) & linefeed
+    end repeat
+end tell
+return out"""),
+}
+
+
+def app_data(app: str, limit: int = 40) -> dict:
+    """Rows from an app's own data (no screen reading): Mail inbox, Contacts, Calendar (next 30 days), Reminders,
+    Notes titles. {"columns": [...], "rows": [[...]]} or {"error": ...}."""
+    import subprocess
+
+    key = app.lower().strip()
+    key = {"apple mail": "mail", "email": "mail", "inbox": "mail", "address book": "contacts", "ical": "calendar",
+           "apple notes": "notes"}.get(key, key)
+    if key not in _APP_SCRIPTS:
+        return {"error": "not a data app"}
+    head, script = _APP_SCRIPTS[key]
+    try:
+        r = subprocess.run(["osascript", "-e", script.replace("{N}", str(max(1, min(200, limit))))],
+                           capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return {"error": f"{app} took too long to answer"}
+    if r.returncode != 0:
+        return {"error": (r.stderr or "").strip()[:200] or f"{app} didn't answer"}
+    rows = [ln.split("\t") for ln in r.stdout.splitlines() if ln.strip()][: max(1, min(200, limit))]
+    return {"columns": head.split("\t"), "rows": rows}

@@ -117,6 +117,8 @@ class Bridge(QObject):
     voiceStatus = Signal(str)           # e.g. "Downloading Roxxe's voice... 40%"
     rescueOffer = Signal(dict)          # a troubling pop-up appeared: offer help
     companionOffer = Signal(dict)       # the companion brain thinks it can help right now
+    botsChanged = Signal(object)        # your bots (for the mini orbs around the orb)
+    botState = Signal(str, bool)        # a bot started / finished working
     captureHide = Signal(bool, object)  # (hide?, threading.Event): Roxxe's own layer out of its own screenshots
 
 

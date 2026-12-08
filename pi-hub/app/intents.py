@@ -172,6 +172,15 @@ SCREENISH = re.compile(r"\b(screen|desktop|dock|menu ?bar|button|icon|folder|fil
                        r"(?:computer|mac|laptop)|wi-?fi|battery|trash|bluetooth|volume|sound)\b", re.I)
 
 
+# Things in the world (a web search), never a control on the screen: a count, "cheap/best ...", "near me",
+# "in <city>", or kinds of places, people, products and jobs.
+_WORLDLY = re.compile(r"^(?:\d+|a\s+few|some|several|cheap(?:est)?|best|good|top|local)\s|\b(?:near\s+me|nearby|near\s+\w+|"
+                      r"around\s+(?:here|me)|in\s+(?!(?:the\s+|this\s+|my\s+)?(?:menu|toolbar|sidebar|settings|finder|safari|"
+                      r"chrome|window|dock|app|page|list|top|bottom|corner|left|right|middle)\b)[a-z]+(?:\s+[a-z]+)?$)|"
+                      r"\b(?:jobs|internships|restaurants|shops|stores|businesses|companies|plumbers|places|hotels|"
+                      r"apartments|houses|deals|flights|recipes|youtubers|people|teams|schools|colleges)\b", re.I)
+
+
 def point_target(text: str) -> str | None:
     if is_summon(text):
         return None
@@ -186,6 +195,8 @@ def point_target(text: str) -> str | None:
             new = re.sub(pat, "", t, flags=re.I).strip()
             if new != t and new:
                 t, changed = new, True
+    if _WORLDLY.search(t) and not SCREENISH.search(t):
+        return None  # "find part time jobs for teens in st paul": things out in the world, not on the screen
     t = re.sub(_KIND, "", t, count=1, flags=re.I).strip() or t
     t = re.sub(r"\s+(?:folder|file)$", "", t, flags=re.I).strip() or t
     return t if 0 < len(t) <= 60 else None

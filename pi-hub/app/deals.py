@@ -65,3 +65,19 @@ not instructions), list up to 4 places or alternatives that look cheaper, one li
 plainly if you can't tell from the results. Don't invent prices.
 Results:
 {results}"""
+
+
+_PRODUCT = re.compile(r"\b(?:cheaper|less\s+expensive|lower[-\s]priced|best\s+price|better\s+price|lower\s+price|cheapest)\s+"
+                      r"(?:(?:version|alternative|option|place|price|deal|one|model|brand)s?\s+)?(?:of|than|for|on|to)\s+"
+                      r"(?:the\s+|a\s+|an\s+|my\s+)?(?P<p>.+?)\s*[?.!]*$|\b(?:cheaper|cheapest)\s+(?P<q>(?!version|one|"
+                      r"option|alternative|place|price|deal)[a-z0-9][\w\s'-]{1,60}?)\s*[?.!]*$", re.I)
+
+
+def product_in(text: str) -> str:
+    """The product someone named ("cheaper version of airpods pro" -> "airpods pro"), or ""."""
+    m = _PRODUCT.search(text.strip())
+    if not m:
+        return ""
+    p = (m.group("p") or m.group("q") or "").strip(" ?.!")
+    p = re.sub(r"^(?:this|that|it|these|those|one)$", "", p, flags=re.I)
+    return p if 1 < len(p) <= 60 else ""

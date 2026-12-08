@@ -165,6 +165,13 @@ class App:
         from .quickask import QuickAsk
 
         self.ask = QuickAsk(self.tile.url, self.settings["cursor"]["color"])
+        # your bots, as mini orbs floating around the big one
+        from .botswarm import BotSwarm
+
+        self.swarm = BotSwarm(self.bubble)
+        self.swarm.picked.connect(self._talk_to_bot)
+        self.bridge.botsChanged.connect(self.swarm.set_bots)
+        self.bridge.botState.connect(self.swarm.set_running)
         self.ask.hub_error = lambda: self.hub.last_error if self.hub else ""
         self.ask.speak_enabled = lambda: bool(self.settings.get("speak_answers", False))
         # voice: talk to Roxxe (offline), and lessons you can talk back to
@@ -774,6 +781,16 @@ class App:
             self.tile.hide_tile()
         self.ask.toggle(self.bubble)
 
+    def _talk_to_bot(self, bot: dict) -> None:
+        """A mini bot orb was clicked: open the Ask box ready to talk to that bot."""
+        if not self.ask:
+            return
+        if not self.ask.isVisible():
+            self.ask.toggle(self.bubble)
+        self.ask.input.setText(f"@{bot.get('name', '')} ")
+        self.ask.input.setFocus()
+        self.ask.input.end(False)
+
     def toggle_tile(self) -> None:
         if not self.tile:
             return
@@ -989,6 +1006,14 @@ class App:
             self.stop_everything(from_pi=True)
         elif (service, action) == ("system", "call_summary_ready"):
             self.bridge.callSummary.emit(str(payload.get("text", ""))[:4000])
+        elif (service, action) == ("system", "bots"):  # your bots changed: update the mini orbs
+            self.bridge.botsChanged.emit([b for b in (payload.get("bots") or []) if isinstance(b, dict)])
+        elif (service, action) == ("system", "bot_state"):
+            self.bridge.botState.emit(str(payload.get("id", "")), bool(payload.get("running")))
+        elif (service, action) == ("system", "bot_result"):  # a scheduled bot finished: tell them
+            name = f"{payload.get('emoji', '')} {payload.get('name', 'Your bot')}".strip()
+            self.notify(f"{name}: {str(payload.get('text', ''))[:160]}")
+            self.bridge.botState.emit(str(payload.get("id", "")), False)
         elif (service, action) == ("system", "news_alert"):  # important news on a topic you follow
             topic = str(payload.get("topic") or "news")
             title = str(payload.get("title", ""))[:200]
@@ -1525,6 +1550,27 @@ end tell"""
                 log.info("prepare skipped: %s", exc)
         return {"ok": True}
 
+    def mac_place_answers(self, p: dict) -> dict:
+        """Homework: put each answer in its own answer box / under its question / in a PDF text box."""
+        from . import docs, placeanswers
+        from .safety import is_blocked
+
+        pid = int(p.get("pid") or 0)
+        if not pid:
+            owner = docs.front_window_owner()
+            pid = owner[0] if owner else 0
+            if owner and is_blocked(owner[2], owner[1], self.settings["blocklist"]):
+                return {"placed": 0, "why": "that app is on the blocklist"}
+        if not pid:
+            return {"placed": 0, "why": "no worksheet in front"}
+        items = [i for i in (p.get("items") or []) if i.get("answer") and i.get("anchor")][:80]
+        return placeanswers.place(pid, items)
+
+    def mac_app_data(self, p: dict) -> dict:
+        from . import macdata
+
+        return macdata.app_data(str(p.get("app", "")), int(p.get("limit", 40)))
+
     def mac_backup(self, p: dict) -> dict:
         from . import macdata
 
@@ -1560,6 +1606,15 @@ end tell"""
 
     def screen_list_windows(self, p: dict) -> dict:
         return self.screen.list_windows()
+
+    def screen_dialog(self, p: dict) -> dict:
+        """The pop-up in front (app, title, message, buttons), or {"found": False}. Skips password dialogs."""
+        from .safety import is_blocked
+
+        d = self.platform.front_dialog()
+        if not d or is_blocked(d.get("title", ""), d.get("app", ""), self.settings["blocklist"]):
+            return {"found": False}
+        return {"found": True, **{k: d.get(k) for k in ("app", "title", "text", "buttons")}}
 
     def screen_active_window(self, p: dict) -> dict:
         return self.screen.get_active_window()

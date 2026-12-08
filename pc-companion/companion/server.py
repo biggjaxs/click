@@ -54,15 +54,18 @@ ROUTES = {
     ("screen", "ocr"): ("screen", "screen_ocr", True),
     ("screen", "list_windows"): ("screen", "screen_list_windows", True),
     ("screen", "get_active_window"): ("screen", "screen_active_window", True),
+    ("screen", "dialog"): ("screen", "screen_dialog", True),  # the pop-up in front, if any (pop-up rescue)
     ("screen", "get_ui_elements"): ("screen", "screen_ui_elements", True),
     ("screen", "find_ui_element"): ("screen", "screen_find_element", True),
     ("mac", "history"): ("files", "mac_history", True),        # 22: websites you visited (browser history)
     ("mac", "search"): ("files", "mac_search", True),          # 23: search by meaning (Spotlight, several wordings)
     ("mac", "trash"): ("files", "mac_trash", True),            # 36: lost/deleted files
     ("mac", "restore"): ("file_write", "mac_restore", True),   # 36: take one out of the Trash
-    ("mac", "backup"): ("files", "mac_backup", True),          # 40: is Time Machine working?
+    ("mac", "backup"): ("files", "mac_backup", True),
+    ("mac", "app_data"): ("files", "mac_app_data", True),      # moving info: Mail/Contacts/Calendar/Reminders/Notes rows          # 40: is Time Machine working?
     ("mac", "terminal"): ("screen", "mac_terminal", True),     # Terminal lessons: read what's in it (never type)
-    ("mac", "coupon"): ("actions", "mac_coupon", True),        # coupons: find the coupon box / try one code
+    ("mac", "coupon"): ("actions", "mac_coupon", True),
+    ("mac", "place_answers"): ("actions", "mac_place_answers", True),  # homework: each answer under its question        # coupons: find the coupon box / try one code
     ("mac", "duplicates"): ("files", "mac_duplicates", True),  # 32: identical files
     ("mac", "clipboard_set"): (None, "mac_clipboard_set", True),  # 24: copy something again
     ("mac", "prepare"): (None, "mac_prepare", True),           # think ahead: get a command ready while you type

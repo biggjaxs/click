@@ -22,7 +22,7 @@ ALLOWED = {"open_app", "quit_app", "open_settings", "play_music", "music_control
            "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume", "dark_mode",
            "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
            "night_shift", "undo", "routine", "sleep", "organize_files", "quit_apps", "move_window", "listen", "move_duplicates",
-           "handwrite", "call_alerts", "make_file"}
+           "handwrite", "call_alerts", "make_file", "reminder_cancel"}
 
 
 @dataclass
@@ -252,6 +252,8 @@ def _live_clause(low: str, st: "DialogState") -> list[dict] | None:
     live = st.live or {}
     focus_on = bool((live.get("focus") or {}).get("active"))
     # explicit: "stop the focus timer", "cancel my timer", "turn focus off", "end focus mode"
+    if not focus_on and re.match(rf"^{_STOP_VERB}\s+(?:the\s+|my\s+|this\s+|that\s+)?timer(?:\s+(?:now|off))?$", low):
+        return None  # no focus session: "cancel my timer" is the countdown timer (a reminder), handled below
     if re.match(rf"^{_STOP_VERB}\s+{_FOCUS_WORDS}(?:\s+(?:now|early|off))?$", low) or \
             re.match(rf"^turn\s+{_FOCUS_WORDS}\s+off$", low) or \
             re.match(r"^(?:i'?m|i\s+am)\s+done\s+(?:focusing|studying|working)$", low) or \
@@ -286,6 +288,49 @@ def _live_clause(low: str, st: "DialogState") -> list[dict] | None:
             st.nothing_running = True
             return "nothing"  # we know nothing is running: let the chat say so (don't guess)
     return None
+
+
+_WIN_THING = r"(?:(?:this|the|that|my|current)\s+)?(?P<app>[a-z][\w .'-]{0,25}?\s+)?(?:window|app)?"
+
+
+def _window_move(low: str) -> list[dict] | None:
+    """'move this window to the left half', 'make safari full screen', 'center this window',
+    'put safari and notes side by side', 'snap it to the right'."""
+    low = re.sub(r"\s*(?:please|pls|for\s+me)\s*$", "", low.strip(" .!?"))
+    m = re.match(r"^(?:put|place|show|arrange|tile|line\s+up|set\s+up)\s+(?P<a>[a-z][\w .'-]{1,25}?)\s+(?:and|&|with)\s+"
+                 r"(?P<b>[a-z][\w .'-]{1,25}?)\s+(?:side[-\s]by[-\s]side|next\s+to\s+each\s+other|split\s+screen)$|"
+                 r"^(?:split\s+screen|side[-\s]by[-\s]side)\s+(?P<a2>[a-z][\w .'-]{1,25}?)\s+(?:and|&|with)\s+"
+                 r"(?P<b2>[a-z][\w .'-]{1,25}?)$", low)
+    if m:
+        a, b = (m.group("a") or m.group("a2")).strip(), (m.group("b") or m.group("b2")).strip()
+        thing = lambda x: None if x in ("this", "this window", "it", "this one", "that") else nice_app(  # noqa: E731
+            re.sub(r"\s+(?:window|app)$", "", x))
+        return [{"skill": "move_window", "where": "side_by_side", "app": thing(a), "with": thing(b)}]
+    m = re.match(r"^(?:move|put|snap|send|push|drag|slide|place|throw)\s+" + _WIN_THING + r"\s*(?:it\s+)?(?:over\s+)?"
+                 r"(?:to|on|onto|into)?\s*(?:the\s+)?(?P<side>left|right)(?:\s+(?:half|side|part))?(?:\s+of\s+(?:the\s+|my\s+)?"
+                 r"(?:screen|display|monitor))?$", low)
+    side = m.group("side") if m else None
+    if not m:
+        m = re.match(r"^(?:make|set|turn|put|blow\s+up|maximi[sz]e|expand|enlarge|stretch)\s+" + _WIN_THING +
+                     r"\s*(?:to\s+|in\s+)?(?:fill\s+(?:the|my)\s+(?:whole\s+|entire\s+)?screen|full[-\s]?screen|bigger|"
+                     r"as\s+big\s+as\s+(?:it\s+can|possible)|the\s+whole\s+screen|maximi[sz]ed)?$", low)
+        if m and re.search(r"fill|full|bigger|big as|whole|maximi|expand|enlarge|stretch|blow", low):
+            side = "full"
+        elif m:
+            m = None
+    if not m:
+        m = re.match(r"^(?:center|centre|put|move)\s+" + _WIN_THING + r"\s*(?:in\s+the\s+(?:middle|center|centre)(?:\s+of\s+the"
+                     r"\s+screen)?)?$", low)
+        if m and re.match(r"^(?:center|centre)\b", low) or (m and re.search(r"middle|center|centre", low)):
+            side = "center"
+        else:
+            m = None
+    if not m or not side:
+        return None
+    app = re.sub(r"\b(?:window|app)$", "", (m.group("app") or "").strip()).strip()
+    if app in ("", "this", "it", "the", "that", "my", "current") or app.startswith(("this", "that")):
+        app = ""
+    return [{"skill": "move_window", "where": side, **({"app": nice_app(app)} if app else {})}]
 
 
 def _extra_clause(c: str, low: str, now) -> list[dict] | None:
@@ -482,6 +527,9 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
                 r"(?:i'?m|i\s+am|i\s+haven'?t\s+been|i\s+have\s+not\s+been)?\s*(?:not\s+)?(?:using|used)"
                 r"(?:\s+in\s+(?:an|the last)\s+hour|\s+lately|\s+right now)?$", low):
         return [{"skill": "quit_apps"}]
+    w = _window_move(low)
+    if w:
+        return w
     # "move this window to the other screen"
     if re.match(r"^(?:move|put|send|throw)\s+(?:this|the|that|my)?\s*(?:window|app)?\s*(?:over\s+)?to\s+(?:the\s+)?"
                 r"(?:other|second|next|left|right|external|big)\s+(?:screen|monitor|display)$", low):
@@ -498,6 +546,13 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
                 r"^(?:what|which)\s+routines?\s+(?:do\s+i\s+have|have\s+i\s+(?:got|set\s+up)|are\s+(?:there|set\s+up))$|"
                 r"^do\s+i\s+have\s+any\s+routines?$", low):
         return [{"skill": "routine", "op": "list"}]
+    # "cancel my alarm", "delete the 7 am alarm", "remove my reminder to call mom", "cancel the timer"
+    m = re.match(r"^(?:cancel|delete|remove|turn\s+off|switch\s+off|stop|clear|get\s+rid\s+of|dismiss|undo)\s+(?:my\s+|the\s+|"
+                 r"that\s+|this\s+|all\s+(?:my\s+)?)?(?P<w>(?:\d{1,2}(?::\d\d)?\s*(?:a\.?m\.?|p\.?m\.?)?|morning|wake[-\s]?up|"
+                 r"last|new)\s+)?(?P<k>alarm|reminder|timer)s?(?:\s+(?:for|at|to|about|called|that\s+says)\s+(?P<x>.+))?$", low)
+    if m:
+        return [{"skill": "reminder_cancel", "kind": m.group("k"),
+                 "match": (m.group("x") or (m.group("w") or "").strip()).strip(), "all": low.split()[1:2] == ["all"]}]
     m = re.match(r"^(?:stop|delete|remove|cancel|turn off|get rid of)\s+(?:my\s+|the\s+)?(?P<x>.*?)\s*routines?(?:\s+(?P<n>\d+))?$", low)
     if m:
         return [{"skill": "routine", "op": "delete", "match": (m.group("n") or m.group("x") or "all").strip()}]
@@ -891,7 +946,12 @@ def describe(step: dict) -> str:
     if k == "quit_apps":
         return "quit the apps you haven't used in the last hour"
     if k == "move_window":
-        return "move this window to the other screen"
+        w = step.get("where") or "other"
+        if w == "side_by_side":
+            return f"put {step.get('app') or 'this window'} and {step.get('with') or 'the next window'} side by side"
+        what = f"the {step['app']} window" if step.get("app") else "this window"
+        return {"left": f"move {what} to the left half", "right": f"move {what} to the right half",
+                "full": f"make {what} fill the screen", "center": f"center {what}"}.get(w, f"move {what} to the other screen")
     if k == "listen":
         return "stop taking notes" if step.get("op") == "stop" else "listen and take notes"
     if k == "move_duplicates":
@@ -929,6 +989,9 @@ def describe(step: dict) -> str:
                 else f"press {nice.upper()}")
     if k == "make_file":
         return f"make a file called \u201c{step.get('name')}\u201d" + (" and open it" if step.get("app") else "")
+    if k == "reminder_cancel":
+        what = {"alarm": "alarm", "timer": "timer"}.get(step.get("kind"), "reminder")
+        return f"cancel your {step['match'] + ' ' if step.get('match') else ''}{what}"
     if k == "reminder":
         if step.get("text") == "Timer done":  # "set a timer for 10 minutes"
             return "set a timer" + (f" that goes off {step['when_text']}" if step.get("when_text") else "")

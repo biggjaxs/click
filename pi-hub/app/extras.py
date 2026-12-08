@@ -85,6 +85,11 @@ PATTERNS = [
                  r"my\s+milestones|what\s+have\s+i\s+(?:done|accomplished|finished))\b"),
     ("memory_tidy", r"\b(?:organi[sz]e|clean\s+up|tidy(?:\s+up)?|sort)\s+(?:your\s+|my\s+)?(?:memor(?:y|ies)|brain)\b|"
                     r"\bwhat'?s\s+in\s+your\s+memory\b|\bmemory\s+(?:report|summary|overview)\b"),
+    ("call_last", r"\b(?:summar(?:y|ize|ise)|recap|notes|to-?dos?|key\s+points|what\s+(?:happened|was\s+said|did\s+we\s+"
+                  r"(?:say|decide)))\b.{0,20}\b(?:my\s+|the\s+|that\s+)?(?:last|latest|recent|previous|earlier)?\s*(?:call|"
+                  r"meeting|zoom|facetime|teams\s+call)s?\b|\b(?:last|latest)\s+(?:call|meeting)\s+summary\b"),
+    ("workflow_export_all", r"^(?:please\s+)?(?:export|share|send|save|back\s+up)\s+(?:all\s+)?(?:of\s+)?(?:my\s+|the\s+|your\s+)?"
+                            r"(?:own\s+)?(?:workflows|shortcuts)(?:\s+(?:with|to|as)\s+.+)?\s*[.!?]*$"),
     ("workflow_export", r"^(?:export|share|send)\s+(?:my\s+|the\s+)?(?P<name>[\w' &-]{2,40}?)\s+(?:workflow|shortcut)"
                         r"(?:\s+(?:with|to)\s+.+)?$"),
     ("workflow_import", r"^(?:import|load|add|install)\s+(?:a\s+|the\s+)?(?:shared\s+)?(?:workflow|shortcut)s?(?:\s+"
@@ -921,6 +926,31 @@ async def handle(orch, text: str, send, conv) -> "object | None":
             return Reply("Nothing pressing! Start a project (“start a project called ...”) or a course (“teach me "
                          "Excel”) and I'll keep track and suggest next steps.")
         return Reply("**What I'd do next** (based on what you're actually working on):\n\n" + "\n".join(parts))
+    if kind == "call_last":
+        rows = db.query("SELECT id, title FROM conversations WHERE title LIKE 'Call summary%' OR title LIKE 'Notes:%' "
+                        "ORDER BY created_at DESC LIMIT 1")
+        if not rows:
+            return Reply("I don't have any call summaries yet. When a FaceTime, Zoom, Teams, Meet or Discord call starts, "
+                         "I ask if you want one; say yes and I'll write the key points and to-dos when it ends. (Make "
+                         "sure everyone on the call is OK with it.)")
+        msg = db.query("SELECT content FROM messages WHERE conversation_id = ? AND role = 'assistant' ORDER BY id DESC "
+                       "LIMIT 1", (rows[0]["id"],))
+        return Reply(msg[0]["content"] if msg else f"Your last one is “{rows[0]['title']}” in your chats.")
+    if kind == "workflow_export_all":
+        mine = db.get_setting("shortcuts", []) or []
+        if not mine:
+            return Reply("You don't have any workflows of your own to export yet. Make one first, like “when I say work "
+                         "setup, open Slack and Mail”, then say “export my workflows”. (The ready-made ones come with "
+                         "Roxxe, so everyone already has them.)")
+        paths = []
+        for sc in mine[:30]:
+            paths.append(await asyncio.to_thread(export_workflow, sc, language.plan(sc["text"], language.DialogState())))
+        if sys.platform == "darwin":
+            await asyncio.to_thread(subprocess.run, ["open", "-R", str(paths[0])], capture_output=True)
+        names = ", ".join(f"**{p.name}**" for p in paths[:8]) + (" …" if len(paths) > 8 else "")
+        return Reply(f"📤 Exported {len(paths)} workflow{'s' if len(paths) != 1 else ''} to Documents/Roxxe/Shared Workflows "
+                     f"(shown in Finder): {names}. Send a file to anyone with Roxxe: they put it in the same folder and "
+                     "say “import a workflow”, and they see what it does before it's added.")
     if kind == "workflow_export":
         key = orch._sc_key(g["name"])
         sc = next((x for x in (db.get_setting("shortcuts", []) or []) if x["key"] == key), None)
@@ -1030,8 +1060,22 @@ async def _screen(orch, kind: str, g: dict, send):
         text = str(res.get("text") or "").strip()
     text = "\n".join(ln for ln in text.splitlines()  # drop scrambled bits that came from reading pixels
                      if sum(ch.isalpha() for ch in ln) >= 3 and sum(ch.isalpha() or ch == " " for ch in ln) / max(1, len(ln)) > 0.7)
-    if len(text) < 5:
-        return Reply("I couldn't read any words on the screen. Bring the window to the front and ask again.")
+    where = aw.get("title") or aw.get("app") or "the window in front"
+    if len(text) < 5 and kind == "translate_screen":
+        return Reply(f"There aren't any words to translate in {where} ({aw.get('app') or 'the app in front'}): it looks "
+                     "empty. Bring the window with the text to the front and ask again.")
+    if len(text.split()) < 15 and kind != "translate_screen":
+        # Little or no text (an empty note, a photo, a game): explain from the app, window and its buttons instead
+        try:
+            res = await deps.link.request("screen", "context", {"target": "active_window", "image": False}, timeout=60)
+            aw = res.get("active_window") or aw
+            layout = str(res.get("layout") or "")
+        except PcError:
+            layout = ""
+        if not (aw.get("app") or layout or text):
+            return Reply("I couldn't see what's in front. Click the window you mean and ask again.")
+        text = ((text + "\n") if text else "(Hardly any words in the window: it may be empty, a picture or a video.)\n") \
+            + layout[:2500]
     if kind == "translate_screen":
         lang = (g.get("lang") or "English").title()
         chunk, more = paragraphs(text)

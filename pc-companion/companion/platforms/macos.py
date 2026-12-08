@@ -34,6 +34,21 @@ except ImportError:  # pragma: no cover
 _OWN_PID = os.getpid()
 
 
+def _behind_me() -> int:
+    """The app whose normal window is on top, not counting Roxxe (when you ask from Roxxe's own chat)."""
+    try:
+        opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+        for w in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:
+            pid = int(w.get("kCGWindowOwnerPID", 0))
+            if pid != _OWN_PID and int(w.get("kCGWindowLayer", 0)) == 0 and \
+                    int(w.get("kCGWindowBounds", {}).get("Height", 0)) > 60 and \
+                    str(w.get("kCGWindowOwnerName", "")) not in ("Window Server", "Dock"):
+                return pid
+    except Exception:  # noqa: BLE001
+        pass
+    return -1
+
+
 def _is_own(element) -> bool:
     """True if this accessibility element belongs to Roxxe itself."""
     if AXUIElementGetPid is None or element is None:
@@ -359,15 +374,31 @@ class MacPlatform(Platform):
                         out.append(Element(name=str(name)[:80], role="MenuBarItem", rect=rect, window_title="Menu bar"))
         return out
 
+    def set_window_frame(self, window: "Window", x: int, y: int, w: int, h: int) -> bool:
+        """Move and resize a window (top-left screen points) through Accessibility."""
+        from ApplicationServices import (AXUIElementSetAttributeValue, AXValueCreate, kAXValueCGPointType,
+                                         kAXValueCGSizeType)
+
+        ax = self._ax_window(window)
+        if ax is None:
+            return False
+        ok = AXUIElementSetAttributeValue(ax, "AXPosition", AXValueCreate(kAXValueCGPointType, Quartz.CGPoint(x, y))) == 0
+        AXUIElementSetAttributeValue(ax, "AXSize", AXValueCreate(kAXValueCGSizeType, Quartz.CGSize(w, h)))
+        AXUIElementSetAttributeValue(ax, "AXPosition", AXValueCreate(kAXValueCGPointType, Quartz.CGPoint(x, y)))
+        return ok
+
     def front_dialog(self) -> dict | None:
         """The pop-up in front (an alert, an error sheet, a "not responding" box...), or None.
         Returns its app, title, message text, button names and where it is. Never looks inside dialogs that
         have password fields."""
         ws = NSWorkspace.sharedWorkspace()
         front = ws.frontmostApplication()
-        if front is None or front.processIdentifier() == _OWN_PID:
-            return None  # Roxxe itself is in front: nothing to rescue
-        app = AXUIElementCreateApplication(front.processIdentifier())
+        pid = front.processIdentifier() if front is not None else -1
+        if pid == _OWN_PID:  # asked from Roxxe's own window: look at the app just behind it
+            pid = _behind_me()
+        if pid <= 0:
+            return None
+        app = AXUIElementCreateApplication(pid)
         win = _attr(app, "AXFocusedWindow")
         if win is None:
             return None
@@ -401,7 +432,10 @@ class MacPlatform(Platform):
         if secure or not texts or not buttons or not (is_dialog or small):
             return None
         title = str(_attr(win, "AXTitle") or "")
-        return {"app": str(front.localizedName() or ""), "title": title, "text": " ".join(texts)[:900],
+        from AppKit import NSRunningApplication
+
+        owner = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+        return {"app": str((owner.localizedName() if owner else "") or ""), "title": title, "text": " ".join(texts)[:900],
                 "buttons": buttons[:6], "rect": rect.as_list() if rect else None}
 
     def form_fields(self) -> list[dict]:

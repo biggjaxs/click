@@ -97,10 +97,19 @@ def best_app(name: str, apps: dict[str, str]) -> str | None:
     return apps[close[0]] if close else None
 
 
+def _window_words(step: dict) -> str:
+    w = step.get("where") or "other"
+    if w == "side_by_side":
+        return f"Put {step.get('app') or 'this window'} and {step.get('with') or 'the next window'} side by side"
+    what = f"the {step['app']} window" if step.get("app") else "this window"
+    return {"left": f"Move {what} to the left half", "right": f"Move {what} to the right half",
+            "full": f"Make {what} fill the screen", "center": f"Center {what}"}.get(w, f"Move {what} to the other screen")
+
+
 SKILL_NAMES = ("open_app", "play_music", "new_note", "type_text", "open_settings", "quit_app", "music_control",
                "open_url", "open_file", "append_note", "make_folder", "open_folder", "send_message", "email_draft", "reminder", "volume",
                "dark_mode", "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
-               "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates", "handwrite", "call_alerts", "save_drafts", "suggest_level")
+               "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates", "handwrite", "call_alerts", "save_drafts", "suggest_level", "reminder_cancel")
 LOW_RISK = {"focus", "undo", "listen", "call_alerts", "suggest_level"}  # nothing to approve: it only watches which app is in front and nudges
 HIGH_RISK = {"send_message", "empty_trash", "organize_files", "move_duplicates"}  # always ask first, even with "Always allow"
 
@@ -204,7 +213,7 @@ def describe(step: dict) -> str:
     if k == "quit_apps":
         return "Quit " + (", ".join(step["apps"]) if step.get("apps") else "the apps you haven't used for an hour")
     if k == "move_window":
-        return "Move this window to the other screen"
+        return _window_words(step)
     if k == "handwrite":
         return "Write with the pen where your pointer is: " + str(step.get("text", ""))[:60]
     if k == "call_alerts":
@@ -248,6 +257,9 @@ def describe(step: dict) -> str:
     if k == "save_drafts":
         n = len(step.get("drafts") or [])
         return f"Save {n} email draft{'s' if n != 1 else ''} in Mail's Drafts (nothing is sent)"
+    if k == "reminder_cancel":
+        what = {"alarm": "alarm", "timer": "timer"}.get(step.get("kind"), "reminder")
+        return f"Cancel your {step['match'] + ' ' if step.get('match') else ''}{what}"
     if k == "reminder":
         return f"Remind you to {step.get('text', '')}" + (f" ({step['when_text']})" if step.get("when_text") else "")
     if k == "volume":
@@ -463,30 +475,69 @@ class Skills:
         return "quit " + ", ".join(quit_) if quit_ else "couldn't quit those apps"
 
     async def move_window(self, step: dict) -> str:
-        """The front window to the other screen (or left/right of this one)."""
+        """Put a window where you say: the other screen, the left or right half, full screen, the middle, or two apps
+        side by side. Asked from Roxxe's own chat, it moves the window just behind Roxxe."""
         if sys.platform != "darwin":
             raise SkillError("Moving windows works on a Mac.")
         from AppKit import NSScreen
 
-        screens = [s.frame() for s in NSScreen.screens()]
-        if len(screens) < 2:
-            raise SkillError("Only one screen is connected.")
-        w = self.app.platform.active_window()
-        if not w:
-            raise SkillError("No window is in front.")
-        main_h = screens[0].size.height
-        tops = [(int(f.origin.x), int(main_h - f.origin.y - f.size.height), int(f.size.width), int(f.size.height))
-                for f in screens]
-        here = next((i for i, (x, y, ww, hh) in enumerate(tops) if x <= w.rect.x + w.rect.w / 2 < x + ww), 0)
-        x, y, ww, hh = tops[(here + 1) % len(tops)]
-        nx, ny = x + max(0, (ww - w.rect.w) // 2), y + max(25, (hh - w.rect.h) // 2)
-        script = (f'tell application "System Events" to tell (first process whose frontmost is true) to '
-                  f'set position of front window to {{{nx}, {ny}}}')
-        r = await asyncio.to_thread(subprocess.run, ["osascript", "-e", script], capture_output=True, text=True,
-                                    timeout=10)
-        if r.returncode != 0:
-            raise SkillError("macOS didn't let me move that window.")
-        return "moved the window to the other screen"
+        plat = self.app.platform
+        where = step.get("where") or "other"
+        main_h = NSScreen.screens()[0].frame().size.height
+        areas = []  # each screen's usable area (no menu bar / Dock), top-left points
+        for sc in NSScreen.screens():
+            f = sc.visibleFrame()
+            areas.append((int(f.origin.x), int(main_h - f.origin.y - f.size.height), int(f.size.width), int(f.size.height)))
+
+        def window_of(app_name: str | None):
+            wins = plat.list_windows()
+            if app_name:
+                low = app_name.lower()
+                return next((w for w in wins if w.app.lower() == low), None) or \
+                    next((w for w in wins if low in w.app.lower()), None)
+            return next((w for w in wins if w.focused), wins[0] if wins else None)
+
+        def screen_of(w) -> int:
+            cx = w.rect.x + w.rect.w / 2
+            return next((i for i, (x, y, ww, hh) in enumerate(areas) if x <= cx < x + ww), 0)
+
+        def place(w, frac_x: float, frac_w: float, i: int | None = None) -> bool:
+            x, y, ww, hh = areas[screen_of(w) if i is None else i]
+            return plat.set_window_frame(w, x + int(ww * frac_x), y, int(ww * frac_w), hh)
+
+        first = window_of(step.get("app"))
+        if not first:
+            raise SkillError(f"I couldn't find a {step['app']} window." if step.get("app") else "No window is open.")
+        if where == "side_by_side":
+            second = window_of(step.get("with")) if step.get("with") else next(
+                (w for w in plat.list_windows() if w.app != first.app), None)
+            if not second:
+                raise SkillError("I need a second window to put beside it.")
+            ok = place(first, 0, 0.5) and place(second, 0.5, 0.5, screen_of(first))
+            if not ok:
+                raise SkillError("macOS didn't let me move those windows (Accessibility permission).")
+            return f"put {first.app} and {second.app} side by side"
+        if where == "other":
+            if len(areas) < 2:
+                raise SkillError("Only one screen is connected. Try “move it to the left half”.")
+            i = (screen_of(first) + 1) % len(areas)
+            x, y, ww, hh = areas[i]
+            nw, nh = min(first.rect.w, ww), min(first.rect.h, hh)
+            ok = plat.set_window_frame(first, x + (ww - nw) // 2, y + (hh - nh) // 2, nw, nh)
+            said = "moved the window to the other screen"
+        else:
+            spots = {"left": (0, 0.5), "right": (0.5, 0.5), "full": (0, 1.0)}
+            if where in spots:
+                ok = place(first, *spots[where])
+            else:  # center
+                x, y, ww, hh = areas[screen_of(first)]
+                nw, nh = int(ww * 0.7), int(hh * 0.8)
+                ok = plat.set_window_frame(first, x + (ww - nw) // 2, y + (hh - nh) // 2, nw, nh)
+            said = {"left": "moved the window to the left half", "right": "moved the window to the right half",
+                    "full": "made the window fill the screen", "center": "centered the window"}[where]
+        if not ok:
+            raise SkillError("macOS didn't let me move that window (Roxxe needs the Accessibility permission).")
+        return said.replace("the window", f"the {first.app} window")
 
     async def move_duplicates(self, step: dict) -> str:
         """Identical files: the oldest stays, the extra copies go into a Duplicates folder (nothing deleted)."""
@@ -637,6 +688,9 @@ class Skills:
                 keep = []
             elif match.isdigit():
                 keep = [r for i, r in enumerate(routines) if i + 1 != int(match)]
+            elif re.fullmatch(r"(?:that|this|it|the\s+)?(?:last|latest|newest|new|recent)?\s*(?:one)?(?:\s+(?:i|you)\s+"
+                              r"(?:just\s+)?(?:made|set|set\s+up|added|created))?|that|this|it", match):
+                keep = routines[:-1]  # "delete that routine" right after making one: the newest
             else:
                 keep = [r for r in routines if match not in (r["when_text"] + " " + r["text"]).lower()]
             self.app.settings.set("routines", keep)
@@ -1206,6 +1260,75 @@ on run argv
 end run""", step.get("text", ""), *parts)
         self.app.bridge.narrate.emit(describe(step))
         return describe(step).lower()
+
+    async def reminder_cancel(self, step: dict) -> str:
+        """Cancel an alarm, timer or reminder: marks it done in Reminders (still there under Completed, so nothing is
+        lost). With no words to match, the newest one of that kind that isn't done yet."""
+        if sys.platform != "darwin":
+            raise SkillError("Reminders is Mac-only for now.")
+        kind = step.get("kind") or "reminder"
+        match = (step.get("match") or "").strip().lower()
+        # alarms are saved as "get up" / "wake up" reminders at a time; timers as "Timer done"
+        names = {"alarm": "get up|wake up|alarm", "timer": "Timer done"}.get(kind, "")
+        t = re.fullmatch(r"(\d{1,2})(?::(\d\d))?\s*(?:a\.?m\.?|p\.?m\.?)?", match)
+        if t:  # "the 7 am alarm": match the time it goes off ("7:00:00 AM")
+            match = f"{int(t.group(1))}:{t.group(2) or '00'}:"
+        elif match in ("morning", "wake up", "wake-up", "last", "new"):
+            match = ""
+        out = await self._script("""
+on run argv
+    set want to item 1 of argv
+    set kinds to item 2 of argv
+    set doAll to item 3 of argv
+    set AppleScript's text item delimiters to "|"
+    set kindList to text items of kinds
+    set AppleScript's text item delimiters to ""
+    set hits to {}
+    tell application "Reminders"
+        repeat with r in (every reminder whose completed is false)
+            set n to name of r
+            set ok to false
+            if want is not "" then
+                if n contains want then set ok to true
+                try
+                    set dd to due date of r
+                    if (time string of dd) contains want then set ok to true
+                end try
+            end if
+            if kinds is not "" then
+                repeat with k in kindList
+                    if n starts with (k as text) then
+                        if want is "" then set ok to true
+                    end if
+                end repeat
+            else if want is "" then
+                set ok to true
+            end if
+            if ok then set end of hits to r
+        end repeat
+        if (count of hits) is 0 then return "0|"
+        if doAll is "1" then
+            repeat with r in hits
+                set completed of r to true
+            end repeat
+            return ((count of hits) as text) & "|"
+        end if
+        set best to item 1 of hits
+        repeat with r in hits
+            if creation date of r > creation date of best then set best to r
+        end repeat
+        set nm to name of best
+        set completed of best to true
+        return "1|" & nm
+    end tell
+end run""", match, names, "1" if step.get("all") else "0")
+        n, _, name = (out or "0|").strip().partition("|")
+        what = {"alarm": "alarm", "timer": "timer"}.get(kind, "reminder")
+        if n in ("", "0"):
+            return f"I couldn't find {('a ' + what + ' matching ' + chr(8220) + match + chr(8221)) if match else 'an ' + what if what == 'alarm' else 'a ' + what} to cancel"
+        if n != "1":
+            return f"cancelled {n} {what}s"
+        return f"cancelled your {what}" + (f" \u201c{name}\u201d" if name and kind == "reminder" else "")
 
     # ---- settings you can change directly -------------------------------------------------------------------------
     async def volume(self, step: dict) -> str:

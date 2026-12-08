@@ -109,3 +109,13 @@ def put_text(text: str, should_stop=lambda: False) -> int:
         paste_text(text)
         return len(text)
     return type_unicode(text, should_stop)
+
+
+def click(x: float, y: float) -> None:
+    """One left click at a screen point (top-left points)."""
+    import Quartz
+
+    for t in (Quartz.kCGEventLeftMouseDown, Quartz.kCGEventLeftMouseUp):
+        ev = Quartz.CGEventCreateMouseEvent(None, t, (x, y), Quartz.kCGMouseButtonLeft)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+        time.sleep(0.05)

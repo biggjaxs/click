@@ -26,6 +26,22 @@ Language: {lang}. Work like a senior developer:
   no "..." left out.
 - Clean structure (functions with clear names), handle bad input and edge cases, short helpful comments.
 {extra}Reply with ONE code block containing the WHOLE program, then one short line on how to use it."""
+SIMPLE_PROMPT = """Write a short, simple {lang} program for this: {task}
+Keep it as small as the job needs: a beginner should understand every line. No classes, no error handling and no
+extra features unless asked. One comment line on top saying what it does. Reply with ONE code block, then one short
+line on how to run it."""
+
+# Big jobs (a game, an app, a tool with several features) get the full "senior developer" treatment; tiny ones
+# ("count to 10", "add two numbers", "print hello") get short beginner code, fast.
+_BIG = re.compile(r"\b(?:game|app|application|website|web\s+site|page|tool|manager|tracker|system|bot|server|api|gui|"
+                  r"database|calculator|quiz|interface|dashboard|scraper|with\s+(?:a|an)\s+\w+\s+and|features?|classes?|"
+                  r"multiple|several|advanced|robust|complete|full)\b", re.I)
+
+
+def is_small(text: str) -> bool:
+    return len(text.split()) <= 22 and not _BIG.search(text)
+
+
 WEB_EXTRA = ("Make it ONE HTML file that works when opened in Safari, with your JavaScript in a <script> tag and no "
              "outside files. A polished design system is ALREADY included in the page (do not write a big <style>); "
              "build the layout with its classes: <main class=\"app\"> wrapping everything; <header class=\"top\"> with "
