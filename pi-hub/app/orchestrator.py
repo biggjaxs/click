@@ -4242,8 +4242,9 @@ class Orchestrator:
         label = note or (f"Here's {name}" + (f" in the {where}" if where in ("Dock", "Menu bar") else ""))
         await send({"type": "tool", "name": "ghost_move", "status": "running"})
         try:
-            await deps.link.request("cursor", "move", {"element_id": best["id"], "label": label}, timeout=20)
-            await send({"type": "tool", "name": "ghost_move", "status": "done"})
+            moved = await deps.link.request("cursor", "move", {"element_id": best["id"], "label": label}, timeout=20)
+            await send({"type": "tool", "name": "ghost_move", "status": "done",
+                        "result": {"at": (moved or {}).get("at"), "element": name}})  # where Roxxe is pointing
         except PcError as exc:
             await send({"type": "tool", "name": "ghost_move", "status": "failed", "error": str(exc)})
         deps.audit.log("input", "cursor.move", f"pointed at {name!r} ({where}) for '{target}'")
