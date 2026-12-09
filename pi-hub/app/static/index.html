@@ -26,7 +26,7 @@
       <button class="nav-btn" data-panel="bots"><span data-icon="bot"></span>AI helpers</button>
       <button class="nav-btn" data-panel="gallery"><span data-icon="image"></span>Gallery</button>
       <button class="nav-btn" data-panel="memory"><span data-icon="memory"></span>Memory</button>
-      <button class="nav-btn" data-panel="features"><span data-icon="grid"></span>Everything Roxxe can do</button>
+      <button class="nav-btn" data-panel="features"><span data-icon="grid"></span>All features</button>
     </nav>
     <div class="section-label">Recent</div>
     <nav id="conv-list" class="conv-list" aria-label="Conversations"></nav>
@@ -41,6 +41,7 @@
         <button class="nav-btn icon-only" data-panel="activity" title="Activity log" aria-label="Activity log"><span data-icon="activity"></span></button>
         <button class="nav-btn icon-only" data-panel="settings" title="Settings" aria-label="Settings"><span data-icon="settings"></span></button>
       </div>
+      <div class="side-status"><span class="dot" id="side-dot"></span><div><b id="side-conn">Connecting</b><small id="side-sub"></small></div></div>
       <button class="btn danger wide" id="pause-btn"><span data-icon="pause"></span><span>Pause everything</span></button>
     </div>
   </aside>
@@ -59,28 +60,30 @@
     <section id="messages" class="messages" aria-live="polite">
       <div class="empty" id="empty-state">
         <div class="hero-orb" aria-hidden="true"><i></i><i></i><i></i></div>
-        <h1 id="greeting">How can I help?</h1>
-        <p>Ask anything, or tell me what to do. I can see your screen, point things out with my own cursor, and do work for you on this Mac.</p>
-        <div class="suggestions">
-          <button class="suggestion" data-text="Good morning"><span data-icon="clock"></span>Good morning briefing</button>
-          <button class="suggestion" data-text="Show me how to send an email"><span data-icon="pointer"></span>Show me how to send an email</button>
-          <button class="suggestion" data-text="Help me focus for 25 minutes"><span data-icon="check"></span>Focus for 25 minutes</button>
-          <button class="suggestion" data-text="What have you learned about me?"><span data-icon="memory"></span>What have you learned about me?</button>
-        </div>
-        <button class="link-btn" id="see-all">See everything I can do</button>
+        <h1 id="greeting">Welcome back!</h1>
+        <p class="tagline">Your AI. Right here on your Mac.</p>
       </div>
     </section>
 
     <form id="composer" class="composer" autocomplete="off">
       <div id="attachments" class="attachments"></div>
       <div class="composer-row">
+        <span class="spark" data-icon="sparkle" aria-hidden="true"></span>
         <label class="icon-btn attach" title="Attach files or images"><span data-icon="paperclip"></span>
           <input type="file" id="file-input" multiple hidden></label>
-        <textarea id="input" rows="1" placeholder="Message Roxxe" aria-label="Message"></textarea>
-        <button type="submit" class="send-btn" id="send-btn" aria-label="Send" data-icon="arrow-up"></button>
+        <textarea id="input" rows="1" placeholder="Ask me anything..." aria-label="Message"></textarea>
+        <button type="submit" class="send-btn" id="send-btn" aria-label="Send" data-icon="arrow-right"></button>
         <button type="button" class="send-btn stop hidden" id="stop-btn" aria-label="Stop" data-icon="stop"></button>
       </div>
     </form>
+
+    <div class="quick" id="quick">
+      <button class="suggestion" data-focus><span data-icon="chat"></span>Start a chat</button>
+      <button class="suggestion" data-text="Help me focus for 25 minutes"><span data-icon="bolt"></span>Boost focus</button>
+      <button class="suggestion" data-open="memory"><span data-icon="folder"></span>Open memory</button>
+      <button class="suggestion" data-open="features"><span data-icon="sliders"></span>Control Mac</button>
+    </div>
+    <button class="link-btn see-all" id="see-all">See everything I can do</button>
 
     <footer class="statusbar" id="statusbar">
       <span id="sb-model">Connecting</span>

@@ -2,6 +2,10 @@
 "use strict";
 const ICON_PATHS = {
   "plus": "M12 5v14M5 12h14",
+  "bolt": "M13 3L5 14h6l-1 7 8-11h-6z",
+  "folder": "M3.5 7a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z",
+  "sliders": "M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0M16 5v4M10 10v4M18 15v4",
+  "arrow-right": "M5 12h14M13 6l6 6-6 6",
   "bot": "M7 9h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM12 5v4M12 4.5h.01M9.5 14h.01M14.5 14h.01M3 13v2M21 13v2",
   "x": "M6 6l12 12M18 6L6 18",
   "menu": "M4 7h16M4 12h16M4 17h16",

@@ -88,7 +88,7 @@ function applySettings(s) {
   const name = s.assistant_name || "Roxxe";
   $("#brand-name").textContent = name;
   document.querySelectorAll(".assistant-name").forEach(n => (n.textContent = name));
-  $("#input").placeholder = `Message ${name}…`;
+  $("#input").placeholder = document.body.classList.contains("tile") ? `Message ${name}…` : "Ask me anything...";
   document.title = name;
 }
 
@@ -102,6 +102,9 @@ function applyStatus(st) {
   const [cls, label] = pc.connected ? ["ok", local ? "Ready" : `${pc.pc_name} connected`]
     : pc.paired ? ["warn", "Computer offline"] : ["", "No computer paired"];
   pill.replaceChildren(el("span", { class: "dot " + cls }), el("span", { text: label }));
+  $("#side-dot").className = "dot " + cls;
+  $("#side-conn").textContent = pc.connected ? "Connected" : pc.paired ? "Offline" : "Not paired";
+  $("#side-sub").textContent = pc.connected ? (st.answering_model || "Local AI") : "";
   $("#pill-watch").classList.toggle("hidden", !st.watch_mode);
   $("#pill-paused").classList.toggle("hidden", !st.paused);
   const pause = $("#pause-btn");
@@ -1225,7 +1228,11 @@ $("#pause-btn").addEventListener("click", async () => {
 });
 $("#open-sidebar").addEventListener("click", () => $("#sidebar").classList.add("open"));
 $("#close-sidebar").addEventListener("click", closeSidebar);
-document.querySelectorAll(".suggestion").forEach(b => b.addEventListener("click", () => submit(b.dataset.text || b.textContent)));
+document.querySelectorAll(".suggestion").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.open) return openPanel(b.dataset.open);
+  if (b.hasAttribute("data-focus")) return $("#input").focus();
+  submit(b.dataset.text || b.textContent);
+}));
 $("#tile-new").addEventListener("click", newChat);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applySettings(state.settings));
 
@@ -1235,4 +1242,4 @@ connect();
 
 // the home screen greets you for the time of day
 (() => { const g = $("#greeting"); if (!g) return; const h = new Date().getHours();
-  g.textContent = h < 5 ? "Working late?" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; })();
+  g.textContent = h < 5 ? "Working late?" : h < 12 ? "Good morning!" : h < 18 ? "Welcome back!" : "Good evening!"; })();
