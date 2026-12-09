@@ -33,6 +33,12 @@ const ICON_PATHS = {
   "cpu": "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
   "mouse": "M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 7v3",
   "external": "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  "home": "M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5",
+  "grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  "plug": "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",
+  "activity": "M3 12h4l2.5-6 4 12 2.5-6H21",
+  "chat": "M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
+  "web": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z",
 };
 const LOGO_SVG = '<svg viewBox="0 0 24 24"><path d="M7 3.5v15l3.6-3.4 2.5 5.4 2.6-1.2-2.5-5.3 5.3-.2z"/></svg>';
 
@@ -44,6 +50,16 @@ function icon(name, cls = "i") {
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(ns, "path");
   path.setAttribute("d", ICON_PATHS[name] || ICON_PATHS.info);
+  svg.append(path);
+  return svg;
+}
+
+// any 24x24 line drawing by its path (the bots' icons come from the hub, so the page and the mini orbs match)
+function pathIcon(d, cls = "i") {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", cls); svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path"); path.setAttribute("d", d || ICON_PATHS.sparkle);
   svg.append(path);
   return svg;
 }

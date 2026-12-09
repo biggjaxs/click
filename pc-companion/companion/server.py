@@ -65,6 +65,8 @@ ROUTES = {
     ("mac", "app_data"): ("files", "mac_app_data", True),      # moving info: Mail/Contacts/Calendar/Reminders/Notes rows          # 40: is Time Machine working?
     ("mac", "terminal"): ("screen", "mac_terminal", True),     # Terminal lessons: read what's in it (never type)
     ("mac", "coupon"): ("actions", "mac_coupon", True),
+    ("mac", "read_quiz"): ("screen", "mac_read_quiz", True),        # a quiz page: its questions and choices
+    ("mac", "answer_quiz"): ("actions", "mac_answer_quiz", True),    # pick/type the answers (never submits)
     ("mac", "place_answers"): ("actions", "mac_place_answers", True),  # homework: each answer under its question        # coupons: find the coupon box / try one code
     ("mac", "duplicates"): ("files", "mac_duplicates", True),  # 32: identical files
     ("mac", "clipboard_set"): (None, "mac_clipboard_set", True),  # 24: copy something again

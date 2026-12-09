@@ -968,7 +968,7 @@ async def delete_shortcut(key: str):
 async def list_bots():
     from . import bots
 
-    return {"bots": [bots.public(b) for b in bots.all_bots(S().db)], "templates": bots.TEMPLATES, "missions": bots.MISSIONS,
+    return {"bots": [bots.public(b) for b in bots.all_bots(S().db)], "templates": [{**t, "glyph": bots.glyph_for(t), "glyph_path": bots.GLYPH_PATHS[bots.glyph_for(t)]} for t in bots.TEMPLATES], "missions": bots.MISSIONS, "mission_glyphs": {m: bots.GLYPH_PATHS[g] for m, g in bots._MISSION_GLYPH.items()},
             "colors": bots.COLORS, "max": bots.MAX_BOTS}
 
 

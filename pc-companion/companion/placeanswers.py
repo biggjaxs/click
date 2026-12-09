@@ -18,6 +18,7 @@ import difflib
 import logging
 import os
 import re
+import sys
 import time
 
 log = logging.getLogger("click.placeanswers")
@@ -74,6 +75,31 @@ def nearest_box(q: dict, boxes: list[dict], used: set, next_q_y: float | None) -
 
 
 def insert_points(doc: str, items: list[dict]) -> list[tuple[int, str]]:
+    """(position, text) inserts only; see write_spots for the full list (which can also write ON a blank line)."""
+    return [(p, t) for p, t, n in write_spots(doc, items) if n == 0]
+
+
+def blank_words(question: str, answer: str) -> list[str]:
+    """'…at Lexington and ____.' + '…at Lexington and Concord. They were…' -> ['Concord']: the words that go in each
+    blank, read off the filled-in sentence. [] when the answer isn't the question with its blanks filled."""
+    q = re.sub(r"^\s*\d{1,2}\s*[.)]\s*", "", question or "").strip()
+    parts = re.split(r"_{3,}", q)
+    if len(parts) < 2:
+        return []
+    pat = r"\s*".join(re.escape(p_.strip()) if p_.strip() else "" for p_ in parts[:1])
+    for p_ in parts[1:]:
+        tail = p_.strip()
+        pat += r"\s*(.{1,60}?)\s*" + (re.escape(tail) if tail else "")
+    if not parts[-1].strip():
+        pat = pat[:-len(r"\s*")] + r"(?=[.;,!?]|\s|$)" if pat.endswith(r"\s*") else pat
+    m = re.search(pat, answer or "", re.I | re.S)
+    if not m:
+        return []
+    words = [g.strip(" .,;") for g in m.groups()]
+    return words if all(w and len(w.split()) <= 6 for w in words) else []
+
+
+def write_spots(doc: str, items: list[dict]) -> list[tuple[int, str, int]]:
     """For a document you can type in: (position, text) for each answer, right after the end of its question
     (the question's last line, or its existing empty 'Answer:' line). Positions are from the original text; insert
     from the last to the first so earlier positions stay right."""
@@ -107,6 +133,14 @@ def insert_points(doc: str, items: list[dict]) -> list[tuple[int, str]]:
                 break
         if pos == -1:
             continue
+        line_end = low_doc.find("\n", pos)
+        line_end = len(low_doc) if line_end == -1 else line_end
+        fill = blank_words(it.get("anchor", ""), it.get("answer", ""))
+        blanks = list(re.finditer(r"_{3,}", low_doc[pos:line_end]))
+        if fill and len(blanks) == len(fill):  # a fill-in: the word goes IN the blank, like a student writes it
+            for b_, w in zip(blanks, fill):
+                out.append((pos + b_.start(), w, b_.end() - b_.start()))
+            continue
         # the end of the question: its line (and the lines that continue it), up to a blank line or the next item
         end = low_doc.find("\n", pos)
         end = len(low_doc) if end == -1 else end
@@ -117,14 +151,18 @@ def insert_points(doc: str, items: list[dict]) -> list[tuple[int, str]]:
                 break
             if re.match(r"^\s*(?:answer|a)\s*:\s*$", nxt, re.I):  # their own empty "Answer:" line: fill that
                 end = end + 1 + len(nxt)
-                out.append((end, " " + fit_answer(it["answer"], it.get("anchor", ""))))
+                out.append((end, " " + fit_answer(it["answer"], it.get("anchor", "")), 0))
+                break
+            if re.fullmatch(r"[ \t]*(?:(?:answer|a)\s*:)?[ \t_.]*_{3,}[ \t_.]*", nxt, re.I):
+                # the blank line under the question ("________"): write the answer ON it, like a student would
+                lead = re.match(r"[ \t]*(?:(?:answer|a)\s*:\s*)?", nxt, re.I).group(0)
+                out.append((end + 1 + len(lead), fit_answer(it["answer"], it.get("anchor", "")), len(nxt) - len(lead)))
+                end = -1
                 break
             end = len(low_doc) if nxt_end == -1 else nxt_end
-        else:
-            pass
-        if out and out[-1][0] == end:
+        if end == -1 or (out and out[-1][0] == end):
             continue
-        out.append((end, "\n" + (it.get("prefix") or "Answer: ") + fit_answer(it["answer"], it.get("anchor", ""))))
+        out.append((end, "\n" + (it.get("prefix") or "Answer: ") + fit_answer(it["answer"], it.get("anchor", "")), 0))
     return sorted(out, key=lambda x: x[0])
 
 
@@ -316,27 +354,27 @@ def place_in_text(pid: int, items: list[dict]) -> dict:
     text = str(attr(area, "AXValue") or "")
     if len(text.split()) < 4:
         return {"placed": 0, "why": "empty document"}
-    spots = insert_points(text, items)
+    spots = write_spots(text, items)
     if not spots:
         return {"placed": 0, "why": "questions not found in the document"}
     _activate(pid)
     _copy, _create, set_attr, make_value, range_type = docs._ax()
     placed = 0
-    for pos, add in reversed(spots):  # last first: earlier positions don't move
+    for pos, add, n in reversed(spots):  # last first: earlier positions don't move
         set_attr(area, "AXFocused", True)
-        if set_attr(area, "AXSelectedTextRange", make_value(range_type, (pos, 0))) != 0:
+        if set_attr(area, "AXSelectedTextRange", make_value(range_type, (pos, n))) != 0:
             continue
-        before = len(str(attr(area, "AXValue") or ""))
+        old = str(attr(area, "AXValue") or "")
         ok = set_attr(area, "AXSelectedText", add) == 0
         time.sleep(0.12)
-        if not ok or len(str(attr(area, "AXValue") or "")) <= before:
-            from . import macinput  # the app didn't take it directly: paste at the cursor
+        if not ok or str(attr(area, "AXValue") or "") == old:
+            from . import macinput  # the app didn't take it directly: paste over the selection
 
-            set_attr(area, "AXSelectedTextRange", make_value(range_type, (pos, 0)))
+            set_attr(area, "AXSelectedTextRange", make_value(range_type, (pos, n)))
             time.sleep(0.1)
             macinput.paste_text(add)
             time.sleep(0.2)
-        if len(str(attr(area, "AXValue") or "")) > before:
+        if add.strip() and add.strip()[:20] in str(attr(area, "AXValue") or ""):
             placed += 1
     return {"placed": placed, "missed": [], "how": "text"}
 
@@ -384,6 +422,115 @@ def pdf_lines(reader) -> list[list[dict]]:
     return pages
 
 
+def _drawn_lines(pil, scale: float, h_pt: float) -> list[dict]:
+    """Long, thin, dark horizontal lines in a page picture (the lines a student writes on), as '____' text lines
+    in PDF points (y = just above the line, like a text baseline)."""
+    import numpy as np
+
+    g = np.asarray(pil.convert("L")) < 175
+    H, W = g.shape
+    k = max(2, int(W * 0.01))  # a scan is often a little tilted: a line drifts up to ~1% of the width
+    tall = g.copy()
+    for d in range(1, k + 1):  # join a tilted line's pieces from the rows around it
+        tall[d:] |= g[:-d]
+        tall[:-d] |= g[d:]
+    g = tall
+    out, run_rows = [], []
+    for y in range(H):
+        row = g[y]
+        if row.sum() < W * 0.35:
+            continue
+        d = np.diff(np.concatenate(([0], row.astype(np.int8), [0])))
+        starts, ends = np.where(d == 1)[0], np.where(d == -1)[0]
+        # a ruled line: one long run (a little gap from blur/noise is fine)
+        best = max(((e - s_, s_, e) for s_, e in zip(starts, ends)), default=(0, 0, 0))
+        if best[0] >= W * 0.35:
+            run_rows.append((y, best[1], best[2]))
+    groups: list[list[tuple]] = []
+    for r in run_rows:
+        if groups and r[0] - groups[-1][-1][0] <= 2:  # rows next to each other: one line
+            groups[-1].append(r)
+        else:
+            groups.append([r])
+    for grp in groups:
+        if len(grp) > 2 * k + 12:  # a thick bar or a filled box, not a writing line
+            continue
+        yc = sum(r[0] for r in grp) / len(grp)
+        x0, x1 = min(r[1] for r in grp), max(r[2] for r in grp)
+        out.append({"text": "_" * 40, "x": x0 / scale, "x2": x1 / scale, "y": h_pt - yc / scale + 3, "size": 10.0})
+    return out
+
+
+def ocr_pdf_lines(path: str, page_index: int, scale: float = 2.5) -> list[dict]:
+    """A scanned worksheet (a picture inside a PDF, no real text): draw the page and read it with text recognition.
+    Lines come back like pdf_lines: PDF points, y up from the bottom."""
+    import io
+
+    import Quartz
+    from Foundation import NSURL
+    from PIL import Image
+
+    from . import ocr
+
+    doc = Quartz.CGPDFDocumentCreateWithURL(NSURL.fileURLWithPath_(path))
+    page = Quartz.CGPDFDocumentGetPage(doc, page_index + 1) if doc else None
+    if page is None:
+        return []
+    box = Quartz.CGPDFPageGetBoxRect(page, Quartz.kCGPDFMediaBox)
+    w_pt, h_pt = box.size.width, box.size.height
+    W, H = int(w_pt * scale), int(h_pt * scale)
+    ctx = Quartz.CGBitmapContextCreate(None, W, H, 8, W * 4, Quartz.CGColorSpaceCreateDeviceRGB(),
+                                       Quartz.kCGImageAlphaPremultipliedLast)
+    Quartz.CGContextSetRGBFillColor(ctx, 1, 1, 1, 1)
+    Quartz.CGContextFillRect(ctx, Quartz.CGRectMake(0, 0, W, H))
+    Quartz.CGContextScaleCTM(ctx, scale, scale)
+    Quartz.CGContextTranslateCTM(ctx, -box.origin.x, -box.origin.y)
+    Quartz.CGContextDrawPDFPage(ctx, page)
+    img = Quartz.CGBitmapContextCreateImage(ctx)
+    data = Quartz.CFDataCreateMutable(None, 0)
+    dest = Quartz.CGImageDestinationCreateWithData(data, "public.png", 1, None)
+    Quartz.CGImageDestinationAddImage(dest, img, None)
+    Quartz.CGImageDestinationFinalize(dest)
+    pil = Image.open(io.BytesIO(bytes(data))).convert("RGB")
+    lines = []
+    for r in sorted(ocr.recognize(pil, fast=False), key=lambda r: (r["y"], r["x"])):
+        size = max(7.0, r["h"] / scale * 0.82)
+        lines.append({"text": r["text"], "x": r["x"] / scale, "x2": (r["x"] + r["w"]) / scale,
+                      "y": h_pt - (r["y"] + r["h"] * 0.85) / scale, "size": size})
+    lines += _drawn_lines(pil, scale, h_pt)  # the writing lines (just pixels in a scan, no text)
+    # pieces on the same line join (Vision sometimes splits a question from its blank)
+    merged: list[dict] = []
+    for ln in sorted(lines, key=lambda l: (-round(l["y"]), l["x"])):
+        if merged and abs(merged[-1]["y"] - ln["y"]) < ln["size"] * 0.5:
+            m = merged[-1]
+            m["text"], m["x2"], m["x"] = (m["text"] + " " + ln["text"]).strip(), max(m["x2"], ln["x2"]), min(m["x"], ln["x"])
+        else:
+            merged.append(dict(ln))
+    return merged
+
+
+_WRITING_LINE = re.compile(r"[\s_.\-]*_{4,}[\s_.\-]*")
+
+
+def row_layout(answer: str, rows: list[dict], size: float = 11.5) -> tuple[float, list[tuple[dict, str]]] | None:
+    """Fit the answer on the worksheet's own writing lines: the biggest size (down to 7.5) where it fits on them.
+    Returns (size, [(row, text)]) or None when it won't fit even small."""
+    s = min(12.0, size)
+    while s >= 6.5:
+        out: list[tuple[dict, str]] = []
+        rest = (answer or "").replace("\n", " ").split()
+        for r in rows:
+            got = wrap(" ".join(rest), r["w"] - 6, s)
+            if not got or not got[0]:
+                break
+            out.append((r, got[0]))
+            rest = rest[len(got[0].split()):]
+            if not rest:
+                return s, out
+        s -= 0.5
+    return None
+
+
 def pdf_spots(pages: list[list[dict]], items: list[dict], page_w: list[float]) -> list[dict]:
     """Where each answer's text box goes: under its question's last line, as wide as the page allows and as tall as
     the empty space before the next line (at least two lines). Over a ____ blank when the question has one."""
@@ -407,14 +554,29 @@ def pdf_spots(pages: list[list[dict]], items: list[dict], page_w: list[float]) -
         while last + 1 < len(lines):
             nxt = lines[last + 1]
             gap = lines[last]["y"] - nxt["y"]
-            if gap > lines[last]["size"] * 2.1 or re.match(r"^\s*(?:\d{1,2}|[a-h])\s*[.)]", nxt["text"]):
+            if gap > lines[last]["size"] * 2.1 or re.match(r"^\s*(?:\d{1,2}|[a-h])\s*[.)]", nxt["text"]) or \
+                    _WRITING_LINE.fullmatch(nxt["text"] or ""):
                 break
             last += 1
         bottom = lines[last]["y"]
-        below = lines[last + 1]["y"] if last + 1 < len(lines) else 36.0
+        # the writing lines under it ("__________"): the answer is written ON them, like a student would
+        rows, j = [], last + 1
+        while j < len(lines) and _WRITING_LINE.fullmatch(lines[j]["text"] or ""):
+            r = lines[j]
+            rx2 = r.get("x2") or min(page_w[pi] - 36, r["x"] + len(r["text"].strip()) * r["size"] * 0.5)
+            rows.append({"y": r["y"], "x": r["x"], "w": max(120.0, rx2 - r["x"])})
+            used.add((pi, j))
+            j += 1
+        # the next line's letters stand up above its baseline: stop before them
+        below = lines[j]["y"] + lines[j]["size"] * 0.8 if j < len(lines) else 36.0
         size = max(8.0, min(12.0, ln["size"]))
         left = ln["x"]
         width = max(120.0, page_w[pi] - left - 36)
+        if rows:
+            out.append({"key": it["key"], "page": pi, "x": left, "top": bottom - size * 0.5, "w": width,
+                        "h": max(size * 1.4, bottom - below - size * 0.6), "size": size, "rows": rows,
+                        "answer": fit_answer(it["answer"], it.get("anchor", ""))})
+            continue
         room = bottom - below - size * 0.6  # the empty space under the question
         if room >= size * 1.4:  # answer space under it (lines or blank space)
             height = room - 2
@@ -526,9 +688,38 @@ def place_in_pdf(path: str, items: list[dict], out_path: str | None = None) -> d
     if not text_fields or missed:
         todo = items if not text_fields else [it for it in items if it["key"] in missed]
         pages = pdf_lines(reader)
+        for i, lines in enumerate(pages):  # a scanned page (no real text): read it like a picture
+            if len(lines) < 3 and sys.platform == "darwin":
+                try:
+                    pages[i] = ocr_pdf_lines(path, i) or lines
+                except Exception as exc:  # noqa: BLE001
+                    log.info("couldn't read the scanned page: %s", exc)
         widths = [float(p.mediabox.width) for p in reader.pages]
         missed = [it["key"] for it in todo]
         for s in pdf_spots(pages, todo, widths):
+            fit = row_layout(s["answer"], s["rows"], s["size"]) if s.get("rows") else None
+            if s.get("rows") and not fit:  # a long answer: smaller writing, between the lines too (never past them)
+                dense, prev = [], s["top"] + s["size"] * 0.5
+                for r in s["rows"]:
+                    gap = prev - r["y"]
+                    if gap > 14:
+                        dense.append({**r, "y": r["y"] + gap / 2 - 1})
+                    dense.append(r)
+                    prev = r["y"]
+                step = min((a["y"] - b["y"]) for a, b in zip(dense, dense[1:])) if len(dense) > 1 else 12
+                floor = s["top"] - s["h"]  # where the next question starts
+                while dense[-1]["y"] - step > floor + 2:  # still too long: more rows below the lines, same spacing
+                    dense.append({**dense[-1], "y": dense[-1]["y"] - step})
+                fit = row_layout(s["answer"], dense, min(s["size"], max(7.5, step * 0.78)))
+            if fit:  # each line of the answer sitting on one of the worksheet's writing lines
+                size, laid = fit
+                for r, txt in laid:
+                    writer.add_annotation(page_number=s["page"], annotation=text_box(
+                        writer, txt, r["x"] + 2, r["y"] + 1.5 + size * 1.3, r["w"] - 2, size * 1.3, size))
+                placed += 1
+                if s["key"] in missed:
+                    missed.remove(s["key"])
+                continue
             size = _fit(s["answer"], s["w"], s["h"], s["size"])
             writer.add_annotation(page_number=s["page"], annotation=text_box(writer, s["answer"], s["x"], s["top"],
                                                                              s["w"], s["h"], size))

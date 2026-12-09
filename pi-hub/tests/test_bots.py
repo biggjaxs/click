@@ -111,3 +111,13 @@ def test_missions_and_own_chat():
     # editing keeps its chat
     again = bots.make(db, {"id": b["id"], "name": "Lead Hunter", "job": "find clients for my lawn care business"})
     assert again["conversation_id"] == 42
+
+
+def test_bots_show_a_line_icon_not_an_emoji():
+    assert bots.glyph_for({"emoji": "🔬", "job": "tell me a science fact"}) == "flask"
+    assert bots.glyph_for({"emoji": "🔬", "mission": "research", "job": "research my competitors"}) == "radar"
+    assert bots.glyph_for({"emoji": "🤖", "job": "find new clients for my bakery"}) == "target"
+    assert bots.glyph_for({"emoji": "🤖", "job": "chat with me"}) == "spark"
+    b = {"id": "x", "name": "Fact Bot", "emoji": "💡", "job": "a fact", "mission": "chat"}
+    assert bots.public(b)["glyph"] == "bulb"
+    assert not any(ord(ch) > 0x2600 for ch in bots.intro(b))  # the first message in its chat has no emoji

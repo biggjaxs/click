@@ -78,3 +78,38 @@ def sentences_first(t):
     from companion.placeanswers import sentences
 
     return sentences(t)[0]
+
+
+def test_answers_are_written_on_the_blank_line_like_a_student():
+    doc = ("Chapter 5 Review\n1. In what year was it signed?\n______________________\n\n"
+           "2. Who wrote it?\nAnswer: ____________\n\n3. Name one ally.\n")
+    items = [{"key": "1", "anchor": "1. In what year was it signed?", "answer": "1776"},
+             {"key": "2", "anchor": "2. Who wrote it?", "answer": "Thomas Jefferson"},
+             {"key": "3", "anchor": "3. Name one ally.", "answer": "France"}]
+    for pos, add, n in reversed(P.write_spots(doc, items)):
+        doc = doc[:pos] + add + doc[pos + n:]
+    assert "signed?\n1776\n" in doc and "Answer: Thomas Jefferson\n" in doc and "ally.\nAnswer: France" in doc
+    assert "____" not in doc
+
+
+def test_fill_in_words_go_in_the_blank():
+    assert P.blank_words("3. Fought at Lexington and ________.", "Fought at Lexington and Concord. In 1775.") == ["Concord"]
+    assert P.blank_words("The ____ is the powerhouse of the ____.", "The mitochondria is the powerhouse of the cell.") == \
+        ["mitochondria", "cell"]
+    doc = "3. Fought at Lexington and ________.\n__________\n"
+    for pos, add, n in reversed(P.write_spots(doc, [{"key": "3", "anchor": "3. Fought at Lexington and ________.",
+                                                      "answer": "Fought at Lexington and Concord."}])):
+        doc = doc[:pos] + add + doc[pos + n:]
+    assert doc.startswith("3. Fought at Lexington and Concord.\n")
+
+
+def test_scanned_page_writing_lines_are_found(tmp_path):
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGB", (1000, 400), "white")
+    d = ImageDraw.Draw(im)
+    d.line([(100, 120), (900, 126)], fill=(40, 40, 40), width=3)  # a tilted writing line
+    d.line([(100, 220), (900, 220)], fill=(40, 40, 40), width=2)
+    d.text((100, 50), "1. A question?", fill="black")
+    rows = P._drawn_lines(im, 2.5, 160)
+    assert len(rows) == 2 and all(P._WRITING_LINE.fullmatch(r["text"]) for r in rows)

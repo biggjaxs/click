@@ -788,7 +788,7 @@ class App:
         if not self.ask.isVisible():
             self.ask.toggle(self.bubble)
         if bot.get("conversation_id"):  # its own chat: everything typed goes to the bot
-            self.ask.talk_to(bot["conversation_id"], f"{bot.get('emoji', '')} {bot.get('name', '')}".strip())
+            self.ask.talk_to(bot["conversation_id"], str(bot.get("name", "")).strip())
             self.ask.input.clear()
         else:
             self.ask.input.setText(f"@{bot.get('name', '')} ")
@@ -1015,7 +1015,7 @@ class App:
         elif (service, action) == ("system", "bot_state"):
             self.bridge.botState.emit(str(payload.get("id", "")), bool(payload.get("running")))
         elif (service, action) == ("system", "bot_result"):  # a scheduled bot finished: tell them
-            name = f"{payload.get('emoji', '')} {payload.get('name', 'Your bot')}".strip()
+            name = str(payload.get("name") or "Your bot").strip()
             self.notify(f"{name}: {str(payload.get('text', ''))[:160]}")
             self.bridge.botState.emit(str(payload.get("id", "")), False)
         elif (service, action) == ("system", "news_alert"):  # important news on a topic you follow
@@ -1553,6 +1553,37 @@ end tell"""
             except Exception as exc:  # noqa: BLE001 - only a head start
                 log.info("prepare skipped: %s", exc)
         return {"ok": True}
+
+    def _quiz_pid(self) -> tuple[int, str]:
+        from . import docs
+        from .safety import is_blocked
+
+        owner = docs.front_window_owner()
+        if not owner:
+            return 0, "no quiz in front"
+        if is_blocked(owner[2], owner[1], self.settings["blocklist"]):
+            return 0, "that app is on the blocklist"
+        return owner[0], ""
+
+    def mac_read_quiz(self, p: dict) -> dict:
+        """A quiz page in front (Canvas, Google Forms...): each question with its choices."""
+        from . import quiz
+
+        pid, why = (int(p["pid"]), "") if p.get("pid") else self._quiz_pid()
+        if not pid:
+            return {"questions": [], "why": why}
+        res = quiz.read_quiz(pid)
+        res["pid"] = pid
+        return res
+
+    def mac_answer_quiz(self, p: dict) -> dict:
+        """Pick the chosen answers and type the short ones. Never presses Submit."""
+        from . import quiz
+
+        pid, why = (int(p["pid"]), "") if p.get("pid") else self._quiz_pid()
+        if not pid:
+            return {"answered": 0, "why": why}
+        return quiz.answer_quiz(pid, list(p.get("answers") or [])[:100])
 
     def mac_place_answers(self, p: dict) -> dict:
         """Homework: put each answer in its own answer box / under its question / in a PDF text box."""

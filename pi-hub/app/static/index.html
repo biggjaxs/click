@@ -21,22 +21,26 @@
     <button class="btn new-chat" id="new-chat"><span data-icon="plus"></span>New chat</button>
     <div class="search-wrap"><span data-icon="search"></span>
       <input type="search" id="conv-search" class="input" placeholder="Search" aria-label="Search chats"></div>
-    <label class="switch-row" title="Incognito chats save nothing: no history, no memories.">
-      <input type="checkbox" id="incognito"><span class="switch"></span><span>Incognito</span>
-    </label>
-    <div class="section-label">Recent</div>
-    <nav id="conv-list" class="conv-list" aria-label="Conversations"></nav>
-    <div class="side-nav">
-      <button class="nav-btn" data-panel="home"><span data-icon="sparkle"></span>Home</button>
-      <button class="nav-btn" data-panel="try"><span data-icon="sparkle"></span>Things to try</button>
-      <button class="nav-btn" data-panel="features"><span data-icon="list"></span>All features</button>
-      <button class="nav-btn" data-panel="bots"><span data-icon="bot"></span>Bots</button>
+    <nav class="side-nav main-nav" aria-label="Sections">
+      <button class="nav-btn" data-panel="home"><span data-icon="home"></span>Home</button>
+      <button class="nav-btn" data-panel="bots"><span data-icon="bot"></span>AI helpers</button>
       <button class="nav-btn" data-panel="gallery"><span data-icon="image"></span>Gallery</button>
       <button class="nav-btn" data-panel="memory"><span data-icon="memory"></span>Memory</button>
-      <button class="nav-btn" data-panel="plugins"><span data-icon="sparkle"></span>Plugins</button>
-      <button class="nav-btn" data-panel="permissions"><span data-icon="shield"></span>Permissions</button>
-      <button class="nav-btn" data-panel="activity"><span data-icon="list"></span>Activity</button>
-      <button class="nav-btn" data-panel="settings"><span data-icon="settings"></span>Settings</button>
+      <button class="nav-btn" data-panel="features"><span data-icon="grid"></span>Everything Roxxe can do</button>
+    </nav>
+    <div class="section-label">Recent</div>
+    <nav id="conv-list" class="conv-list" aria-label="Conversations"></nav>
+    <div class="side-foot">
+      <label class="switch-row" title="Incognito chats save nothing: no history, no memories.">
+        <input type="checkbox" id="incognito"><span class="switch"></span><span>Incognito</span>
+      </label>
+      <div class="foot-icons">
+        <button class="nav-btn icon-only" data-panel="try" title="Things to try" aria-label="Things to try"><span data-icon="sparkle"></span></button>
+        <button class="nav-btn icon-only" data-panel="plugins" title="Plugins" aria-label="Plugins"><span data-icon="plug"></span></button>
+        <button class="nav-btn icon-only" data-panel="permissions" title="Permissions" aria-label="Permissions"><span data-icon="shield"></span></button>
+        <button class="nav-btn icon-only" data-panel="activity" title="Activity log" aria-label="Activity log"><span data-icon="activity"></span></button>
+        <button class="nav-btn icon-only" data-panel="settings" title="Settings" aria-label="Settings"><span data-icon="settings"></span></button>
+      </div>
       <button class="btn danger wide" id="pause-btn"><span data-icon="pause"></span><span>Pause everything</span></button>
     </div>
   </aside>
@@ -54,9 +58,9 @@
 
     <section id="messages" class="messages" aria-live="polite">
       <div class="empty" id="empty-state">
-        <div class="logo big" data-logo></div>
-        <h1>How can I help?</h1>
-        <p>Ask anything, or just tell me what to do. I watch out for you, point things out with my own cursor and learn how you work.</p>
+        <div class="hero-orb" aria-hidden="true"><i></i><i></i><i></i></div>
+        <h1 id="greeting">How can I help?</h1>
+        <p>Ask anything, or tell me what to do. I can see your screen, point things out with my own cursor, and do work for you on this Mac.</p>
         <div class="suggestions">
           <button class="suggestion" data-text="Good morning"><span data-icon="clock"></span>Good morning briefing</button>
           <button class="suggestion" data-text="Show me how to send an email"><span data-icon="pointer"></span>Show me how to send an email</button>

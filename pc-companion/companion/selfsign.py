@@ -49,7 +49,9 @@ class Signer:
         _run("security", "unlock-keychain", "-p", pw, str(self.keychain))
         found = self._find()
         if found:
-            self._ensure_trusted()
+            # codesign accepts this Mac's own key by its fingerprint even though macOS doesn't "trust" it, and
+            # permissions are remembered by that fingerprint, so no password box is needed (it used to ask
+            # once, and if that box was missed every update stayed unsigned and lost its permissions)
             return found
         tmp = Path(tempfile.mkdtemp())
         try:
@@ -79,7 +81,6 @@ class Signer:
         found = self._find()
         if not found:
             raise RuntimeError("the signing key was made but can't be found")
-        self._ensure_trusted()
         return found
 
     def _valid(self) -> bool:

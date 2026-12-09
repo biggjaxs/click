@@ -1,7 +1,7 @@
 """Your bots as little orbs floating around Roxxe's orb.
 
 Each bot you make (in the Bots page, or by saying "make a bot that...") shows up here as a mini orb in its own colour
-with its emoji. They drift gently on an arc around the big orb, on the side facing the middle of the screen so they
+with a clean line icon for what it does. They drift gently on an arc around the big orb, on the side facing the middle of the screen so they
 never hang off the edge. A new bot pops in; a bot that's working pulses. Click one to talk to it (the Ask box opens
 with "@Name " ready), hover to see its name. They hide with the orb when it tucks into the wall.
 
@@ -13,13 +13,16 @@ import math
 import time
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QRadialGradient, QRegion
+from PySide6.QtCore import QByteArray
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QRadialGradient, QRegion
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QToolTip, QWidget
 
 MINI = 28            # a mini orb's size
 RING = 66            # how far they float from the middle of the big orb
 PAD = 22
 SPAN_MAX = 250       # degrees of arc they may spread over
+SPARK = "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"
 
 
 def arc_angles(n: int, facing: float, t: float = 0.0) -> list[float]:
@@ -55,7 +58,9 @@ class BotSwarm(QWidget):
         self._hover: str | None = None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
-        self.timer.start(16)     # 60 frames a second: they glide, never step
+        self.timer.setTimerType(Qt.PreciseTimer)
+        self.timer.start(10)     # 100 frames a second: they glide, never step
+        bubble.moved.connect(self.follow)  # dragging the orb: stay with it on the same frame, never trail behind
         self._ang: dict[str, float] = {}      # where each bot is now (eases toward where it should be)
         self._mask_at = 0.0
 
@@ -88,6 +93,11 @@ class BotSwarm(QWidget):
         scr = QApplication.screenAt(c.toPoint()) or QApplication.primaryScreen()
         mid = QPointF(scr.availableGeometry().center())
         return math.degrees(math.atan2(mid.y() - c.y(), mid.x() - c.x()))
+
+    def follow(self) -> None:
+        if self.isVisible():
+            c = self._orb_center()
+            self.move(int(c.x() - self.width() / 2), int(c.y() - self.height() / 2))
 
     def _tick(self) -> None:
         b = self.bubble
@@ -161,13 +171,29 @@ class BotSwarm(QWidget):
             p.setPen(QPen(QColor(255, 255, 255, 70), 1))
             p.setBrush(g)
             p.drawPath(self._drop(pt, size / 2, now + (sum(map(ord, str(bid))) % 11)))
-            f = QFont("Apple Color Emoji")
-            f.setPixelSize(max(6, int(size * 0.5)))
-            p.setFont(f)
-            p.setPen(QColor("white"))
-            p.drawText(QRectF(pt.x() - size / 2, pt.y() - size / 2, size, size), Qt.AlignCenter,
-                       str(bot.get("emoji") or "🤖"))
+            icon = self._glyph(str(bot.get("glyph_path") or SPARK))
+            gs = size * 0.52
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.drawImage(QRectF(pt.x() - gs / 2, pt.y() - gs / 2, gs, gs), icon)
         p.end()
+
+    _glyphs: dict = {}
+
+    @classmethod
+    def _glyph(cls, path: str) -> QImage:
+        """The bot's line icon (sent by the hub, the same drawing as on the Bots page), drawn in white once."""
+        img = cls._glyphs.get(path)
+        if img is None:
+            svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" '
+                   'stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="'
+                   + path.replace('"', "") + '"/></svg>')
+            img = QImage(96, 96, QImage.Format_ARGB32_Premultiplied)
+            img.fill(Qt.transparent)
+            pr = QPainter(img)
+            QSvgRenderer(QByteArray(svg.encode())).render(pr)
+            pr.end()
+            cls._glyphs[path] = img
+        return img
 
     @staticmethod
     def _drop(c: QPointF, r: float, t: float) -> QPainterPath:
@@ -197,7 +223,7 @@ class BotSwarm(QWidget):
         if hid != self._hover:
             self._hover = hid
             if bot:
-                tip = f"{bot.get('emoji', '')} {bot.get('name', '')}\n{str(bot.get('job', ''))[:90]}\nClick to talk to it"
+                tip = f"{bot.get('name', '')}\n{str(bot.get('job', ''))[:90]}\nClick to talk to it"
                 QToolTip.showText(e.globalPosition().toPoint(), tip, self)
             else:
                 QToolTip.hideText()

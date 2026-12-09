@@ -23,6 +23,9 @@ MARGIN = 18
 QUIET_S = float(os.environ.get("ROXXE_TUCK_S", "30"))  # quiet seconds before it slides into the wall
 PEEK_PX = 24       # how much of it still shows when it's tucked away (so you always know where it is)
 PEEK_OPACITY = 0.6
+FRAME_MS = 10      # 100 frames a second while it's out or moving
+TUCKED_MS = 33     # ~30 while it's tucked away (light on the CPU)
+DRAG_START_PX = 4  # a press that moves further than this is a drag, not a click
 CORNER_PX = 48     # the mouse this close to the corner pulls it back out
 NEAR_PX = 70       # the mouse this close to the orb (while it's out) keeps it out
 
@@ -49,8 +52,9 @@ class LiquidBubble(QWidget):
         geo = QApplication.primaryScreen().availableGeometry()
         self.move(geo.right() - SIZE - MARGIN + 8, geo.top() + MARGIN - 8)
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.PreciseTimer)  # even frame spacing (a coarse timer makes motion stutter)
         self.timer.timeout.connect(self._tick)
-        self.timer.start(33)       # ~30 fps is plenty for a smooth ripple and stays light on the CPU
+        self.timer.start(FRAME_MS)
         self.tuck_enabled = True   # turned off by the setting "tuck_orb"
         self.tucked = False
         self._quiet_since = time.time()
@@ -142,9 +146,9 @@ class LiquidBubble(QWidget):
         self._slide(self._home, 1.0, 650, QEasingCurve.OutCubic)
 
     def _fast(self, on: bool) -> None:
-        """60 frames a second whenever it's out (smooth liquid), 30 while it's tucked away (light on the CPU).
+        """100 frames a second whenever it's out (smooth liquid), 30 while it's tucked away (light on the CPU).
         The animation runs on real time, so changing the frame rate never changes its speed."""
-        want = 16 if (on or not self.tucked) else 33
+        want = FRAME_MS if (on or not self.tucked) else TUCKED_MS
         if self.timer.interval() != want:
             self.timer.setInterval(want)
 
@@ -160,7 +164,7 @@ class LiquidBubble(QWidget):
         self._jiggle(move.x() / dt if dt else 0.0, move.y() / dt if dt else 0.0, dt)
         running = self._anim is not None and self._anim.state() == QParallelAnimationGroup.Running
         self._fast(running or self._vel > 0.02 or self._press is not None)
-        if self._frame % (6 if self.timer.interval() == 16 else 3) == 0:
+        if self._frame % (10 if self.timer.interval() == FRAME_MS else 3) == 0:
             self._check_tuck()
         if not self.tucked or running or self._frame % 2 == 0:
             self.update()  # tucked: it still breathes gently where it peeks out
@@ -322,23 +326,48 @@ class LiquidBubble(QWidget):
         if e.button() == Qt.LeftButton and self.tucked:
             self.come_out()  # clicking the sliver brings it out (and opens the chat, below)
         if e.button() == Qt.LeftButton:
-            self._press = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            if self._anim is not None:
+                self._anim.stop()  # grab it where it is right now, even mid-slide
+            self._press_at = e.globalPosition().toPoint()
+            self._press = self._press_at - self.frameGeometry().topLeft()
             self._dragged = False
 
     def mouseMoveEvent(self, e):
-        if self._press is not None:
-            new = e.globalPosition().toPoint() - self._press
-            if (new - self.pos()).manhattanLength() > 3:
-                self._dragged = True
-                if self._anim is not None:
-                    self._anim.stop()
-                self.setWindowOpacity(1.0)
-                self.tucked = False
-                self.move(new)
-                self._home = new  # it tucks into whichever side it's left near
-                self.moved.emit()
+        if self._press is None:
+            return
+        cur = e.globalPosition().toPoint()
+        if not self._dragged:
+            # the small dead zone is only for telling a click from a drag; once dragging it follows every
+            # pixel (it used to wait for 3+ px each time, so slow drags stuck and then jumped)
+            if (cur - self._press_at).manhattanLength() <= DRAG_START_PX:
+                return
+            self._dragged = True
+            if self._anim is not None:
+                self._anim.stop()
+            self.setWindowOpacity(1.0)
+            self._round = 1.0
+            self.tucked = False
+        new = cur - self._press
+        if new != self.pos():
+            self.move(new)
+            self._home = new  # it tucks into whichever side it's left near
+            self.moved.emit()
+
+    def _on_screen(self, pos: QPoint) -> QPoint:
+        """Keep the whole orb on a screen (never lost behind the menu bar, the Dock or off the edge)."""
+        scr = QApplication.screenAt(pos + QPoint(SIZE // 2, SIZE // 2)) or QApplication.screenAt(QCursor.pos()) \
+            or QApplication.primaryScreen()
+        g = scr.availableGeometry()
+        return QPoint(max(g.left() - 8, min(pos.x(), g.right() - SIZE + 8)),
+                      max(g.top() - 8, min(pos.y(), g.bottom() - SIZE + 8)))
 
     def mouseReleaseEvent(self, e):
+        if self._press is not None and self._dragged:
+            fixed = self._on_screen(self.pos())
+            if fixed != self.pos():  # let go partly off the screen: it glides back fully into view
+                self._home = fixed
+                self._slide(fixed, 1.0, 260, QEasingCurve.OutCubic)
+                self.moved.emit()
         if self._press is not None and not self._dragged:
             ux, uy = getattr(self, "_spring_v", (0.0, 0.0))
             self._spring_v = (ux + 2.2, uy - 1.4)  # a little "plop" of the liquid when it's tapped

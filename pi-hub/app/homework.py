@@ -28,6 +28,8 @@ _DIRECTION_SECTIONS = re.compile(r"^(?:overview|directions?|instructions?|proced
 _HOW_TO = re.compile(r"\b(?:click|select|toggle|tap|drag|scroll|open\s+the|go\s+to\s+the\s+website|following\s+the\s+image|"
                      r"log\s*in|sign\s*in|ensure\s+you\s+select|make\s+sure\s+you|enable\s+and\s+disable|use\s+the\s+link|"
                      r"stay\s+away\s+from|only\s+use|bookmark)\b", re.I)
+_STEP = re.compile(r"^\s*(?:read|watch|listen|open|visit|go\s+to|download|print|log|sign|turn\s+on|use|start|"
+                   r"begin|look\s+at|review|study|take\s+notes|work\s+with|get|grab|find\s+a\s+partner|follow)\b", re.I)
 _ASKS = re.compile(r"\?|_{3,}|\b(?:explain|describe|why|how|what|which|who|when|where|compare|contrast|predict|infer|"
                    r"identify|list|name|define|summari[sz]e|justify|evaluate|calculate|solve|find|determine|record|"
                    r"choose|confirm|reject|give|provide|write|discuss|analy[sz]e|interpret|state)\b", re.I)
@@ -59,7 +61,11 @@ def kind_of(text: str, section: str = "") -> str:
         return "screenshot"
     if _TABLE.search(t):
         return "table"
-    if section and _DIRECTION_SECTIONS.match(section) and not _BLANK.search(t) and "?" not in t:
+    # under "Directions", only real steps (click/open/read the article…, or "do this:") are directions; anything else
+    # numbered is a question ("3. The first battles were fought at Lexington and ." when a scan lost the blank)
+    if section and _DIRECTION_SECTIONS.match(section) and not _BLANK.search(t) and "?" not in t and \
+            (_HOW_TO.search(t) or _STEP.search(t) or t.rstrip().endswith(":")) and \
+            not (_EXPLAIN.search(t) and not _HOW_TO.search(t)):
         return "direction"
     if _HOW_TO.search(t) and not _ASKS.search(re.sub(_HOW_TO, "", t)) and "?" not in t and not _BLANK.search(t):
         return "direction"
@@ -83,6 +89,8 @@ def split_items(page: str) -> dict:
         ln = _clean(raw)
         if not ln or (_NAME_LINE.match(ln) and len(ln) < 160 and not _NUM.match(ln)):
             continue  # the "Name: ____ Period: __" line
+        if re.fullmatch(r"(?:answer\s*:)?[\s_.\-–—]*", ln, re.I):
+            continue  # an empty answer line under a question ("________"), not part of the question (not a blank)
         if not title and not _NUM.match(ln) and not _SECTION.match(ln) and len(ln) > 6:
             title = ln
             continue
@@ -93,6 +101,9 @@ def split_items(page: str) -> dict:
             if _DIRECTION_SECTIONS.match(section) or not items:
                 if rest:
                     intro.append(rest)
+                    if _DIRECTION_SECTIONS.match(section) and rest.rstrip().endswith((".", "!")):
+                        section = ""  # "Directions: answer in sentences." on one line: the questions below are questions
+                        # ("Directions: here are some tips:", or one that runs on, still leads into a list of steps)
             elif rest:
                 intro.append(rest)  # "Compare Map Layers (3 times): ..." - instructions for the questions below
             cur, sub = None, None
@@ -177,8 +188,8 @@ def needs_background(title: str, intro: str) -> str:
 HOW = {
     "fill": ("Give ONLY the words that go in the blank(s), in order, separated by \" | \" (one per blank), then "
              "\" || \" and one sentence saying why."),
-    "explain": "Answer in 2 to 4 clear sentences with a specific example or fact.",
-    "research": "Answer in 2 to 4 sentences using real facts (from the search results if given), with a specific example.",
+    "explain": "Answer in 2 or 3 clear sentences (it must fit the lines on a worksheet) with one specific fact.",
+    "research": "Answer in 2 or 3 sentences using real facts (from the search results if given), with one specific example.",
     "short": "Answer in a few words or one short sentence.",
     "math": "Show the key step, then the final answer.",
     "draw": ("The student will draw this by hand. In 1 to 3 short sentences, say exactly what to draw and label "
@@ -308,6 +319,28 @@ def pair_of(text: str) -> frozenset:
     """'COMPARISON #2 Geologic layer and Topographic layer…' -> {'geologic', 'topographic'} (the two choices)."""
     m = re.search(r"#\s*\d+\s+(.{2,40}?)\s+layers?\s+and\s+(.{2,40}?)\s+layers?\b", text or "", re.I)
     return frozenset(x.strip().lower() for x in m.groups()) if m else frozenset()
+
+
+def whole_sentences(text: str, keep: int = 0) -> str:
+    """No answer that stops mid-sentence ('…to avenge their defeat in the Seven'): cut back to the last full
+    sentence. keep > 0 also keeps only the first few sentences (short questions get short answers)."""
+    t = (text or "").strip()
+    parts = re.findall(r".+?(?:[.!?](?:[\"”')\]]*)(?=\s|$)|$)", t, flags=re.S)
+    parts = [x.strip() for x in parts if x.strip()]
+    if len(parts) > 1 and not re.search(r"[.!?][\"”')\]]*$", parts[-1]):
+        parts = parts[:-1]  # the unfinished last one
+    if keep:
+        parts = parts[:keep]
+    return " ".join(parts) if parts else t
+
+
+def no_made_up_pages(text: str, question: str) -> str:
+    """'[find a quote on page 132]': the model made the page number up. Only keep a reminder when the question asks
+    for a quote or text evidence, and never with a page number."""
+    tag = re.compile(r"\s*\[[^\]]*\b(?:quote|page)\b[^\]]*\]", re.I)
+    if re.search(r"\b(?:quote|quotation|cite|text\s+evidence|evidence\s+from\s+the\s+text|page)\b", question or "", re.I):
+        return tag.sub(" [find a quote on page __]", text or "", count=1).strip()
+    return tag.sub("", text or "").strip()
 
 
 def tidy(text: str, label: str = "") -> str:
