@@ -1359,22 +1359,20 @@ end run""", match, names, "1" if step.get("all") else "0")
         """The brightness keys, pressed for you (16 steps from darkest to brightest)."""
         if sys.platform != "darwin":
             raise SkillError("Brightness control is Mac-only.")
+        from . import brightness as br
+
         a = step.get("action")
-        presses = []
-        if a == "up":
-            presses = [(144, 3)]
-        elif a == "down":
-            presses = [(145, 3)]
-        elif a == "max":
-            presses = [(144, 16)]
-        elif a == "min":
-            presses = [(145, 16)]
-        else:  # a level: all the way down, then up to it
-            presses = [(145, 16), (144, round(max(0, min(100, int(step.get("level") or 50))) * 16 / 100))]
-        for code, n in presses:
-            if n:
-                await self._script(f'tell application "System Events" to repeat {int(n)} times\n'
-                                   f"key code {code}\ndelay 0.02\nend repeat")
+        try:
+            if a == "up":
+                await asyncio.to_thread(br.change, 0.19)
+            elif a == "down":
+                await asyncio.to_thread(br.change, -0.19)
+            elif a in ("max", "min"):
+                await asyncio.to_thread(br.set_level, 1.0 if a == "max" else 0.0)
+            else:
+                await asyncio.to_thread(br.set_level, max(0, min(100, int(step.get("level") or 50))) / 100)
+        except Exception as exc:  # noqa: BLE001
+            raise SkillError(f"I couldn't change the brightness ({exc}).") from exc
         self.app.bridge.narrate.emit(describe(step))
         return describe(step).lower()
 

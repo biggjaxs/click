@@ -341,8 +341,11 @@ def play_opened_page(want: str, is_song: bool, wait: float = 15.0, url: str = ""
     AXUIElementSetAttributeValue(row, "AXFocused", True)
     AXUIElementPerformAction(row, "AXPress")
     time.sleep(0.2)
-    subprocess.run(["osascript", "-e", 'tell application "Music" to activate', "-e", "delay 0.4", "-e",
-                    'tell application "System Events" to key code 36'], capture_output=True, timeout=10)
+    subprocess.run(["osascript", "-e", 'tell application "Music" to activate'], capture_output=True, timeout=10)
+    time.sleep(0.4)
+    from . import macinput  # Roxxe presses Return itself (a helper script isn't allowed to send keys)
+
+    macinput.press("return")
     if playing_it() or resume_if_current():
         return True
     log.info("Music didn't start %r", want)

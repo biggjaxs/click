@@ -260,6 +260,10 @@ class App:
         self._routine_timer = QTimer()  # routines: "every morning at 8 open mail and calendar"
         self._routine_timer.timeout.connect(self._check_routines)
         self._routine_timer.start(30000)
+        from .adskip import AdSkipper  # YouTube: press "Skip" on ads the moment it shows (off while paused)
+
+        self._adskip = AdSkipper(enabled=lambda: not self.paused and bool(self.settings.get("skip_youtube_ads", True)))
+        self._adskip.start()
         if self.selftest:
             QTimer.singleShot(500, self._selftest_check)
             return
