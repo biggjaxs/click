@@ -283,7 +283,8 @@ def parse_homework(text: str) -> dict | None:
     m = re.search(r"\b(?:in|into|on|using|with)\s+(?:the\s+)?(?!pen\b|pencil\b|text\b|a\b|my\s+screen\b|screen\b)"
                   r"(?P<app>google\s+docs|microsoft\s+word|apple\s+notes|[a-z][\w.]*)\b", t, re.I)
     app = m.group("app").strip() if m else ""
-    if app.lower() in ("my", "the", "this", "that", "it", "front", "here", "class", "school", "time", "order"):
+    if app.lower() in ("my", "the", "this", "that", "it", "front", "here", "class", "school", "time", "order",
+                       "worksheet", "homework", "assignment", "quiz", "test", "page", "sheet", "questions"):
         app = ""
     return {"mode": "pen" if pen else "type", "app": app}
 
