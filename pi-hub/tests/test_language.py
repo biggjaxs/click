@@ -225,3 +225,30 @@ def test_bigger_requests_split_into_steps_and_listen_mode():
     assert P("take notes on this lecture") == [{"skill": "listen", "op": "start", "topic": "lecture"}]
     assert P("stop taking notes") == [{"skill": "listen", "op": "stop"}]
     assert P("make a note buy milk")[0]["skill"] == "new_note"
+
+
+def test_any_everyday_wording_of_a_device_command():
+    """Speech and typing come in every word order: they all mean the same few commands. Questions, writing and
+    comments are never turned into commands."""
+    from app import language as L
+
+    def sk(t):
+        p = L.plan(t, L.DialogState())
+        return [(s["skill"], s.get("action", s.get("on"))) for s in (p or {}).get("plan", [])]
+
+    for t in ("can you lower my brightness", "turn down the brightness a bit", "make the display dimmer",
+              "ugh the screen is way too bright", "darken the screen"):
+        assert sk(t) == [("brightness", "down")], t
+    for t in ("turn up the brightness", "i can barely see my screen", "brighten up my screen"):
+        assert sk(t) == [("brightness", "up")], t
+    assert sk("can you put my mac in dark mode") == [("dark_mode", True)]
+    assert sk("get out of dark mode") == [("dark_mode", False)]
+    assert sk("disconnect from wifi") == [("wifi", False)]
+    assert sk("wifi back on please") == [("wifi", True)]
+    assert sk("quiet it down") == [("volume", "down")]
+    assert sk("snap my screen")[0][0] == "screenshot"
+    assert L.canonical("timer ten minutes") == "set a timer for 10 minutes"
+    for t in ("how do i turn up the brightness on my iphone", "write a story about a dark night",
+              "the movie was too loud honestly", "open safari and turn the volume up", "is dark mode better for your eyes",
+              "email my teacher that the wifi at school is down"):
+        assert L.canonical(t) is None, t

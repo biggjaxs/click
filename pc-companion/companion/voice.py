@@ -115,7 +115,7 @@ class Voice:
         tmp.replace(self.model)
 
     # ---- listening -----------------------------------------------------------------------------------------
-    def listen(self, max_seconds: float = 20.0, silence: float = 1.3, on_level=lambda lvl: None) -> str:
+    def listen(self, max_seconds: float = 20.0, silence: float = 1.5, on_level=lambda lvl: None) -> str:
         """Record from the microphone until the user stops talking, then turn it into text (all local)."""
         wav = Path(tempfile.mkstemp(suffix=".wav")[1])
         try:
@@ -143,6 +143,8 @@ class Voice:
         self.recording = True
         start = last_voice = time.time()
         heard = False
+        floor: list[float] = []  # how loud the room is (the first moments, before you talk)
+        gate = -38.0
         try:
             with sd.InputStream(samplerate=rate, channels=1, dtype="int16", blocksize=1600, callback=callback):
                 while self.recording and time.time() - start < max_seconds:
@@ -154,7 +156,10 @@ class Voice:
                     rms = float(np.sqrt(np.mean(block.astype(np.float32) ** 2))) / 32768.0
                     db = 20 * np.log10(max(rms, 1e-6))  # about -60 (quiet) .. 0 (loud)
                     on_level(max(0.0, min(1.0, (db + 55) / 45)))
-                    if db > -38:
+                    if not heard and len(floor) < 4:  # 0.4 s of the room: speech must stand out from it
+                        floor.append(db)
+                        gate = voice_gate(floor)
+                    if db > gate:
                         heard, last_voice = True, time.time()
                     elif heard and time.time() - last_voice > silence:
                         break  # they stopped talking
@@ -179,20 +184,42 @@ class Voice:
         if not self.model_ready():
             raise RuntimeError("the speech model isn't downloaded yet")
         threads = str(max(2, (os.cpu_count() or 4) // 2))
-        r = subprocess.run([str(exe), "-m", str(self.model), "-f", str(wav), "-nt", "-np", "-l", "en", "-t", threads],
-                           capture_output=True, text=True, timeout=120)
+        r = subprocess.run([str(exe), "-m", str(self.model), "-f", str(wav), "-nt", "-np", "-l", "en", "-t", threads,
+                            "--prompt", HINT], capture_output=True, text=True, timeout=120)
         if r.returncode != 0:
             raise RuntimeError(f"speech engine error: {r.stderr.strip()[-200:]}")
         return clean_transcript(r.stdout)
 
 
+# words Roxxe expects to hear: the speech engine gets these as a hint, so it picks "Wi-Fi" over "why fight" and
+# "turn off the Wi-Fi" over "turn up the Wi-Fi" (measured: fewer mistakes on spoken commands)
+HINT = ("Hey Roxxe. Safari, YouTube, Canvas, Google Docs, Wi-Fi, Bluetooth, Spotify, brightness, volume, screenshot, "
+        "dark mode, timer, remind me, homework, quiz.")
+
+
+def voice_gate(room_db: list[float]) -> float:
+    """How loud counts as talking: a bit above the room's own noise, within sensible limits (a quiet voice in a
+    quiet room still counts; a noisy room doesn't count as talking)."""
+    import statistics
+
+    base = statistics.median(room_db) if room_db else -60.0
+    return max(-50.0, min(-28.0, base + 10.0))
+
+
 def clean_transcript(out: str) -> str:
-    """whisper prints lines like '[BLANK_AUDIO]' or ' Hello there.'; keep just the words."""
+    """whisper prints lines like '[BLANK_AUDIO]' or ' Hello there.'; keep just the words. Also fixes the ways
+    "Roxxe" gets heard ("Rocks", "Roxy", "Roxxes", "Roxx") so the name never ends up in a command."""
     import re
 
     text = " ".join(line.strip() for line in out.splitlines() if line.strip())
     text = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", text)  # [BLANK_AUDIO], (music), ...
-    return " ".join(text.split()).strip()
+    text = " ".join(text.split()).strip()
+    name = r"(?:roxx+e*s?|roxy|roxie|roxi|rocksy|roxanne|rock\s*see|rocks|rox)"
+    # only when you're calling it: "Hey Rocks, …" or "Rocks, …" (a pause after it), never "Rocks are cool"
+    text = re.sub(rf"^(?:hey|hay|hi|okay|ok)[,\s]+{name}\b[,.!:]?\s*", "Hey Roxxe, ", text, flags=re.I)
+    text = re.sub(rf"^{name}(?:[,.!:]\s*|\s*$)", "Roxxe, ", text, flags=re.I)
+    text = re.sub(rf"\b(?:hey|hay)\s+{name}\b", "Hey Roxxe", text, flags=re.I)
+    return re.sub(r"^(Hey Roxxe|Roxxe),\s*$", r"\1", text).strip()
 
 
 def lesson_command(text: str) -> str | None:

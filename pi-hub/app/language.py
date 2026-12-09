@@ -1168,8 +1168,112 @@ def _focus_goal(low: str) -> str:
     return "" if re.fullmatch(r"(?:it|this|that|work|stuff|things)", g) else ("your " + g if not g.endswith("ing") else g)
 
 
-def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = None) -> dict | None:
+_NUMW = {"one": 1, "a": 1, "an": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+         "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "twenty five": 25,
+         "thirty": 30, "forty": 40, "forty five": 45, "fifty": 50, "sixty": 60, "ninety": 90}
+_UPW = r"(?:up|higher|brighter|raise|increase|more|louder|crank|boost|bump|lighter)"
+_DOWNW = r"(?:down|lower|dim|dimmer|darker|decrease|reduce|less|quieter|softer|turn\s+down)"
+
+
+def canonical(text: str) -> str | None:
+    """Any everyday wording of a simple device command -> the one sentence the patterns know.
+    'can you make it a little darker' -> 'turn brightness down'; 'disconnect from wifi' -> 'turn off wifi';
+    'timer ten minutes' -> 'set a timer for 10 minutes'. None when it isn't one simple device command
+    (questions, writing, several steps): those go the normal way."""
+    w = strip_clicky((text or "").strip()).lower()
+    w = re.sub(r"[’‘]", "'", w)
+    w = re.sub(r"[?.!]+$", "", w).strip()
+    for _ in range(3):
+        w = re.sub(r"^(?:hey|ok|okay|um+|uh+|so|yo|alright|please|can you|could you|would you|will you|"
+                   r"i want you to|i need you to|i'd like you to|go ahead and|just)\b[\s,]*", "", w).strip()
+    w = re.sub(r"\b(?:please|for me|a (?:little|tiny|tad)(?: bit)?|a bit|slightly|some|real quick|right now|now|"
+               r"thanks|thank you)\b", " ", w)
+    w = re.sub(r"\s+", " ", w).strip(" ,")
+    w = re.sub(r"\b(?:display|monitor)\b", "screen", w)  # the same thing
+    if not w or len(w.split()) > 12 or re.search(r"\b(?:and|then|after|also)\b|,", w):
+        return None
+    if re.search(r"\b(?:was|were|had been|used to)\b", w):
+        return None  # talking about the past ("the movie was too loud"), not asking for something
+    if re.match(r"^(?:what|how|why|when|where|who|which|is|are|does|do i|should|explain|tell me)\b", w):
+        return None  # a question about it, not a command
+    if re.search(r"\b(?:write|type|email|text|message|note|story|essay|poem|search|google|look up|remind|"
+                 r"youtube|song|music|play|video)\b", w):
+        return None
+    for k, v in sorted(_NUMW.items(), key=lambda kv: -len(kv[0])):
+        w = re.sub(rf"\b{k}\b(?=\s+(?:minutes?|mins?|seconds?|secs?|hours?|percent|%))", str(v), w)
+    w = re.sub(r"\bhalf an hour\b", "30 minutes", w)
+    num = re.search(r"\b(\d{1,3})\s*(?:%|percent)?\b", w)
+    # timer
+    m = re.search(r"\b(\d{1,3})\s*(minutes?|mins?|seconds?|secs?|hours?)\b", w)
+    if re.search(r"\btimer\b", w) and m and not re.search(r"\b(?:focus|study|pomodoro|cancel|stop)\b", w):
+        unit = {"m": "minutes", "s": "seconds", "h": "hours"}[m.group(2)[0]]
+        return f"set a timer for {m.group(1)} {unit}"
+    # screenshot
+    if re.search(r"\b(?:screen ?shot|screen ?grab|picture of (?:my|the) screen|capture (?:my|the) screen|"
+                 r"snap (?:my|the) screen)\b", w):
+        return "take a screenshot"
+    # dark / light mode
+    if re.search(r"\b(?:dark|light|night) ?mode\b", w) and "night shift" not in w:
+        mode = "light" if re.search(r"\blight ?mode\b", w) else "dark"
+        if re.search(r"\b(?:off|disable|stop|exit|leave|get out of|turn off)\b", w):
+            mode = "light" if mode == "dark" else "dark"
+        return f"turn on {mode} mode"
+    if re.fullmatch(r"(?:make|turn|put|switch) (?:everything|my (?:mac|computer|laptop)|the (?:mac|computer)) "
+                    r"(?:to |in |into )?(dark|light)(?: mode)?", w):
+        return f"turn on {re.search(r'(dark|light)', w).group(1)} mode"
+    # wi-fi
+    if re.search(r"\b(?:wi-?fi|wireless|internet)\b", w):
+        if re.search(r"\b(?:off|disconnect|disable|kill|stop)\b", w):
+            return "turn off wifi"
+        if re.search(r"\b(?:on|connect|enable|reconnect|back)\b", w):
+            return "turn on wifi"
+        return None
+    # brightness (the screen)
+    bright = re.search(r"\bbright(?:ness)?\b|\bscreen\b.*\b(?:dark|darker|dim|dimmer|bright|brighter|light|lighter)\b|"
+                       r"\b(?:dim|brighten|darken)\b|^(?:make|turn) it (?:darker|dimmer|brighter|lighter)$|"
+                       r"(?:can'?t|cannot|barely|hardly) see (?:anything on )?(?:my|the) screen", w)
+    if bright and re.search(r"\bat night\b|\bnight ?shift\b|\bwarm", w):
+        return None  # "too bright at night": Night Shift (warmer colours), the patterns handle it
+    if bright and not re.search(r"\b(?:volume|sound|louder|quieter|mode)\b", w):
+        if num and "brightness" in w:
+            return f"set brightness to {min(100, int(num.group(1)))}"
+        if re.search(r"\b(?:max|maximum|full|all the way up|as bright as)\b", w):
+            return "max brightness"
+        if re.search(r"\b(?:too|so|really|way) (?:bright|light)\b|" + _DOWNW + r"|\bdarken\b", w):
+            return "turn brightness down"
+        if re.search(r"\b(?:too|so|really|way) (?:dark|dim)\b|\bis (?:really |so |too |way )?(?:dark|dim)\b|"
+                     r"(?:can'?t|cannot|barely|hardly) see|" + _UPW + r"|\bbrighten\b", w):
+            return "turn brightness up"
+        return None
+    # volume
+    if re.search(r"\b(?:volume|sound|louder|quieter|softer|mute|unmute|too loud|too quiet|can'?t hear)\b|"
+                 r"^quiet (?:it|this|that) down$", w):
+        if re.search(r"\bunmute\b|\bsound (?:back )?on\b", w):
+            return "unmute"
+        if re.search(r"\bmute\b|\bsound off\b", w):
+            return "mute"
+        if num and re.search(r"\b(?:volume|sound)\b", w):
+            return f"set the volume to {min(100, int(num.group(1)))}"
+        if re.search(r"\btoo loud\b|\bquiet\b|" + _DOWNW, w):
+            return "turn the volume down"
+        if re.search(r"\btoo quiet\b|can'?t hear|" + _UPW, w):
+            return "turn the volume up"
+        return None
+    # "i need safari open", "get notes up", "bring up notes"
+    m = re.fullmatch(r"(?:i (?:need|want)|get|have|put) ([a-z][\w .'-]{1,30}?) (?:open|opened|up|on screen)", w)
+    if m:
+        return f"open {m.group(1)}"
+    return None
+
+
+def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = None, _canon: bool = False) -> dict | None:
     """Everyday English -> {"plan": [...], "summary": "..."} or None (then it's a normal chat question)."""
+    if not _canon:
+        c = canonical(text)
+        if c:
+            got = plan(c, st, now, _canon=True)
+            if got:
+                return got
     am = re.match(r"^\s*(?:please\s+)?(?:can\s+you\s+)?(?:(?:set|make|create|put)\s+(?:an?|my|the)\s+alarm\s+(?:for|at|to)|"
                   r"wake\s+me\s+(?:up\s+)?(?:at|by))\s+(?P<t>.+)$", text or "", re.I)
     if re.match(r"^\s*(?:please\s+)?(?:replay|restart|start\s+over)(?:\s+(?:this|the|that))?(?:\s+(?:song|track|one))?"
