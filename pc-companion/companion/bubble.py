@@ -13,7 +13,7 @@ import math
 import os
 import time
 
-from PySide6.QtCore import (QEasingCurve, QParallelAnimationGroup, QPoint, QPointF, QPropertyAnimation, Qt, QTimer,
+from PySide6.QtCore import (QEasingCurve, QParallelAnimationGroup, QPoint, QPointF, QPropertyAnimation, QRectF, Qt, QTimer,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen, QRadialGradient, QTransform
 from PySide6.QtWidgets import QApplication, QWidget
@@ -25,6 +25,7 @@ PEEK_PX = 24       # how much of it still shows when it's tucked away (so you al
 PEEK_OPACITY = 0.6
 FRAME_MS = 10      # 100 frames a second while it's out or moving
 TUCKED_MS = 33     # ~30 while it's tucked away (light on the CPU)
+HOLD_S = 3.0       # hold the orb still this long (seconds) and Roxxe listens; let go and it answers in text
 DRAG_START_PX = 4  # a press that moves further than this is a drag, not a click
 CORNER_PX = 48     # the mouse this close to the corner pulls it back out
 NEAR_PX = 70       # the mouse this close to the orb (while it's out) keeps it out
@@ -33,6 +34,8 @@ NEAR_PX = 70       # the mouse this close to the orb (while it's out) keeps it o
 class LiquidBubble(QWidget):
     clicked = Signal()
     moved = Signal()
+    holdTalk = Signal()      # held still for HOLD_S seconds: start listening
+    holdRelease = Signal()   # let go after that: stop listening and answer (in text)
 
     def __init__(self, accent: str = "#6d5dfc"):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
@@ -47,6 +50,11 @@ class LiquidBubble(QWidget):
         self.state = "idle"        # idle | thinking | acting | starting | error
         self._t0 = time.time()
         self._press: QPoint | None = None
+        self._holding = False   # listening while the orb is held down
+        self._hold_t0 = 0.0
+        self._hold_timer = QTimer(self)
+        self._hold_timer.setSingleShot(True)
+        self._hold_timer.timeout.connect(self._on_hold)
         self._dragged = False
         self._energy = 0.0         # smoothly follows the state, so changes never jump
         geo = QApplication.primaryScreen().availableGeometry()
@@ -315,6 +323,21 @@ class LiquidBubble(QWidget):
         p.setPen(QPen(edge_pen, 1.2))
         p.drawPath(shape)
         p.setPen(Qt.NoPen)
+        hold = self.hold_progress()
+        if hold > 0:  # holding it: a ring fills up; full ring (gently pulsing) = listening, talk now
+            ring = QColor(255, 255, 255, 230)
+            if self._holding:
+                ring.setAlpha(150 + int(80 * (0.5 + 0.5 * math.sin(now * 5))))
+            p.setPen(QPen(ring, 3.0, Qt.SolidLine, Qt.RoundCap))
+            p.setBrush(Qt.NoBrush)
+            rr = r + 5
+            p.drawArc(QRectF(c.x() - rr, c.y() - rr, rr * 2, rr * 2), 90 * 16, -int(360 * 16 * hold))
+            if self._holding:  # a small microphone in the middle
+                p.setPen(QPen(QColor("white"), 2.2, Qt.SolidLine, Qt.RoundCap))
+                p.drawRoundedRect(QRectF(c.x() - 3.5, c.y() - 9, 7, 12), 3.5, 3.5)
+                p.drawArc(QRectF(c.x() - 7, c.y() - 5, 14, 12), 200 * 16, 140 * 16)
+                p.drawLine(QPointF(c.x(), c.y() + 7), QPointF(c.x(), c.y() + 10))
+            p.setPen(Qt.NoPen)
         if self.state == "error":
             p.setPen(QPen(QColor("white"), 2.4, Qt.SolidLine, Qt.RoundCap))
             p.drawLine(QPointF(c.x(), c.y() - 7), QPointF(c.x(), c.y() + 2))
@@ -332,10 +355,27 @@ class LiquidBubble(QWidget):
             self._press_at = e.globalPosition().toPoint()
             self._press = self._press_at - self.frameGeometry().topLeft()
             self._dragged = False
+            self._hold_t0 = time.monotonic()
+            self._hold_timer.start(int(HOLD_S * 1000))  # held still this long: Roxxe listens
+
+    def _on_hold(self) -> None:
+        if self._press is not None and not self._dragged:
+            self._holding = True
+            self.update()
+            self.holdTalk.emit()
+
+    def hold_progress(self) -> float:
+        """0..1 while the orb is being held still (drawn as a ring filling up), 1 while listening."""
+        if self._holding:
+            return 1.0
+        if self._press is None or self._dragged or not self._hold_timer.isActive():
+            return 0.0
+        held = time.monotonic() - self._hold_t0
+        return 0.0 if held < 0.35 else min(1.0, (held - 0.35) / (HOLD_S - 0.35))  # a quick click shows nothing
 
     def mouseMoveEvent(self, e):
-        if self._press is None:
-            return
+        if self._press is None or self._holding:
+            return  # (while you hold it to talk, it stays put)
         cur = e.globalPosition().toPoint()
         if not self._dragged:
             # the small dead zone is only for telling a click from a drag; once dragging it follows every
@@ -343,6 +383,7 @@ class LiquidBubble(QWidget):
             if (cur - self._press_at).manhattanLength() <= DRAG_START_PX:
                 return
             self._dragged = True
+            self._hold_timer.stop()  # dragging, not holding
             if self._anim is not None:
                 self._anim.stop()
             self.setWindowOpacity(1.0)
@@ -363,6 +404,14 @@ class LiquidBubble(QWidget):
                       max(g.top() - 8, min(pos.y(), g.bottom() - SIZE + 8)))
 
     def mouseReleaseEvent(self, e):
+        self._hold_timer.stop()
+        if self._holding:  # let go after talking: Roxxe answers (in text)
+            self._holding = False
+            self._press = None
+            self._quiet_since = time.time()
+            self.update()
+            self.holdRelease.emit()
+            return
         if self._press is not None and self._dragged:
             fixed = self._on_screen(self.pos())
             if fixed != self.pos():  # let go partly off the screen: it glides back fully into view

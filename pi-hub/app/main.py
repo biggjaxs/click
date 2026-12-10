@@ -644,6 +644,17 @@ async def list_images(conversation_id: int | None = None):
     return S().images.list(conversation_id)
 
 
+@app.get("/api/pictures/{name}")
+async def picture_file(name: str):
+    """A picture shown in an answer (saved on this Mac when the answer was written)."""
+    from .pictures import SAFE_NAME
+
+    p = S().cfg.data_dir / "pictures" / name
+    if not SAFE_NAME.match(name) or not p.exists():
+        raise HTTPException(404)
+    return FileResponse(p)
+
+
 @app.get("/api/images/{image_id}/file")
 async def image_file(image_id: int, download: bool = False):
     s = S()

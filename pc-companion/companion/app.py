@@ -137,6 +137,8 @@ class App:
 
         self.bubble = LiquidBubble(self.settings["cursor"]["color"])
         self.bubble.clicked.connect(self.toggle_ask)
+        self.bubble.holdTalk.connect(self.hold_talk)          # hold the orb 3 s: talk; let go: a text answer
+        self.bubble.holdRelease.connect(self.hold_talk_done)
         self.bubble.tuck_enabled = bool(self.settings.get("tuck_orb", True))
         self.bubble.keep_out_fn = lambda: any(w is not None and w.isVisible() for w in
                                               (self.ask, self.tile, getattr(self, "_card", None)))
@@ -1132,6 +1134,7 @@ class App:
         if self.voice.recording:
             self.voice.stop()
             return
+        self._text_only = False
         ok, why = self.voice.available()
         if not ok:
             self.ask.status.setText(why)
@@ -1145,9 +1148,38 @@ class App:
         self.ask.set_listening(True)
         threading.Thread(target=self._listen, daemon=True).start()
 
-    def _listen(self) -> None:
+    def hold_talk(self) -> None:
+        """The orb was held down for 3 seconds: listen for as long as it's held. The answer comes back as text in
+        the Ask box, never out loud. Everything stays on this Mac."""
+        import threading
+
+        from .voice import stop_speaking
+
+        self._text_only = True
+        if self.ask and not self.ask.isVisible():
+            self.ask.toggle(self.bubble)
+        ok, why = self.voice.available()
+        if not ok:
+            self.ask.set_status(why)
+            return
+        if not self.voice.model_ready():
+            self._get_voice()
+            return
+        if self.voice.recording:
+            return
+        stop_speaking()
+        self.ask.set_listening(True, "Listening… let go of the orb when you're done")
+        threading.Thread(target=self._listen, kwargs={"held": True}, daemon=True).start()
+
+    def hold_talk_done(self) -> None:
+        if self.voice.recording:
+            self.voice.stop()  # what you said so far is turned into text and answered
+
+    def _listen(self, held: bool = False) -> None:
         try:
-            text, err = self.voice.listen(on_level=self.bridge.voiceLevel.emit), ""
+            # held: it listens until you let go (a pause to think doesn't cut you off), up to 60 seconds
+            text, err = (self.voice.listen(max_seconds=60, silence=60, on_level=self.bridge.voiceLevel.emit) if held
+                         else self.voice.listen(on_level=self.bridge.voiceLevel.emit)), ""
         except Exception as exc:  # noqa: BLE001
             text, err = "", str(exc)
         self.bridge.heard.emit(text, err)
@@ -1159,7 +1191,9 @@ class App:
             self.ask.set_listening(False, f"Couldn't hear you: {err}")
             return
         if not text:
-            self.ask.set_listening(False, "I didn't catch that. Press the mic and try again.")
+            self.ask.set_listening(False, "I didn't catch that. Hold the orb and talk again." if getattr(self, "_text_only", False)
+                                   else "I didn't catch that. Press the mic and try again.")
+            self._text_only = False
             return
         self.ask.set_listening(False, f"You said: “{text}”")
         reply = self.brain.answer_pending(text) if getattr(self, "brain", None) else None
@@ -1174,7 +1208,8 @@ class App:
                 self.ask.status.setText({"next": "Next step", "repeat": "Again", "back": "Going back",
                                          "stop": "Stopping the lesson"}[cmd])
                 return
-        self.ask.send_text(text, voice=True)
+        text_only, self._text_only = getattr(self, "_text_only", False), False
+        self.ask.send_text(text, voice=not text_only, quiet=text_only)  # holding the orb: answered in text, never out loud
 
     def _typed_lesson_command(self, text: str) -> bool:
         from .voice import lesson_command

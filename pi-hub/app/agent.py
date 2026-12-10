@@ -233,7 +233,11 @@ _YT = re.compile(r"\b(?:you\s?tubers?|you\s?tube\s+(?:channels?|creators?|influe
                  r"streamers?|\w+(?:ers|ists|ians)\s+on\s+you\s?tube)\b", re.I)
 _EMAILS = re.compile(r"\b(?:e-?mails?|outreach|reach\s+out|pitch(?:es)?|cold\s+(?:email|message)s?|message\s+(?:each|them|all|"
                      r"every)|dm\s+(?:each|them|all)|contact\s+(?:each|them|all|every)|drafts?)\b", re.I)
-_SHEET = re.compile(r"\b(?:spread\s?sheets?|sheets?|tables?|csv|excel|numbers\s+(?:file|app)|tracker)\b", re.I)
+# "table" asks for a spreadsheet only as a format ("in a table", "make a table of them"), never as part of a thing's
+# name (the periodic table, a times table, a table of contents, a kitchen table, table tennis)
+_SHEET = re.compile(r"\b(?:spread\s?sheets?|sheets?|csv|excel|numbers\s+(?:file|app)|tracker)\b|"
+                    r"\b(?:in(?:to)?|as|make|create|build|put\s+(?:them|it|those|these|that|this)\s+in(?:to)?|on)\s+"
+                    r"(?:a\s+|an\s+|my\s+|one\s+)?(?:\w+\s+)?tables?\b(?!\s+(?:tennis|of\s+contents))", re.I)
 _NOTE = re.compile(r"\b(?:(?:a|in|as|to|into)\s+(?:a\s+|my\s+)?notes?|apple\s+notes|notes\s+app)\b", re.I)
 _WRITE = re.compile(r"\b(?:itinerary|plan|schedule|essay|post|posts|caption|script|outline|summary|report|letter|speech|"
                     r"story|poem|bio|description|newsletter|agenda|checklist|guide|routine|meal\s+plan|budget|proposal|"

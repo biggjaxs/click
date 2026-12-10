@@ -866,8 +866,10 @@ body.tile .app { background: transparent; position: relative; z-index: 1; }
 
 /* ---- the water (drawn in app.js): fills the window behind everything, scaled up from a small picture ---- */
 #water { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; pointer-events: none; display: block; }
-#water.still { background: radial-gradient(60% 50% at 20% 15%, color-mix(in srgb, var(--accent) 45%, transparent), transparent),
-  radial-gradient(50% 45% at 85% 30%, rgba(34,211,238,.28), transparent), #07070d; }
+/* simple and calm: one smooth, still gradient (no movement, nothing busy) */
+#water.still { background: linear-gradient(160deg, #1b2547 0%, #172040 45%, #131a33 100%); }
+#water.still::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(70% 55% at 50% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%); }
 
 /* ---- the glass ---- */
 body.tile .composer-row, body.tile .suggestion, body.tile .msg.assistant .bubble, body.tile .panel-body,
@@ -1058,3 +1060,22 @@ body.tile .perm:not(.feature) { padding: 14px 18px !important; }
 .swatches input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; opacity: 0; }
 /* an empty Home box shows its hint (the window hides help text elsewhere to stay clean) */
 body.tile .home-card > p.help { display: block !important; margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+
+/* nothing grows or lifts under the mouse in the window (a button moving under the pointer makes it flicker) */
+body.tile :is(.send-btn, #send-btn):hover { transform: none; }
+body.tile .bot-template:hover .add { transform: none; }
+
+/* the menu is always on top of everything (an open page or the helper form never shows through it), solid, and
+   what's behind it is dimmed so it's clear which one you're using */
+.sidebar { z-index: 80 !important; }
+body.tile .sidebar.open { background: rgba(20, 26, 50, .97) !important; }
+body.menu-open::before { content: ""; position: fixed; inset: 0; z-index: 75; background: rgba(5, 8, 20, .45); animation: fade-in .18s both; }
+
+/* a picture that goes with an answer */
+.answer-picture { margin: 12px 0 4px; max-width: min(520px, 100%); border-radius: 16px; overflow: hidden;
+  border: 1px solid var(--border); background: rgba(255,255,255,.96); }
+.answer-picture img { display: block; width: 100%; max-height: 420px; object-fit: contain; cursor: zoom-in; background: #fff; }
+.answer-picture figcaption { display: flex; justify-content: space-between; gap: 12px; padding: 9px 14px; font-size: 12.5px;
+  color: #3f3f46; background: #f4f4f5; }
+.answer-picture figcaption a { color: #52525b; text-decoration: none; white-space: nowrap; }
+.answer-picture figcaption a:hover { text-decoration: underline; }

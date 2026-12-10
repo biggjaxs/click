@@ -216,6 +216,30 @@ class QuickAsk(QWidget):
         QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(self.scroll.verticalScrollBar().maximum()))
 
     # ---- messages ---------------------------------------------------------------------------------------------
+    def _add_picture(self, pic: dict) -> None:
+        """The picture under the answer, with its caption; tap it to see it big (opens in Preview)."""
+        import subprocess
+
+        from PySide6.QtGui import QPixmap
+
+        path = str(pic.get("path") or "")
+        pm = QPixmap(path) if path else QPixmap()
+        if pm.isNull():
+            return
+        width = int(self.width() * 0.8)
+        lab = QLabel()
+        lab.setPixmap(pm.scaledToWidth(min(width, pm.width()), Qt.SmoothTransformation))
+        lab.setCursor(Qt.PointingHandCursor)
+        lab.setToolTip("See it bigger")
+        lab.setStyleSheet("background: #fff; border-radius: 12px; padding: 6px;")
+        lab.mousePressEvent = lambda _e, p=path: subprocess.run(["open", p], capture_output=True)
+        cap = QLabel(f"{pic.get('caption', '')}  ·  from {pic.get('source', 'the web')}")
+        cap.setStyleSheet("color: rgba(255,255,255,0.6); font-size: 11.5px; padding: 2px 4px 6px;")
+        self.msgs.insertWidget(self.msgs.count(), lab)
+        self.msgs.insertWidget(self.msgs.count(), cap)
+        self._fit()
+        self._scroll_end()
+
     def _add_msg(self, text: str, mine: bool) -> QLabel:
         lab = QLabel()
         lab.setWordWrap(True)
@@ -428,12 +452,14 @@ class QuickAsk(QWidget):
             self.chips.show()
         self._fit()
 
-    def send_text(self, text: str, voice: bool = False, routine: bool = False) -> bool:
-        """Ask something as if typed (used for voice and routines): the answer is spoken back when voice=True."""
+    def send_text(self, text: str, voice: bool = False, routine: bool = False, quiet: bool = False) -> bool:
+        """Ask something as if typed (used for voice and routines): the answer is spoken back when voice=True.
+        quiet=True (holding the orb to talk): the answer is only ever shown, never said out loud."""
         if self.busy:
             return False
         self.input.setText(text)
         self._voice_turn = voice
+        self._quiet_turn = quiet
         self._routine_turn = routine
         self._send()
         self._routine_turn = False
@@ -530,6 +556,8 @@ class QuickAsk(QWidget):
                                                                          self._clear_actions()))
                 self.actions.addWidget(b)
             self._fit()
+        elif kind == "picture":  # a real picture that goes with the answer (a diagram, a map, an animal...)
+            self._add_picture(ev.get("picture") or {})
         elif kind == "image" and self.busy:
             self.answer += "\n\n*(Made an image: open the full chat to see it.)*"
             if self._bubble is not None:
@@ -547,7 +575,8 @@ class QuickAsk(QWidget):
             self.set_status("Stopped" if ev.get("stopped") else (f"Answered in {ms / 1000:.1f} s" if ms else "Ready"))
             answer = self.answer
             self._finish(stopped=bool(ev.get("stopped")))
-            if answer.strip() and not ev.get("stopped") and (
+            quiet, self._quiet_turn = getattr(self, "_quiet_turn", False), False
+            if answer.strip() and not ev.get("stopped") and not quiet and (
                     self._voice_turn or getattr(self, "speak_enabled", lambda: False)()):
                 from .voice import speak as say_it
 

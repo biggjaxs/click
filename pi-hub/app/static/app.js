@@ -25,7 +25,10 @@ const _qs = new URLSearchParams(location.search);
 if (_qs.get("conv")) setTimeout(() => window.roxxeOpen && window.roxxeOpen(_qs.get("conv")), 0);
 if (_qs.has("tile")) {
   document.body.classList.add("tile");
-  startWater();
+  // the menu slides out over everything here: it lives at the top level, not inside the chat layer, so an open
+  // page (or the new-helper form) can never show through it
+  document.body.append($("#sidebar"));
+  startCalm();   // a simple, still background (the moving water was busy, and redrawing it made the cursor flicker)
   document.documentElement.dataset.theme = "dark";   // the floating window is always dark glass, like the orb
 }
 hydrateIcons();
@@ -222,6 +225,21 @@ function imageCard(img) {
   return wrap;
 }
 
+// a real picture that goes with an answer (a diagram, a map, an animal...): tap it to see it big
+function pictureCard(pic) {
+  const img = el("img", { src: pic.url, alt: pic.caption || "Picture", loading: "lazy" });
+  img.onclick = () => {
+    openPanel("gallery");
+    $("#panel-title").textContent = pic.caption || "Picture";
+    $("#panel-content").replaceChildren(el("div", { class: "viewer" }, el("img", { src: pic.url, alt: pic.caption || "" }),
+      el("p", { text: `${pic.caption || ""} (from ${pic.source || "the web"})` }),
+      pic.page ? el("div", { class: "row" }, el("a", { class: "btn", href: pic.page, target: "_blank", rel: "noopener noreferrer" }, "Read more")) : null));
+  };
+  const credit = pic.page ? el("a", { href: pic.page, target: "_blank", rel: "noopener noreferrer", text: `from ${pic.source || "the web"}` })
+                          : el("span", { text: `from ${pic.source || "the web"}` });
+  return el("figure", { class: "answer-picture" }, img, el("figcaption", {}, el("span", { text: pic.caption || "" }), credit));
+}
+
 const progressCards = {};
 function handleEvent(ev) {
   const msg = state.current;
@@ -338,6 +356,8 @@ function handleEvent(ev) {
     }
     case "image":
       (msg ? msg.extras : $("#messages")).append(imageCard(ev.image)); scrollDown(true); break;
+    case "picture":
+      (msg ? msg.extras : $("#messages")).append(pictureCard(ev.picture)); scrollDown(true); break;
     case "web_results": {
       if (!msg) return;
       const det = el("details", { class: "sources" }, el("summary", {}, icon("globe"), `Searched the web for “${ev.query}” · ${ev.results.length} sources`),
@@ -476,6 +496,7 @@ async function openConversation(id) {
       a.text = m.content;
       for (const t of m.meta.tools || []) { const okI = icon("check"); okI.classList.add("ok-i"); a.steps.append(el("div", { class: "step" }, okI, stepText(t.name, true))); }
       for (const img of m.images || []) a.extras.append(imageCard(img));
+      for (const pic of m.meta.pictures || []) a.extras.append(pictureCard(pic));
       finishTurn({ source: m.meta.source, model: m.meta.model, ms: m.meta.ms });
     }
   }
@@ -1232,7 +1253,7 @@ async function renderSettings(content) {
 }
 
 // ---------- Sidebar (mobile) ----------
-function closeSidebar() { $("#sidebar").classList.remove("open"); }
+function closeSidebar() { $("#sidebar").classList.remove("open"); document.body.classList.remove("menu-open"); }
 
 // ---------- Wire up ----------
 $("#composer").addEventListener("submit", e => { e.preventDefault(); submit($("#input").value); });
@@ -1289,7 +1310,11 @@ $("#pause-btn").addEventListener("click", async () => {
   try { await api("/api/pause", { method: "POST", body: { paused } }); toast(paused ? "Everything is paused" : "Resumed"); }
   catch (e) { toast(e.message); }
 });
-$("#open-sidebar").addEventListener("click", e => { e.stopPropagation(); $("#sidebar").classList.toggle("open"); });
+$("#open-sidebar").addEventListener("click", e => { e.stopPropagation();
+  document.body.classList.toggle("menu-open", $("#sidebar").classList.toggle("open")); });
+// whatever closes the menu (a click outside, Esc, picking a page) also lifts the dimming behind it
+new MutationObserver(() => document.body.classList.toggle("menu-open", $("#sidebar").classList.contains("open")))
+  .observe($("#sidebar"), { attributes: true, attributeFilter: ["class"] });
 // the side menu closes when you click outside it or press Esc (the menu button opens and closes it)
 document.addEventListener("pointerdown", e => {
   const sb = $("#sidebar");
@@ -1328,6 +1353,12 @@ if (document.body.classList.contains("tile")) {
 // ---------- the flowing water behind the glass (app window) ----------
 // Drawn by the graphics chip at a quarter of the size and scaled up: it's soft light, so it looks the same and
 // costs very little. Stops when the window is hidden, holds still for Reduce Motion. Falls back to still colour.
+function startCalm() {
+  const d = document.createElement("div");
+  d.id = "water"; d.className = "still"; d.setAttribute("aria-hidden", "true");
+  document.body.prepend(d);
+}
+
 function startWater() {
   const c = document.createElement("canvas");
   c.id = "water"; c.setAttribute("aria-hidden", "true");

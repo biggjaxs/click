@@ -464,18 +464,26 @@ class Tile(QWidget):
         # it behaves like every Mac window: a click brings it forward.
         self._hover_pump = QTimer(self)
         self._hover_pump.timeout.connect(self._take_hover)
+        self._took_hover = False
         self._hover_pump.start(50)
         self.typing_elsewhere = lambda: False  # set by the app: the Ask box is open (don't take the keyboard from it)
 
     def _take_hover(self) -> None:
         from PySide6.QtGui import QCursor
 
+        if not self.frameGeometry().contains(QCursor.pos()):
+            self._took_hover = False
+            return
         if not self.isVisible() or self.isActiveWindow() or QApplication.mouseButtons() != Qt.NoButton:
             return
         if QApplication.applicationState() != Qt.ApplicationActive or self.typing_elsewhere():
             return
-        if self.frameGeometry().contains(QCursor.pos()):
+        inside = self.frameGeometry().contains(QCursor.pos())
+        if inside and not self._took_hover:
+            self._took_hover = True  # once per visit: asking again and again resets the cursor and makes it flicker
             self.activateWindow()
+        elif not inside:
+            self._took_hover = False
 
     def resizeEvent(self, e):
         super().resizeEvent(e)

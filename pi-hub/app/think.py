@@ -97,10 +97,54 @@ def is_current(text: str) -> bool:
     return not re.search(r"\b(?:what\s+time|the\s+time|today'?s\s+date|what'?s\s+the\s+date|what\s+day\s+is)\b", t, re.I)
 
 
+# Something to make up or write, however it's asked: "tell me a bedtime story", "can you make up a poem about my
+# cat", "I need a speech for my brother's wedding", "read me a fairy tale", "got any jokes?", "sing me a song".
+_PIECE = (r"(?:bed\s*time\s+|short\s+|long\s+|funny\s+|scary\s+|spooky\s+|sad\s+|cute\s+|silly\s+|little\s+|"
+          r"quick\s+|good\s+|new\s+|original\s+|cool\s+|fun\s+|creepy\s+|epic\s+|rhyming\s+|love\s+|kids?\s+|"
+          r"children'?s\s+|another\s+|one\s+more\s+)*"
+          r"(?:stor(?:y|ies)|tales?|fairy\s*tales?|fables?|myths?|legends?|adventures?|poems?|poetry|haikus?|"
+          r"limericks?|sonnets?|songs?|lyrics|raps?|verses?|jokes?|puns?|riddles?|knock[\s-]knock\s+jokes?|"
+          r"essays?|speech(?:es)?|toasts?|letters?|cards?\s+message|birthday\s+message|scripts?|skits?|plays?|"
+          r"dialogues?|monologues?|bios?|descriptions?|pep\s+talk|tongue\s+twisters?|lullab(?:y|ies)|chants?)")
+_PIECE_WORD = re.compile(_PIECE.split("(?:stor", 1)[0].replace(_PIECE.split("(?:stor", 1)[0], "") + "(?:stor" + _PIECE.split("(?:stor", 1)[1], re.I)
+CREATE = re.compile(
+    r"\b(?:tell|write|make\s+up|make|create|compose|come\s+up\s+with|give|read|sing|say|invent|think\s+of|"
+    r"draft|do|need|want|have|know|got)\b(?:\s+(?:me|us|my\s+\w+|him|her|them|you))?(?:\s+(?:a|an|some|the|any|"
+    r"one|two|three|few|a\s+few|\d+))?\s+" + _PIECE + r"\b"
+    r"|^\W*(?:a\s+|an\s+)?" + _PIECE + r"\s+(?:about|for|of|on|where|with|that)\b|\bonce\s+upon\s+a\s+time\b"
+    r"|\bstory\s*time\b", re.I)
+
+
+def create_note(text: str) -> tuple[str, int]:
+    """What a made-up piece should look like, and room for it (a whole story, not one line)."""
+    m = _PIECE_WORD.search(text or "")
+    piece = (m.group(0) if m else "story").lower()
+    t = (text or "").lower()
+    if re.match(r"jokes?|puns?|riddles?|knock|tongue", piece):
+        many = re.search(r"\b(?:jokes|puns|riddles|some|few|\d+|two|three|tongue\s+twisters)\b", t)
+        return (("Give 3 to 5 of them, each on its own line, clean and actually funny." if many else
+                 "Give one, set up and then the punchline (or the riddle, then the answer after a blank line).")
+                + " Nothing else.", 220 if many else 90)
+    if re.match(r"poe|haiku|limerick|sonnet|song|lyric|rap|verse|lullab|chant", piece):
+        return ("Write the whole piece now (a title on top). It should rhyme and flow, about 3 or 4 short verses"
+                " (a haiku is 3 lines; a limerick 5). Nothing before or after it.", 420)
+    if re.match(r"stor|tale|fair|fable|myth|legend|advent", piece) or "once upon" in t or "story" in t:
+        calm = " It's for bedtime: calm, cozy and gentle, ending with the characters falling asleep." \
+            if re.search(r"bed\s*time|sleep|lullab|night\s*night|for\s+bed", t) else ""
+        return ("Write the whole story now (a title on top): about 300 words, with named characters, a beginning, a"
+                " problem, and a happy ending, in short paragraphs. Vivid but simple words." + calm +
+                " Don't ask questions first and don't stop partway.", 700)
+    return ("Write the whole piece now, complete and ready to use, in a warm natural voice. Nothing before or after"
+            " it.", 600)
+
+
 def classify(text: str, follow_up: bool = False) -> str:
     """follow_up: there's a conversation before this message."""
     t = (text or "").strip()
     nums = len(re.findall(_NUM, t, re.I))
+    if CREATE.search(t) and not re.search(r"\b(?:code|program|script\s+in|python|javascript|html|app)\b", t, re.I) \
+            and not re.match(r"^\W*(?:how|what|who|why|where|when|which|whose)\b", t, re.I):  # "how do I write an essay" is advice
+        return "create"
     if _MORE.search(t):
         return "long"
     if is_current(t) and not _PERSONAL_ONLY.search(t):
@@ -125,7 +169,7 @@ def classify(text: str, follow_up: bool = False) -> str:
         return "personal"  # "what's my dog's name" (asks what Roxxe knows), not "what's a good gift for my mom"
     if _EXPLAIN.search(t):
         return "explain"
-    dm = re.match(r"^\W*(?:what\s+(?:is|are)|what'?s|whats)\s+(?:a\s+|an\s+)?[a-z][a-z-]+(?:\s+[a-z][a-z-]+)?\s*[?.!]", t, re.I)
+    dm = re.match(r"^\W*(?:what\s+(?:is|are)|what'?s|whats)\s+(?:a\s+|an\s+)?[a-z][a-z-]+(?:\s+[a-z][a-z-]+)?\s*(?:[?.!]|$)", t, re.I)
     if dm and not _PERSONAL.search(dm.group(0)) and not re.search(
             r"\d|\b(?:time|date|day|weather|up|new|good|wrong|it|this|that|going\s+on|happening)\b", dm.group(0), re.I):
         return "explain"  # "what is photosynthesis?": a definition needs a sentence or two, not a 20-word fact
@@ -142,8 +186,10 @@ STYLE = {
     "personal": ("This is about the user. Answer ONLY from the context and memories above. If they don't say, "
                  "say you don't know (never guess about the user). One short sentence, talking to them as 'you' "
                  "('your dentist is...').", "medium", 50),
-    "explain": ("Answer in two short sentences (under 30 words), plain and simple. They can ask for more.", "medium", 50),
-    "chat": ("Answer in one or two short sentences (under 20 words).", "chat", 40),
+    "explain": ("Answer in a short paragraph (3 or 4 sentences, about 60 words): clear and simple, with one everyday "
+                "example if it helps. They can ask for more.", "medium", 140),
+    "chat": ("Answer in two or three short, natural sentences.", "chat", 90),
+    "create": ("", "medium", 0),  # a story, poem, song, jokes...: see create_note (it says how long and what shape)
     "followup": ("Answer in one short sentence, using the conversation above.", "chat", 50),
     "current": ("", "medium", 90),
     # answered from the computer buddy's notes: a reading task, which the mid-size model does far better

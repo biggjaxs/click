@@ -1026,6 +1026,10 @@ class Orchestrator:
         else:
             asst_id = self._save_message(conversation_id, "assistant", answer, meta)
             self._spawn(self._after_reply(conversation_id, user_msg_id, asst_id, text, answer, bool(m_rem or m_forget)))
+            if answer.strip() and not state.cancel.is_set() and not tool_log["images"] and not getattr(state, "nested", False):
+                # a picture when it really helps: found after the answer is done (never slows it), shown under it,
+                # and kept with it
+                self._spawn(self._add_picture(asst_id, meta, text, answer, send, getattr(state, "route", None)))
         if deps.link.connected:
             try:
                 await deps.link.send_event("cursor", "rest", {})
@@ -2693,6 +2697,53 @@ class Orchestrator:
             self._turn_text = new
             return new
         return text
+
+    async def _add_picture(self, msg_id: int, meta: dict, question: str, answer: str, send, kind=None) -> None:
+        from . import pictures
+
+        # only where a picture can help: explanations, facts and longer answers (or they asked for one) - never small
+        # talk, their own things, their screen, math, or a made-up story
+        want = pictures.quick(question)
+        if want is False or not (want or kind in ("explain", "long", "current")):
+            return
+        pic = await self._picture_for(question, answer)
+        if not pic:
+            return
+        try:
+            await send({"type": "picture", "picture": pic})
+        except Exception:  # noqa: BLE001  (the window closed: it's still kept with the answer)
+            pass
+        self.deps.db.execute("UPDATE messages SET meta = ? WHERE id = ?",
+                             (json.dumps({**meta, "pictures": [pic]}), msg_id))
+
+    async def _picture_for(self, question: str, answer: str) -> dict | None:
+        """One real picture for this answer when it clearly helps (a diagram, map, animal, place...), else None.
+        Never slows the words (it runs after them) and gives up after a few seconds."""
+        from . import pictures
+
+        try:
+            if not self.deps.permissions.enabled("web_search"):
+                return None
+            want = pictures.quick(question)
+            if want is False:
+                return None
+            if want:
+                subject = pictures.subject_from_ask(question)
+            else:
+                raw = await asyncio.wait_for(self._small_model(
+                    pictures.JUDGE.format(q=question[:300], a=answer[:400].replace("\n", " ")), 60, role="small",
+                    fmt=pictures.JUDGE_SCHEMA), 15)
+                subject = pictures.parse_judge(raw)
+            if not subject:
+                return None
+            pic = await asyncio.wait_for(pictures.wikipedia_picture(subject, self.deps.cfg.data_dir / "pictures"), 10)
+            if pic:
+                pic["url"] = f"/api/pictures/{pic['file']}"
+                pic["path"] = str(self.deps.cfg.data_dir / "pictures" / pic["file"])  # (the Ask box reads it from here)
+            return pic
+        except Exception:  # noqa: BLE001  (no picture is fine; the answer is already there)
+            log.info("no picture for %r", question[:60], exc_info=True)
+            return None
 
     async def _small_model(self, prompt: str, n: int = 300, role: str = "medium", fmt=None, show=None) -> str:
         out = []
@@ -5438,7 +5489,12 @@ class Orchestrator:
             elif kind == "long":
                 options["num_predict"] = 600 if self.fast else options.get("num_predict", 900)
                 route_role = None
-        if getattr(state, "brief", False):
+        if kind == "create":  # a story, poem, song, jokes...: the whole thing, in the right shape (even in the Ask box)
+            cnote, cn = think.create_note(text)
+            memory_note = (memory_note + "\n" if memory_note else "") + cnote
+            options.update({"num_predict": cn, "temperature": 0.8})
+            route_role = "medium"
+        elif getattr(state, "brief", False):
             options["num_predict"] = brief_note(text)[1]
             if not self.fast:  # processor-only Macs: the standing instruction says it once (less to re-read)
                 memory_note = (memory_note + "\n" if memory_note else "") + brief_note(text)[0]
@@ -5449,7 +5505,7 @@ class Orchestrator:
         if _slang:  # the full route gets the slang glossary too
             memory_note = (memory_note + "\n" if memory_note else "") + _slang
         lean = (source == "pc" and not tools and not screen and not images and not getattr(state, "brief", False)
-                and kind not in ("long", "format", "reasoning", "notes", "word_problem", "current", "personal")
+                and kind not in ("long", "format", "reasoning", "notes", "word_problem", "current", "personal", "create")
                 and not about_them_q(text) and not re.search(r"\bi\b", re.sub(r"\b(?:tell|give|show|help|teach)\s+me\b",
                                                                               "", text, flags=re.I), re.I))
         if lean:
