@@ -326,6 +326,30 @@ class QuickAsk(QWidget):
         g.start()
         self._anim = g
 
+    def reveal(self, bubble):
+        """Make sure the chat is open and in front (so an answer you asked for is never hidden)."""
+        if not self.isVisible():
+            self.toggle(bubble)
+        else:
+            self.setWindowOpacity(1.0)
+            self.raise_()
+            self.activateWindow()
+
+    def ask_shown(self, bubble, text: str, tries: int = 90) -> None:
+        """Ask something you said yes to: open the chat and send it there. If it's still answering something,
+        wait for that to finish (up to a minute and a half) instead of dropping your question."""
+        from PySide6.QtCore import QTimer
+
+        self.reveal(bubble)
+        if self.send_text(text):
+            return
+        if tries <= 0:
+            self.set_status("Still busy. Ask me again in a moment.")
+            return
+        if tries == 90:
+            self.set_status("I'll ask that as soon as I finish this…")
+        QTimer.singleShot(1000, lambda: self.ask_shown(bubble, text, tries - 1))
+
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Escape:
             self.hide()

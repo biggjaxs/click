@@ -1220,7 +1220,8 @@ class App:
 
     def _card_accepted(self, offer: dict) -> None:
         if offer.get("undo"):
-            self.ask.send_text("undo that")  # a small thing Roxxe did by itself: put it back
+            if self.ask:
+                self.ask.ask_shown(self.bubble, "undo that")  # a small thing Roxxe did by itself: put it back
             return
         if str(offer.get("url", "")).startswith("https://"):  # a news alert: open the story in Safari
             subprocess.run(["open", offer["url"]], capture_output=True)
@@ -1228,7 +1229,9 @@ class App:
         self.brain.accepted(offer) if offer.get("kind") else None
         q = offer.get("question")
         if q and q not in ("ok", "OK") and self.ask:
-            self.ask.send_text(q)
+            if self.tile and self.tile.isVisible():
+                self.tile.hide_tile()
+            self.ask.ask_shown(self.bubble, q)  # you said yes: open the chat so you see the answer
 
     def _offer_rescue(self, d: dict) -> None:
         """A troubling pop-up is on screen: Roxxe appears beside it and offers to explain it."""
