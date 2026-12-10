@@ -1079,3 +1079,38 @@ body.menu-open::before { content: ""; position: fixed; inset: 0; z-index: 75; ba
   color: #3f3f46; background: #f4f4f5; }
 .answer-picture figcaption a { color: #52525b; text-decoration: none; white-space: nowrap; }
 .answer-picture figcaption a:hover { text-decoration: underline; }
+
+/* ---- premium liquid glass over the silk background ---- */
+#water.silk { background: #05060b; }
+#water.silk svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+body.tile {
+  --clear: linear-gradient(155deg, rgba(255,255,255,.085) 0%, rgba(255,255,255,.035) 45%, rgba(140,130,255,.045) 100%);
+  --clear-hi: linear-gradient(155deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.06) 50%, rgba(140,130,255,.08) 100%);
+  --edge: inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 0 0 rgba(255,255,255,.22), inset 1px 0 0 0 rgba(255,255,255,.06),
+          inset 0 -1px 0 0 rgba(0,0,0,.25);
+  --lift: 0 18px 40px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.35);
+  --text: #f2f1fb; --muted: rgba(235,233,255,.6); --faint: rgba(235,233,255,.38);
+}
+/* the glass frosts what's behind it (cheap now: the background is still) and has a bright rim of light */
+body.tile :is(.composer-row, .msg.assistant .bubble, .panel-body, .sidebar, .home-card, .try-card, .card, .perm:not(.feature),
+              .notice, .agent-card, .answer-picture) {
+  -webkit-backdrop-filter: blur(26px) saturate(1.5); backdrop-filter: blur(26px) saturate(1.5);
+}
+body.tile :is(.panel-body, .home-card, .composer-row, .sidebar, .card, .perm:not(.feature), .try-card, .agent-card, .notice) {
+  position: relative;
+}
+body.tile :is(.panel-body, .home-card, .composer-row, .card, .perm:not(.feature), .try-card, .agent-card)::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; padding: 1px;
+  background: linear-gradient(150deg, rgba(255,255,255,.42), rgba(255,255,255,.06) 32%, rgba(255,255,255,0) 55%,
+              rgba(150,140,255,.18) 85%, rgba(120,170,255,.3));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+body.tile .sidebar.open { background: linear-gradient(160deg, rgba(28,28,52,.94), rgba(12,13,28,.96)) !important; }
+/* buttons: little glass pebbles; the main ones glow in Roxxe's colours */
+body.tile :is(.btn.primary, .send-btn, #send-btn) {
+  background: linear-gradient(150deg, #8a7dff, #6d5dfc 45%, #4f8cff) !important; color: #fff !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 22px rgba(109,93,252,.45) !important;
+}
+body.tile :is(.btn.primary, .send-btn, #send-btn):hover { filter: brightness(1.1); }
+body.tile .composer-row:focus-within { box-shadow: var(--edge), 0 0 0 1px rgba(150,140,255,.35), 0 0 30px rgba(109,93,252,.25), var(--lift) !important; }

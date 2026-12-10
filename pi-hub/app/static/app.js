@@ -1354,8 +1354,40 @@ if (document.body.classList.contains("tile")) {
 // Drawn by the graphics chip at a quarter of the size and scaled up: it's soft light, so it looks the same and
 // costs very little. Stops when the window is hidden, holds still for Reduce Motion. Falls back to still colour.
 function startCalm() {
+  // near-black with two silky ribbons of light in Roxxe's colours, drawn once (still: nothing redraws, so the
+  // window stays fast and the cursor steady)
   const d = document.createElement("div");
-  d.id = "water"; d.className = "still"; d.setAttribute("aria-hidden", "true");
+  d.id = "water"; d.className = "silk"; d.setAttribute("aria-hidden", "true");
+  const ribbon = (id, top, under, glow) => `
+    <path d="${top} L1700,1100 L-100,1100 Z" fill="url(#fold${id})"/>
+    <path d="${top}" fill="none" stroke="url(#soft${id})" stroke-width="150" opacity=".16" filter="url(#b40)"/>
+    <path d="${under}" fill="none" stroke="url(#line${id})" stroke-width="1.2" opacity=".45" filter="url(#b1)"/>
+    <path d="${top}" fill="none" stroke="url(#line${id})" stroke-width="7" opacity="${glow}" filter="url(#b6)"/>
+    <path d="${top}" fill="none" stroke="url(#line${id})" stroke-width="1.6" opacity=".95"/>`;
+  const grads = id => `
+    <linearGradient id="fold${id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2466" stop-opacity=".55"/><stop offset=".22" stop-color="#121433" stop-opacity=".35"/>
+      <stop offset=".6" stop-color="#05060b" stop-opacity="0"/></linearGradient>
+    <linearGradient id="soft${id}" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#6d5dfc" stop-opacity="0"/><stop offset=".45" stop-color="#6d5dfc"/>
+      <stop offset=".75" stop-color="#4f8cff"/><stop offset="1" stop-color="#4f8cff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="line${id}" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b9b2fd" stop-opacity="0"/><stop offset=".3" stop-color="#c4bdff" stop-opacity=".55"/>
+      <stop offset=".55" stop-color="#e6e3ff"/><stop offset=".8" stop-color="#9cc0ff" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#9cc0ff" stop-opacity="0"/></linearGradient>`;
+  d.innerHTML = `<svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs>${grads(1)}${grads(2)}
+      <radialGradient id="haze" cx=".5" cy=".42" r=".75"><stop offset="0" stop-color="#11112a"/><stop offset="1" stop-color="#05060b"/></radialGradient>
+      <filter id="b1" x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="1"/></filter>
+      <filter id="b6" x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+      <filter id="b40" x="-20%" y="-80%" width="140%" height="260%"><feGaussianBlur stdDeviation="40"/></filter>
+    </defs>
+    <rect width="1600" height="1000" fill="url(#haze)"/>
+    ${ribbon(1, "M-100,250 C200,200 380,330 600,430 S1100,520 1350,380 S1600,180 1700,140",
+                "M-100,330 C220,300 420,420 650,500 S1120,570 1360,450 S1610,260 1700,230", ".5")}
+    ${ribbon(2, "M-100,900 C260,860 560,820 820,760 S1250,560 1460,420 S1650,330 1700,300",
+                "M-100,960 C300,930 600,890 860,830 S1270,640 1480,500 S1660,410 1700,390", ".6")}
+  </svg>`;
   document.body.prepend(d);
 }
 
