@@ -120,6 +120,7 @@ def status(db) -> list[dict]:
         out.append({"id": cid, **{k: v for k, v in c.items()}, "connected": connected,
                     "how": c.get("how") or (GOOGLE_HOW if c["kind"] == "google" else []),
                     "google_client": bool(secret_get("google_client_id")) if c["kind"] == "google" else None,
+                    "easy": EASY.get(cid, {}).get("steps"),
                     "account": db.get_setting("google_account", "") if c["kind"] == "google" and connected else ""})
     return out
 
@@ -159,6 +160,61 @@ def check_token(cid: str, value: str) -> str:
     if cid == "discord" and not re.match(r"^https://(?:\w+\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+$", v):
         raise ConnectError("That doesn't look like a Discord webhook link (https://discord.com/api/webhooks/...).")
     return v
+
+
+# ---- Easy connect: one button opens the right page, Roxxe spots the key when you copy it ---------------------------
+_SLACK_MANIFEST = {
+    "display_information": {"name": "Roxxe", "description": "Your Roxxe assistant on this Mac"},
+    "oauth_config": {"scopes": {"user": ["chat:write", "channels:read", "channels:history", "groups:read"]}},
+    "settings": {"org_deploy_enabled": False, "socket_mode_enabled": False, "token_rotation_enabled": False},
+}
+EASY = {
+    # Slack builds the whole app from this: you only pick your workspace, press Create, Install, then Copy
+    "slack": {"open": ["https://api.slack.com/apps?new_app=1&manifest_json="
+                       + __import__("urllib.parse").parse.quote(json.dumps(_SLACK_MANIFEST))],
+              "steps": ["Pick your workspace, press Next, then Create.",
+                        "Press Install to Workspace, then Allow.",
+                        "Under OAuth Tokens, press Copy next to the User OAuth Token. Roxxe connects by itself."],
+              "find": {"slack": r"xoxp-[\w-]{20,}"}},
+    "notion": {"open": ["https://www.notion.so/profile/integrations/form/new-integration"],
+               "steps": ["Name it Roxxe, pick your workspace, press Save.",
+                         "Press Show next to the secret, then Copy. Roxxe connects by itself.",
+                         "In Notion, on a page Roxxe may use: ••• > Connections > Roxxe."],
+               "find": {"notion": r"(?:ntn_|secret_)[A-Za-z0-9]{20,}"}},
+    "discord": {"open": [],
+                "steps": ["In Discord, right-click your channel > Edit Channel > Integrations > Webhooks > New Webhook.",
+                          "Press Copy Webhook URL. Roxxe connects by itself."],
+                "find": {"discord": r"https://(?:\w+\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+"}},
+    "gmail": {"open": ["https://console.cloud.google.com/flows/enableapi?apiid=gmail.googleapis.com,calendar-json.googleapis.com",
+                       "https://console.cloud.google.com/auth/clients/create"],
+              "steps": ["On the first page, press Next and Enable (make a free project if it asks).",
+                        "If Google asks you to set up the app first: name it Roxxe, choose External, and add your own "
+                        "Gmail address as a test user.",
+                        "On the second page choose Desktop app, press Create, then copy the Client ID, then the "
+                        "Client secret. Roxxe catches both.",
+                        "Google's sign-in page opens: sign in there (Roxxe never sees your password)."],
+              "find": {"google_client_id": r"[\w-]+\.apps\.googleusercontent\.com",
+                       "google_client_secret": r"GOCSPX-[\w-]{20,}"}},
+}
+
+
+def clipboard_text() -> str:
+    if sys.platform != "darwin":
+        return ""
+    try:
+        return subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=3).stdout[:4000]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def spot_keys(cid: str, text: str) -> dict:
+    """The keys for this service found in some copied text (only text that looks exactly like one)."""
+    found = {}
+    for name, pat in EASY.get(cid, {}).get("find", {}).items():
+        m = re.search(pat, text or "")
+        if m:
+            found[name] = m.group(0)
+    return found
 
 
 # ---- Google sign-in (your browser, Google's page; Roxxe gets a key that it keeps in the Keychain) ------------------

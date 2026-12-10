@@ -164,9 +164,10 @@ class Inference:
     async def chat(self, payload: dict, emit: Callable[[dict], Awaitable[None]]) -> dict:
         role = payload.get("role")
         inst = getattr(self, "_installed", set())
-        # code: the smartest installed model (Qwen3.5 4B: it builds apps that actually work; slower, a few minutes for
-        # an app on a processor-only Mac). The "code_model" setting picks another (e.g. "qwen2.5:3b" for speed).
-        code_model = next((m for m in (self.settings.get("code_model"), "qwen3.5:4b", "qwen2.5-coder:3b")
+        # code: a fast model, so programs and pages finish quickly. Measured on this Mac, a one-page app: Qwen2.5 3B
+        # finished in 35 s; Qwen3.5 4B took 116 s and still hadn't finished. The coder version of the 3B is used when
+        # it's installed. The "code_model" setting picks another (e.g. "qwen3.5:4b" for slower, more careful code).
+        code_model = next((m for m in (self.settings.get("code_model"), "qwen2.5-coder:3b", "qwen2.5:3b", "qwen3.5:4b")
                            if m and (m in inst or f"{m}:latest" in inst)), None)
         # big: the smartest model that still answers in seconds (Qwen3.5 4B, it can also see pictures) for screen steps
         # the quick model got stuck on and for homework explanations. The "big_model" setting picks another.

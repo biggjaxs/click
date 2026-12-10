@@ -2311,7 +2311,7 @@ class Orchestrator:
         lang, what, task = coding.details(text)
         web = kind == "web"
         await send({"type": "token", "text": f"*Writing {('a one-page ' + what) if web else ('the ' + lang + ' ' + what)}"
-                                             f"{' (a few minutes: I write it, then check every button works)' if web else ''}"
+                                             f"{' (about a minute: I write it, then check every button works)' if web else ''}"
                                              "\u2026*\n\n"})
         small = not web and coding.is_small(text)
         if small:  # "a program that counts to 10": short, plain code a beginner can read, from the quick model

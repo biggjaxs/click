@@ -257,6 +257,8 @@ function handleEvent(ev) {
       if (msg) msg.content.after(box); else $("#messages").append(box);  // under the question
       scrollDown(); break;
     }
+    case "toast": showToast(ev); break;
+    case "connectors_changed": if ($("#panel-title")?.textContent === "Plugins") openPanel("plugins"); break;
     case "notice":
       (msg ? msg.extras : $("#messages")).append(el("div", { class: "notice" }, icon("info"), ev.text)); scrollDown(); break;
     case "tool": {
@@ -698,7 +700,8 @@ const featureKind = (name, tryIt) => (tryIt || FEATURE_TRY[name]) ? "try" : FEAT
 const KIND_SVG = {
   try: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>',
   open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 16 16 8M9 8h7v7"/></svg>',
-  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5.5 12.5 4 4 9-9"/></svg>' };
+  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5.5 12.5 4 4 9-9"/></svg>',
+  go: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>' };
 const kindMark = k => { const m = el("span", { class: "kind-mark" }); m.innerHTML = KIND_SVG[k]; return m; };
 const KIND_TIP = { try: "Tap to try", open: "Tap to open", auto: "Works by itself, nothing to tap" };
 
@@ -720,17 +723,15 @@ async function renderFeatures(content) {
           class: `perm feature kind-${kind}` + (act ? " can-try" : ""),
           title: desc + "\n" + (kind === "try" ? `Tap to try: “${tryIt}”` : KIND_TIP[kind]),
           onclick: act && document.body.classList.contains("tile") ? act : null },
-          kindMark(kind),
           el("div", { class: "perm-text" }, el("strong", { text: name }), el("small", { text: desc })),
+          act ? kindMark("go") : null,
           act ? el("button", { class: "btn", text: kind === "try" ? "Try it" : "Open", title: tryIt || "", onclick: act }) : null);
       })));
     }).filter(Boolean));
   };
   search.oninput = draw;
   search.placeholder = `Search ${total} features…`;
-  const key = el("div", { class: "kind-key" },
-    ...["try", "open", "auto"].map(k => el("span", { class: `kind-${k}` }, kindMark(k),
-      { try: "Tap to try", open: "Tap to open", auto: "Works by itself" }[k])));
+  const key = el("div", { class: "kind-key" }, el("span", {}, "Tap any feature with", kindMark("go"), "to try it"));
   content.replaceChildren(el("p", { class: "help", text: `Everything Roxxe can do: ${total} features. “Try it” puts an example in the chat box for you to send; “Open” takes you to where it lives; the rest work by themselves.` }), search, key, list);
   draw();
 }
@@ -857,20 +858,15 @@ async function renderBots(content) {
     : el("div", { class: "bot-empty" }, el("div", { class: "bot-empty-orbs" }, ...d.templates.slice(0, 3).map(t => botOrb(t, 44))),
       el("b", { text: "No AI helpers yet" }),
       el("p", { text: "Create one, start from a template below, or just say “make a bot that…” in the chat." }));
+  // simple: your helpers, one New button, and templates as small one-tap buttons
   content.replaceChildren(
-    el("div", { class: "bots-hero" },
-      el("div", {}, el("div", { class: "eyebrow", text: "AI helpers" }), el("h2", { text: "Your team of AI helpers" }),
-        el("p", { class: "help", text: "Each one does a job for you: researching competitors, finding clients, coaching, watching prices. They can run on a schedule, and each has its own chat. Click a mini orb next to Roxxe to talk to one." })),
-      el("div", { class: "hero-side" },
-        el("div", { class: "stats" },
-          el("div", {}, el("b", { text: String(d.bots.length) }), el("small", { text: `of ${d.max} helpers` })),
-          el("div", {}, el("b", { text: String(scheduled) }), el("small", { text: "scheduled" }))),
-        el("button", { class: "btn primary", onclick: () => openBuilder() }, icon("plus"), "New helper"))),
+    el("div", { class: "bots-top" },
+      el("p", { class: "help", text: "Helpers do a job for you and each has its own chat. Hover Roxxe's orb to reach them." }),
+      el("button", { class: "btn primary", onclick: () => openBuilder() }, icon("plus"), "New helper")),
     builder, mine,
-    el("div", { class: "section-head" }, el("h3", { text: "Start from a template" }), el("small", { text: "Pick one, then make it yours" })),
-    el("div", { class: "bot-grid templates" }, ...d.templates.map(t => el("button", { class: "bot-template", type: "button", style: `--c:${t.color}`, onclick: () => fromTemplate(t) },
-      botOrb(t, 40), el("div", {}, el("b", { text: t.name }), el("small", { text: t.job })), icon("plus", "i add")))),
-    el("p", { class: "help fine", text: "Helpers use only what Roxxe can already do, with the same safety rules: anything that sends, deletes or buys still asks you first. Everything runs on this Mac." }));
+    el("div", { class: "bots-templates" }, el("small", { class: "help", text: "Or start from:" }),
+      ...d.templates.map(t => el("button", { class: "bot-chip", type: "button", style: `--c:${t.color}`, title: t.job, onclick: () => fromTemplate(t) },
+        botOrb(t, 20), t.name))));
 }
 
 // ---------- Things to try ----------
@@ -1072,6 +1068,23 @@ async function renderPlugins(content) {
     } else if (c.kind === "local") {
       body.push(el("button", { class: "btn primary", text: "Turn on", onclick: async () => {
         await api(`/api/connectors/${c.id}`, { method: "POST", body: { on: true } }); refresh(); } }));
+    } else if (c.easy && !(c.kind === "google" && c.google_client)) {
+      // one button: Roxxe opens the right page and connects by itself when you copy the key
+      const wait = el("div", { class: "easy-wait hidden" }, el("ol", { class: "help plugin-steps" }, c.easy.map(h => el("li", { text: h }))),
+        el("small", { class: "help easy-dots", text: "Waiting for you to copy it…" }));
+      const manual = el("div", { class: "hidden" });
+      if (c.kind === "token") {
+        const input = el("input", { class: "input", type: "password", placeholder: c.field, autocomplete: "off" });
+        manual.append(el("div", { class: "row" }, input, el("button", { class: "btn", text: "Save", onclick: async () => {
+          try { await api(`/api/connectors/${c.id}`, { method: "POST", body: { value: input.value } }); toast(`${c.name} connected`); refresh(); }
+          catch (e) { toast(e.message); } } })));
+      }
+      body.push(el("div", { class: "row" },
+        el("button", { class: "btn primary", text: `Connect ${c.name}`, onclick: async () => {
+          try { await api(`/api/connectors/${c.id}/easy`, { method: "POST" }); wait.classList.remove("hidden"); }
+          catch (e) { toast(e.message); } } }),
+        c.kind === "token" ? el("button", { class: "btn ghost small", text: "Paste a key instead", onclick: () => manual.classList.toggle("hidden") }) : null),
+        wait, manual);
     } else if (c.kind === "token") {
       const input = el("input", { class: "input", type: "password", placeholder: c.field, autocomplete: "off" });
       body.push(steps(c.how), el("div", { class: "row" }, input, el("button", { class: "btn primary", text: "Connect", onclick: async () => {
@@ -1330,13 +1343,13 @@ void main(){
  vec2 q=vec2(fbm(p+vec2(0.,s)),fbm(p+vec2(5.2,1.3)-s));
  vec2 w=vec2(fbm(p+2.2*q+vec2(1.7,9.2)+s*1.3),fbm(p+2.2*q+vec2(8.3,2.8)-s*1.1));
  float f=fbm(p+2.6*w);
- vec3 deep=vec3(.025,.03,.07);
- vec3 col=mix(deep,a*.48,smoothstep(.3,1.,f));
- col=mix(col,vec3(.05,.42,.52),smoothstep(.5,1.,w.x)*.3);
- col=mix(col,vec3(.45,.16,.42),smoothstep(.6,1.,q.y)*.14);
+ vec3 deep=vec3(.09,.14,.27);
+ vec3 col=mix(deep,mix(a,vec3(.25,.55,1.),.45)*.7,smoothstep(.3,1.,f));
+ col=mix(col,vec3(.16,.62,.78),smoothstep(.45,1.,w.x)*.42);
+ col=mix(col,vec3(.55,.75,1.),smoothstep(.6,1.,q.y)*.16);
  float shine=pow(smoothstep(.65,.92,f*w.y*1.6),2.)*.07;
  col+=vec3(.6,.8,1.)*shine;
- col*=.6+.4*smoothstep(1.15,.2,length(uv-vec2(.5,.45)));
+ col*=.82+.18*smoothstep(1.15,.2,length(uv-vec2(.5,.45)));
  gl_FragColor=vec4(col,1.);}`;
   const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
   const pr = gl.createProgram();
@@ -1366,4 +1379,13 @@ void main(){
   };
   requestAnimationFrame(draw);
   still.addEventListener?.("change", () => requestAnimationFrame(draw));
+}
+
+// ---------- a small banner at the top that fades by itself (breaking news): never touches the chat ----------
+function showToast(ev) {
+  const t = el("div", { class: "toast", role: "status" }, el("b", { text: ev.label || "Roxxe" }), el("span", { text: ev.text || "" }));
+  if (/^https:\/\//.test(ev.link || "")) { t.classList.add("link"); t.onclick = () => window.open(ev.link, "_blank"); t.title = "Open the story"; }
+  document.body.append(t);
+  setTimeout(() => t.classList.add("bye"), 7000);
+  setTimeout(() => t.remove(), 7600);
 }

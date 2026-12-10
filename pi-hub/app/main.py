@@ -343,7 +343,9 @@ async def lifespan(app: FastAPI):
     async def news_alert(item: dict) -> None:
         payload = {"title": item["title"], "link": item["link"], "source": item.get("source", ""),
                    "topic": item.get("topic", "")}
-        await s._broadcast({"type": "notice", "text": f"Breaking ({item.get('topic', 'news')}): {item['title']}"})
+        # a small banner that fades by itself (never added to a chat, never switches the window away from Home)
+        await s._broadcast({"type": "toast", "text": item["title"], "label": "Breaking news",
+                            "link": item.get("link", "")})
         if s.link.connected:
             await s.link.send_event("system", "news_alert", payload)
 
@@ -872,6 +874,70 @@ async def save_connector(cid: str, body: dict):
         connectors.set_on(s.db, cid, bool(body.get("on", True)))
     s.audit.log("permission", f"{cid} connected", "in the Plugins panel")
     return {"ok": True}
+
+
+_EASY_WATCH: dict[str, asyncio.Task] = {}
+
+
+@app.post("/api/connectors/{cid}/easy")
+async def easy_connect(cid: str, request: Request):
+    """One button: opens the right page(s) in your browser, then for 5 minutes Roxxe looks at what you copy. When it
+    sees this service's key (and only text that looks exactly like one) it saves it in the Keychain and connects."""
+    from . import connectors
+
+    plan = connectors.EASY.get(cid)
+    if not plan:
+        raise HTTPException(404, "No easy connect for that one")
+    s = S()
+    port = request.url.port
+    if sys.platform == "darwin":
+        for i, url in enumerate(plan["open"]):
+            if i:
+                await asyncio.sleep(1.5)
+            await asyncio.to_thread(subprocess.run, ["open", url], capture_output=True)
+    old = _EASY_WATCH.pop(cid, None)
+    if old:
+        old.cancel()
+    name = connectors.CONNECTORS[cid]["name"]
+
+    async def watch():
+        start_clip = await asyncio.to_thread(connectors.clipboard_text)
+        got: dict = {}
+        end = time.time() + 300
+        while time.time() < end:
+            await asyncio.sleep(0.7)
+            text = await asyncio.to_thread(connectors.clipboard_text)
+            if text == start_clip:
+                continue
+            for k, v in connectors.spot_keys(cid, text).items():
+                if got.get(k) != v:
+                    got[k] = v
+                    if cid == "gmail" and len(got) < 2:
+                        await s._broadcast({"type": "toast", "label": "Google", "text": "Got the Client ID. Now copy the Client secret."
+                                            if "google_client_id" in got else "Got the secret. Now copy the Client ID."})
+            if cid == "gmail" and len(got) == 2:
+                for k, v in got.items():
+                    await asyncio.to_thread(connectors.secret_set, k, v)
+                url = await asyncio.to_thread(connectors.google_auth_url,
+                                              f"http://127.0.0.1:{port}/api/connectors/google/callback")
+                await asyncio.to_thread(subprocess.run, ["open", url], capture_output=True)
+                await s._broadcast({"type": "toast", "label": "Google", "text": "Now sign in on Google's page in your browser."})
+                s.audit.log("permission", "google client saved", "easy connect")
+                return
+            if cid in got:
+                try:
+                    value = connectors.check_token(cid, got[cid])
+                except connectors.ConnectError:
+                    continue
+                await asyncio.to_thread(connectors.secret_set, cid, value)
+                s.audit.log("permission", f"{cid} connected", "easy connect")
+                await s._broadcast({"type": "toast", "label": name, "text": "Connected ✓"})
+                await s._broadcast({"type": "connectors_changed"})
+                return
+        await s._broadcast({"type": "toast", "label": name, "text": "Stopped waiting. Press Connect to try again."})
+
+    _EASY_WATCH[cid] = asyncio.create_task(watch())
+    return {"watching": True, "steps": plan["steps"]}
 
 
 @app.delete("/api/connectors/{cid}")
