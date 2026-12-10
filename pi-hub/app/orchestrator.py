@@ -791,7 +791,12 @@ class Orchestrator:
         if point_note is None and backend.source == "pc":
             from . import coding
 
+            from . import videos as _videos
+
             ckind = coding.wants(text)
+            if _videos.wants(text):
+                point_note = await self._make_video(text, send)  # videos from code: scenes -> animated MP4
+                ckind = None
             if ckind:
                 point_note = await self._coding(ckind, text, send)  # small programs, one-page sites, fix/explain
         if point_note is None and backend.source == "pc" and not asking and not getattr(state, "nested", False) \
@@ -2292,6 +2297,39 @@ class Orchestrator:
         except PcError as exc:
             return Reply(f"I couldn't type it: {exc}")
         return Reply(f"Typed the {section}. Check it, and tell me the next part when you're ready.")
+
+    async def _make_video(self, text: str, send) -> "Reply":
+        """Make a short animated video: the AI writes the scenes, the Mac draws them and saves an MP4 (Movies > Roxxe)."""
+        from . import videos
+
+        if not self.deps.link.connected:
+            return Reply("Your Mac needs to be connected for me to make a video.")
+        await send({"type": "token", "text": "*Writing the script\u2026*\n\n"})
+        story = None
+        for _ in range(2):
+            raw = await self._small_model(videos.prompt(text), 1100, role="medium", fmt=videos.SCHEMA)
+            story = videos.parse(raw, text)
+            if story:
+                break
+        if not story:
+            return Reply("I couldn't write a script for that video. Try saying what it's about in a few words.")
+        n = len(story["scenes"])
+        await send({"type": "token", "text": f"*Making \u201c{story['title']}\u201d: {n} scenes"
+                                             f"{', with a voice-over' if story.get('voice') else ''}\u2026*\n\n"})
+        try:
+            res = await self.deps.link.request("mac", "make_video", {"story": story}, timeout=900)
+        except Exception as exc:  # noqa: BLE001
+            return Reply(f"Making the video didn't work: {exc}")
+        if not isinstance(res, dict) or res.get("error") or not res.get("path"):
+            return Reply((res or {}).get("error") or "Making the video didn't work.")
+        secs = res.get("seconds", 0)
+        lines = [f"\U0001F3AC **{story['title']}** is ready ({secs:.0f} s"
+                 f"{', with a voice-over' if res.get('voice') else ''}). It's open now, and saved in **Movies \u203a Roxxe**.",
+                 "", "Scenes:"]
+        lines += [f"{i}. {sc.get('heading') or sc.get('text', '')}" for i, sc in enumerate(story["scenes"], 1)]
+        lines += ["", "To make another, say \u201cmake a video about \u2026\u201d (add \u201c1 minute\u201d for a longer one, or "
+                  "\u201cwith no voice\u201d for no voice-over)."]
+        return Reply("\n".join(lines))
 
     async def _coding(self, kind: str, text: str, send) -> "Reply":
         """Write a small program (checked for mistakes), make a one-page website/game/tool that opens in Safari, or

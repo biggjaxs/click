@@ -105,6 +105,12 @@ jobs:
           packaging/bin/whisper-cli --help > /dev/null 2>&1 || packaging/bin/whisper-cli -h | head -3
           otool -L packaging/bin/whisper-cli
 
+      - name: Build the video maker (Apple's own video writer)
+        run: |
+          mkdir -p packaging/bin
+          xcrun swiftc -O -target "$(uname -m)-apple-macos14.0" -o packaging/bin/roxxe-video packaging/video/main.swift
+          printf '' | packaging/bin/roxxe-video "$RUNNER_TEMP/t.mp4" 64 64 30 || true
+
       - name: Build Roxxe Engine (Roxxe's own AI engine)
         run: |
           if [ "$(uname -m)" = "x86_64" ]; then

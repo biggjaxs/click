@@ -1491,6 +1491,15 @@ class App:
 
         return docs.front_document(lambda title, app_: is_blocked(title, app_, self.settings["blocklist"]))
 
+    def mac_make_video(self, p: dict) -> dict:
+        """Videos from code: draw the script's scenes and save an MP4 in Movies > Roxxe, then open it."""
+        from . import videomaker
+
+        res = videomaker.make(p.get("story") or {})
+        if res.get("path"):
+            subprocess.run(["open", res["path"]], capture_output=True)
+        return res
+
     def mac_coupon(self, p: dict) -> dict:
         """Coupons at checkout: is there a coupon box ('find'), or try one code ('try'). Only that box is typed in."""
         from . import coupons

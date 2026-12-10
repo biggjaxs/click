@@ -50,11 +50,15 @@ def wants(text: str) -> dict | None:
     if not m and not (on and re.search(r"\b(?:set\s*up|build|make|create)\b", t, re.I)):
         return None
     thing = (m.group("thing") if m else t).strip()
+    # what's being built is the words before "about / for / on / that...": the rest is its topic ("a video about how
+    # rainbows FORM" is a video, not a form; "a poster for my blog" is a poster, not a blog)
+    head = re.split(r"\b(?:about|for|on|of|that|which|who|explaining|showing|where|when|how|why|to|with)\b", thing,
+                    maxsplit=1, flags=re.I)[0]
     if re.search(r"\b(?:calculator|timer|game|to-?do\s+list|program|script|function|note|file|folder|flash\s*cards?|"
-                 r"quiz\s+me|playlist|reminder|plan\b|schedule)\b", thing, re.I) and not on:
-        return None  # Roxxe makes these itself (coding help, notes, plans...)
+                 r"quiz\s+me|playlist|reminder|plan\b|schedule|video|clip|animation|explainer|movie)\b", head, re.I) and not on:
+        return None  # Roxxe makes these itself (coding help, notes, plans, videos...)
     for pat, tool, url, content in TOOLS:
-        if re.search(pat, t, re.I):
+        if re.search(pat, head if not on else t, re.I):
             if on:
                 name = on.group("site")
                 key = re.sub(r"\s+", "", name.lower())

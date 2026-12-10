@@ -22,6 +22,9 @@ binaries = []
 _whisper = Path(SPECPATH) / "bin" / "whisper-cli"  # offline speech engine, built by the workflow
 if _whisper.exists():
     binaries.append((str(_whisper), "bin"))
+_video = Path(SPECPATH) / "bin" / "roxxe-video"  # makes MP4s with Apple's own video writer (built from video/main.swift)
+if _video.exists():
+    binaries.append((str(_video), "bin"))
 _engine_core = ENGINE / "click_engine" / "libclickengine.dylib"  # Roxxe's own AI engine (built by the workflow)
 if _engine_core.exists():
     binaries.append((str(_engine_core), "click_engine"))
