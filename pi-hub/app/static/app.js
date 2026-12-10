@@ -654,7 +654,7 @@ const FEATURES = [
     ["Bot templates", "Study Buddy, News Scout, Price Watcher, Workout Coach, Homework Checker, Day Planner", null],
     ["Talk to a bot", "“@Study Buddy quiz me on fractions”, or click its mini orb next to Roxxe's", null],
     ["Scheduled bots", "“every friday at 5pm”: the bot runs by itself and tells you what it found", null],
-    ["Mini orbs", "Each bot floats as a little orb around Roxxe's orb", null],
+    ["Mini orbs", "Hover over Roxxe's orb and your helpers slide out as little glass bubbles", null],
   ]],
   ["Roxxe itself", [
     ["The orb", "Peeks from the corner; click to ask", null],
@@ -669,28 +669,69 @@ const FEATURES = [
     ["Incognito chat", "Nothing saved", null],
   ]],
 ];
+// What tapping each feature does. Every feature is one of three kinds you can see at a glance:
+//   try  – puts an example in the chat box (you press send)      open – opens the page where it lives
+//   auto – works by itself, nothing to tap
+const FEATURE_TRY = {
+  "Email drafts in bulk": "draft an email to each of my 3 teammates about Friday's meeting",
+  "Moving info between apps": "take the emails from Mail and put them in a spreadsheet",
+  "Organize downloads": "organize my downloads folder", "Keyboard shortcuts": "open a new tab",
+  "Move windows": "put this window on the left half of the screen",
+  "What does this button do": "what does this button do?", "Pointing": "where is the share button?",
+  "Pop-up rescue": "what does this pop-up mean?", "Terminal lessons": "teach me the terminal",
+  "College-level math": "what is the derivative of x^3 + 2x?", "Alarms": "set an alarm for 7am",
+  "Routines": "every morning at 8 open mail and calendar", "Shortcuts": "when I say work setup, open Slack and Mail",
+  "To-do offers": "I need to email my teacher tomorrow",
+  "Email drafts": "write an email to my teacher asking for one more day on the project",
+  "Texts": "text mom I'll be home at 6", "Cheaper prices": "is there a cheaper version of AirPods Pro?",
+  "Job applications": "find part-time jobs for teens near me",
+  "Website helper": "help me build a simple website for my lawn mowing business",
+  "Simple coding": "make a simple number guessing game", "Remembers you": "remember my favorite color is blue",
+  "Screen memory": "what was I working on yesterday?", "Save to brain": "save this page to my brain",
+  "Clipboard history": "what did I copy?", "Browser history": "what websites did I visit today?",
+  "Suggestions": "give me more suggestions",
+};
+const FEATURE_OPEN = { "Spotify": "plugins", "Gmail, Google Calendar": "plugins", "Slack, Notion, Discord": "plugins",
+  "Bot templates": "bots", "Talk to a bot": "bots", "Scheduled bots": "bots", "Image gallery": "gallery",
+  "Activity log": "activity", "Permissions": "permissions" };
+const featureKind = (name, tryIt) => (tryIt || FEATURE_TRY[name]) ? "try" : FEATURE_OPEN[name] ? "open" : "auto";
+const KIND_SVG = {
+  try: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>',
+  open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 16 16 8M9 8h7v7"/></svg>',
+  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5.5 12.5 4 4 9-9"/></svg>' };
+const kindMark = k => { const m = el("span", { class: "kind-mark" }); m.innerHTML = KIND_SVG[k]; return m; };
+const KIND_TIP = { try: "Tap to try", open: "Tap to open", auto: "Works by itself, nothing to tap" };
+
 async function renderFeatures(content) {
   const search = el("input", { class: "input", placeholder: "Search features…", autocomplete: "off" });
   const list = el("div");
   const total = FEATURES.reduce((n, [, items]) => n + items.length, 0);
+  const tryInBox = text => { closePanel(); const box = $("#input") || document.querySelector("textarea");
+    if (box) { box.value = text; box.focus(); box.dispatchEvent(new Event("input")); } };
   const draw = () => {
     const q = search.value.trim().toLowerCase();
     list.replaceChildren(...FEATURES.map(([cat, items]) => {
       const shown = items.filter(([n, d]) => !q || (n + " " + d).toLowerCase().includes(q));
       if (!shown.length) return null;
-      return section(cat, "", el("div", { class: "feature-grid" }, ...shown.map(([name, desc, tryIt]) => el("div", {
-        class: "perm feature" + (tryIt ? " can-try" : ""), title: desc + (tryIt ? `\nTap to try: “${tryIt}”` : ""),
-        onclick: tryIt && document.body.classList.contains("tile") ? () => {
-          closePanel(); const box = $("#input"); if (box) { box.value = tryIt; box.focus(); box.dispatchEvent(new Event("input")); } } : null },
-        el("div", { class: "perm-text" }, el("strong", { text: name }), el("small", { text: desc })),
-        tryIt ? el("button", { class: "btn", text: "Try it", title: tryIt, onclick: () => {
-          closePanel(); const box = $("#input") || document.querySelector("textarea");
-          if (box) { box.value = tryIt; box.focus(); box.dispatchEvent(new Event("input")); } } }) : null))));
+      return section(cat, "", el("div", { class: "feature-grid" }, ...shown.map(([name, desc, given]) => {
+        const kind = featureKind(name, given), tryIt = given || FEATURE_TRY[name];
+        const act = kind === "try" ? () => tryInBox(tryIt) : kind === "open" ? () => openPanel(FEATURE_OPEN[name]) : null;
+        return el("div", {
+          class: `perm feature kind-${kind}` + (act ? " can-try" : ""),
+          title: desc + "\n" + (kind === "try" ? `Tap to try: “${tryIt}”` : KIND_TIP[kind]),
+          onclick: act && document.body.classList.contains("tile") ? act : null },
+          kindMark(kind),
+          el("div", { class: "perm-text" }, el("strong", { text: name }), el("small", { text: desc })),
+          act ? el("button", { class: "btn", text: kind === "try" ? "Try it" : "Open", title: tryIt || "", onclick: act }) : null);
+      })));
     }).filter(Boolean));
   };
   search.oninput = draw;
   search.placeholder = `Search ${total} features…`;
-  content.replaceChildren(el("p", { class: "help", text: `Everything Roxxe can do: ${total} features. “Try it” puts an example in the chat box for you to send.` }), search, list);
+  const key = el("div", { class: "kind-key" },
+    ...["try", "open", "auto"].map(k => el("span", { class: `kind-${k}` }, kindMark(k),
+      { try: "Tap to try", open: "Tap to open", auto: "Works by itself" }[k])));
+  content.replaceChildren(el("p", { class: "help", text: `Everything Roxxe can do: ${total} features. “Try it” puts an example in the chat box for you to send; “Open” takes you to where it lives; the rest work by themselves.` }), search, key, list);
   draw();
 }
 
@@ -1285,17 +1326,17 @@ float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 float fbm(vec2 p){float v=0.,w=.5;for(int k=0;k<4;k++){v+=w*n(p);p=p*2.02+vec2(1.7,9.2);w*=.5;}return v;}
 void main(){
  vec2 uv=gl_FragCoord.xy/r.xy; vec2 p=uv*vec2(r.x/r.y,1.)*1.6;
- float s=t*.045;
+ float s=t*.028;
  vec2 q=vec2(fbm(p+vec2(0.,s)),fbm(p+vec2(5.2,1.3)-s));
  vec2 w=vec2(fbm(p+2.2*q+vec2(1.7,9.2)+s*1.3),fbm(p+2.2*q+vec2(8.3,2.8)-s*1.1));
  float f=fbm(p+2.6*w);
  vec3 deep=vec3(.025,.03,.07);
- vec3 col=mix(deep,a*.85,smoothstep(.25,.95,f));
- col=mix(col,vec3(.05,.55,.65),smoothstep(.45,1.,w.x)*.55);
- col=mix(col,vec3(.55,.18,.5),smoothstep(.55,1.,q.y)*.28);
- float shine=pow(smoothstep(.62,.9,f*w.y*1.6),2.)*.22;
+ vec3 col=mix(deep,a*.48,smoothstep(.3,1.,f));
+ col=mix(col,vec3(.05,.42,.52),smoothstep(.5,1.,w.x)*.3);
+ col=mix(col,vec3(.45,.16,.42),smoothstep(.6,1.,q.y)*.14);
+ float shine=pow(smoothstep(.65,.92,f*w.y*1.6),2.)*.07;
  col+=vec3(.6,.8,1.)*shine;
- col*=.55+.45*smoothstep(1.15,.2,length(uv-vec2(.5,.45)));
+ col*=.6+.4*smoothstep(1.15,.2,length(uv-vec2(.5,.45)));
  gl_FragColor=vec4(col,1.);}`;
   const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
   const pr = gl.createProgram();

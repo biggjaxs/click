@@ -457,6 +457,45 @@ class Tile(QWidget):
         self.header.raise_()
         self.resize(TILE_W + 80, TILE_H)
         self.place_top_right()
+        # instant hover: macOS stops telling a window where the mouse is when it isn't the active window (after you
+        # click the orb or another app), so buttons didn't light up until you clicked. While the mouse is over this
+        # window and it's the top window there, Roxxe passes the mouse position to the page itself, every frame.
+        self._hover_at = None
+        self._hover_pump = QTimer(self)
+        self._hover_pump.setTimerType(Qt.PreciseTimer)
+        self._hover_pump.timeout.connect(self._pump_hover)
+        self._hover_pump.start(16)
+
+    def _on_top_under_mouse(self) -> bool:
+        if QApplication.platformName() != "cocoa":
+            return True
+        try:
+            import objc
+            from AppKit import NSEvent, NSWindow
+
+            mine = objc.objc_object(c_void_p=int(self.winId())).window().windowNumber()
+            return NSWindow.windowNumberAtPoint_belowWindowWithWindowNumber_(NSEvent.mouseLocation(), 0) == mine
+        except Exception:  # noqa: BLE001
+            return True
+
+    def _pump_hover(self) -> None:
+        if not self.isVisible() or self.isActiveWindow() or QApplication.mouseButtons() != Qt.NoButton:
+            self._hover_at = None  # the active window gets the Mac's own mouse events (and clicks/drags are real ones)
+            return
+        from PySide6.QtGui import QCursor, QMouseEvent
+        from PySide6.QtCore import QEvent
+
+        gpos = QCursor.pos()
+        local = self.web.mapFromGlobal(gpos)
+        if not self.web.rect().contains(local):
+            self._hover_at = None
+            return
+        if local == self._hover_at or not self._on_top_under_mouse():
+            return
+        self._hover_at = local
+        target = self.web.focusProxy() or self.web
+        ev = QMouseEvent(QEvent.MouseMove, QPointF(local), QPointF(gpos), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+        QApplication.sendEvent(target, ev)
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
