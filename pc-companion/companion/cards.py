@@ -9,6 +9,8 @@ pressed (small safe things Roxxe did by itself show the same card with an "Undo"
 """
 from __future__ import annotations
 
+import re
+
 from PySide6.QtCore import QEasingCurve, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath
 from PySide6.QtWidgets import (QApplication, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
@@ -19,6 +21,15 @@ ICONS = {"battery": "\U0001F50B", "battery_care": "\U0001F50B", "meeting": "\U00
          "trash": "\U0001F5D1️", "tidy_downloads": "\U0001F4C1", "tidy_desktop": "\U0001F5C2️",
          "apps": "\U0001F9F9", "habit": "✨", "auto": "✅", "idea": "\U0001F4A1", "backup": "\U0001F6DF",
          "clipboard": "\U0001F4CB", "task": "☑️", "note": "\U0001F5D2️", "security": "\U0001F512"}
+
+
+_EMOJI = re.compile("(?:[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u2300-\u23FF\u2190-\u21FF](?<![\u2318\u2325\u2303\u21E7\u2713\u2715\u2190-\u21FF]))"
+                    "[\uFE0F\u200D\U0001F3FB-\U0001F3FF]*[ \t]?")
+
+
+def no_emoji(text: str) -> str:
+    """The words without emojis (keyboard symbols like ⌘ ⇧ ⌥, arrows and ✓ stay)."""
+    return _EMOJI.sub("", str(text or "")).replace("\uFE0F", "").replace("\u200D", "")
 
 
 class SuggestionCard(QWidget):
@@ -33,15 +44,16 @@ class SuggestionCard(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.accent = QColor(accent)
         self.offer: dict | None = None
+        self.queue: list = []  # cards waiting their turn
         self.setFixedWidth(self.WIDTH)
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 14, 14, 12)
         root.setSpacing(10)
         top = QHBoxLayout()
         top.setSpacing(10)
-        self.icon = QLabel()
-        self.icon.setFont(QFont("Apple Color Emoji", 18))
-        self.icon.setFixedWidth(28)
+        self.icon = QLabel()  # a small accent dot (no emojis: they look cheesy)
+        self.icon.setFixedSize(10, 10)
+        self.icon.setStyleSheet(f"background:{self.accent.name()}; border-radius:5px; margin-top:6px;")
         self.icon.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
         self.text = QLabel()
         self.text.setWordWrap(True)
@@ -107,9 +119,22 @@ class SuggestionCard(QWidget):
 
     # ---- showing ------------------------------------------------------------------------------------------------
     def show_offer(self, offer: dict, orb_rect: QRect | None) -> None:
+        # one card at a time: if one is still waiting for an answer, this one waits its turn (two news stories
+        # arriving together used to replace each other before you could read the first)
+        if self.offer is not None and self.isVisible() and offer is not self.offer:
+            if not any(o.get("say") == offer.get("say") for o, _ in self.queue) and offer.get("say") != self.offer.get("say"):
+                self.queue.append((offer, orb_rect))
+            return
+        self._show_now(offer, orb_rect)
+
+    def _next(self) -> None:
+        if self.queue and self.offer is None:
+            offer, rect = self.queue.pop(0)
+            self._show_now(offer, rect)
+
+    def _show_now(self, offer: dict, orb_rect: QRect | None) -> None:
         self.offer = offer
-        self.icon.setText(ICONS.get(offer.get("kind", ""), ICONS["idea"]))
-        self.text.setText(offer.get("say", ""))
+        self.text.setText(no_emoji(offer.get("say", "")))
         label = offer.get("label") or "OK"
         self.go.setText(label)
         self.go.setVisible(bool(label) and label not in ("ok", "OK"))
@@ -168,6 +193,7 @@ class SuggestionCard(QWidget):
         to = self.pos() + QPoint(18, 0)
         self._animate(to, 0.0, 260, QEasingCurve.InCubic)
         QTimer.singleShot(280, self.hide)
+        QTimer.singleShot(420, self._next)  # the next waiting card, if any
         if offer is None:
             return
         if accepted:

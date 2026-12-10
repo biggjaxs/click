@@ -457,45 +457,25 @@ class Tile(QWidget):
         self.header.raise_()
         self.resize(TILE_W + 80, TILE_H)
         self.place_top_right()
-        # instant hover: macOS stops telling a window where the mouse is when it isn't the active window (after you
-        # click the orb or another app), so buttons didn't light up until you clicked. While the mouse is over this
-        # window and it's the top window there, Roxxe passes the mouse position to the page itself, every frame.
-        self._hover_at = None
+        # instant hover without cursor glitches: macOS only gives hover to the active window. When Roxxe is already the
+        # app in front (you just clicked the orb or the Ask box) and the mouse moves onto this window, it becomes the
+        # active window, so buttons light up right away with the Mac's own mouse events. (Feeding the page pretend
+        # mouse positions made the cursor flicker between shapes, so that's not done.) When another app is in front,
+        # it behaves like every Mac window: a click brings it forward.
         self._hover_pump = QTimer(self)
-        self._hover_pump.setTimerType(Qt.PreciseTimer)
-        self._hover_pump.timeout.connect(self._pump_hover)
-        self._hover_pump.start(16)
+        self._hover_pump.timeout.connect(self._take_hover)
+        self._hover_pump.start(50)
+        self.typing_elsewhere = lambda: False  # set by the app: the Ask box is open (don't take the keyboard from it)
 
-    def _on_top_under_mouse(self) -> bool:
-        if QApplication.platformName() != "cocoa":
-            return True
-        try:
-            import objc
-            from AppKit import NSEvent, NSWindow
+    def _take_hover(self) -> None:
+        from PySide6.QtGui import QCursor
 
-            mine = objc.objc_object(c_void_p=int(self.winId())).window().windowNumber()
-            return NSWindow.windowNumberAtPoint_belowWindowWithWindowNumber_(NSEvent.mouseLocation(), 0) == mine
-        except Exception:  # noqa: BLE001
-            return True
-
-    def _pump_hover(self) -> None:
         if not self.isVisible() or self.isActiveWindow() or QApplication.mouseButtons() != Qt.NoButton:
-            self._hover_at = None  # the active window gets the Mac's own mouse events (and clicks/drags are real ones)
             return
-        from PySide6.QtGui import QCursor, QMouseEvent
-        from PySide6.QtCore import QEvent
-
-        gpos = QCursor.pos()
-        local = self.web.mapFromGlobal(gpos)
-        if not self.web.rect().contains(local):
-            self._hover_at = None
+        if QApplication.applicationState() != Qt.ApplicationActive or self.typing_elsewhere():
             return
-        if local == self._hover_at or not self._on_top_under_mouse():
-            return
-        self._hover_at = local
-        target = self.web.focusProxy() or self.web
-        ev = QMouseEvent(QEvent.MouseMove, QPointF(local), QPointF(gpos), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
-        QApplication.sendEvent(target, ev)
+        if self.frameGeometry().contains(QCursor.pos()):
+            self.activateWindow()
 
     def resizeEvent(self, e):
         super().resizeEvent(e)

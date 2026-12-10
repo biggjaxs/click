@@ -10,9 +10,12 @@ _WRITE = re.compile(
     r"^(?:(?:can|could)\s+(?:you|u)\s+|please\s+|pls\s+)?(?:write|make|create|code|build|program|generate|give\s+me)\s+"
     r"(?:me\s+)?(?:a\s+|an\s+|some\s+|the\s+)?(?:simple\s+|small\s+|quick\s+|basic\s+|little\s+)?"
     r"(?:(?P<lang>python|javascript|js|html|css|java|c\+\+|c#|swift|bash|shell|sql|ruby|go|rust|php|typescript)\s+)?"
-    r"(?:(?!(?:web\s*site|website|landing|portfolio|logo)\b)[\w'-]+\s+){0,3}?"
-    r"(?P<what>script|program|code|function|class|app|game|website|web\s*site|web\s*page|webpage|page|calculator|"
-    r"timer|to-?do\s+list|quiz)\b(?P<rest>.*)$", re.I)
+    r"(?P<mods>(?:(?!(?:web\s*site|website|landing|portfolio|logo)\b)[\w'-]+\s+){0,3}?)"
+    r"(?P<what>script|program|code|function|class|app|application|game|website|web\s*site|web\s*page|webpage|page|"
+    r"calculator|timer|stop\s*watch|clock|countdown|to[\s-]?do\s+(?:list|app)|quiz|tracker|generator|converter|"
+    r"counter|planner|simulator|visuali[sz]er|piano|drum\s+(?:machine|pad|kit)|soundboard|metronome|spinner|"
+    r"dice\s+roller|coin\s+flipper|(?:typing|reaction|speed|memory)\s+(?:test|game)|chat\s*bot|tool|widget|"
+    r"dashboard|editor|player|drawing\s+(?:app|pad|board)|paint\s+app|whiteboard)\b(?P<rest>.*)$", re.I)
 _FIX = re.compile(r"\b(?:fix|debug|what'?s\s+wrong\s+with|find\s+the\s+(?:bug|error|mistake)\s+in)\s+(?:this|my|the)\s+"
                   r"(?:code|program|script|function)\b", re.I)
 _EXPLAIN = re.compile(r"\b(?:explain|what\s+does)\s+(?:this|my|the)\s+(?:code|program|script|function)\b", re.I)
@@ -132,7 +135,7 @@ def wants(text: str) -> str | None:
         return None
     what = m.group("what").lower()
     rest = (m.group("rest") or "").strip()
-    if what in ("app", "page", "quiz") and not m.group("lang") and not re.search(
+    if what in ("app", "page", "quiz", "tool", "player", "editor") and not m.group("lang") and not m.group("mods").strip() and not re.search(
             r"\b(?:that|which|to|for|where|with|in\s+html|code|game|website)\b", rest, re.I):
         return None  # "make a page" / "make a quiz" alone is probably something else (a note, flashcards)
     # Unless they name another language, everything is built as an app that runs right away in Safari: nothing to

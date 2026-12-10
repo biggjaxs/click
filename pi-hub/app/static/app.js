@@ -2,15 +2,19 @@
 "use strict";
 
 const $ = (sel, root = document) => root.querySelector(sel);
+// No emojis anywhere on screen (they look cheesy): every word Roxxe shows, including what the AI writes, goes through
+// this. Keyboard symbols (⌘ ⇧ ⌥ ⌃), arrows and the check / close marks are kept: they aren't emojis.
+const _EMOJI = /(?![\u2190-\u21FF\u2318\u2325\u2303\u21E7\u2713\u2715\u2022\u203A\u00A9\u00AE\u2122\u0023-\u0039])[\p{Extended_Pictographic}\p{Regional_Indicator}][\uFE0F\u200D\p{Emoji_Modifier}\p{Extended_Pictographic}]*/gu;
+const noEmoji = t => String(t ?? "").replace(new RegExp(_EMOJI.source + "[ \\t]?", "gu"), "").replace(/\uFE0F/g, "");
 const el = (tag, attrs = {}, ...children) => {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "class") node.className = v;
-    else if (k === "text") node.textContent = v;
+    else if (k === "text") node.textContent = noEmoji(v);
     else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
     else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
   }
-  for (const c of children.flat()) if (c != null) node.append(c instanceof Node ? c : document.createTextNode(c));
+  for (const c of children.flat()) if (c != null) node.append(c instanceof Node ? c : document.createTextNode(noEmoji(c)));
   return node;
 };
 
@@ -59,7 +63,7 @@ function toast(text, ms = 3500, iconName = null) {
 // ---------- Markdown ----------
 marked.setOptions({ gfm: true, breaks: true });
 function renderMarkdown(target, text) {
-  target.innerHTML = DOMPurify.sanitize(marked.parse(text || ""), { ADD_ATTR: ["target"] });
+  target.innerHTML = DOMPurify.sanitize(marked.parse(noEmoji(text || "")), { ADD_ATTR: ["target"] });
   target.querySelectorAll("a").forEach(a => { a.target = "_blank"; a.rel = "noopener noreferrer"; });
   target.querySelectorAll("pre code").forEach(code => {
     try { hljs.highlightElement(code); } catch {}
@@ -1115,7 +1119,7 @@ async function renderPlugins(content) {
     const ns = news.settings;
     const topics = el("input", { class: "input", value: ns.topics.join(", "), placeholder: "Topics, separated by commas (e.g. Donald Trump, Tesla)" });
     const saveNews = async patch => { try { await api("/api/news", { method: "PUT", body: patch }); toast("News alerts saved"); } catch (e) { toast(e.message); } };
-    newsBox.push(section("🗞️ News alerts", `Roxxe checks the news quietly every ${ns.every_min} minutes and only tells you when something important happens about your topics.`,
+    newsBox.push(section("News alerts", `Roxxe checks the news quietly every ${ns.every_min} minutes and only tells you when something important happens about your topics.`,
       switchRow("News alerts on", ns.on, on => saveNews({ on })),
       switchRow("Also major breaking news (not just my topics)", ns.general, on => saveNews({ general: on })),
       el("div", { class: "row" }, topics, el("button", { class: "btn primary", text: "Save topics", onclick: () =>

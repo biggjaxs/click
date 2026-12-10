@@ -165,6 +165,7 @@ class App:
         from .quickask import QuickAsk
 
         self.ask = QuickAsk(self.tile.url, self.settings["cursor"]["color"])
+        self.tile.typing_elsewhere = lambda: bool(self.ask and self.ask.isVisible())
         # your bots, as mini orbs floating around the big one
         from .botswarm import BotSwarm
 
@@ -1000,8 +1001,10 @@ class App:
             log.info("news command failed: %s", exc)
 
     def notify(self, text: str) -> None:
+        from .cards import no_emoji
+
         self._self_shown = time.time()
-        self.bridge.notify.emit(text)
+        self.bridge.notify.emit(no_emoji(text))
 
     def on_pi_connection(self, connected: bool) -> None:
         if self.mode == "box":
@@ -1041,8 +1044,8 @@ class App:
             topic = str(payload.get("topic") or "news")
             title = str(payload.get("title", ""))[:200]
             src = str(payload.get("source", ""))[:60]
-            self.notify(f"🗞️ {topic.title()}: {title}" + (f" ({src})" if src else ""))
-            self.bridge.companionOffer.emit({"kind": "", "say": f"🗞️ Breaking — {title}" + (f" · {src}" if src else ""),
+            self.notify(f"{topic.title()}: {title}" + (f" ({src})" if src else ""))
+            self.bridge.companionOffer.emit({"kind": "", "say": f"Breaking news: {title}" + (f" · {src}" if src else ""),
                                              "label": "Read it", "question": "", "info": False,
                                              "url": str(payload.get("link", "")), "at": time.time(), "rect": None})
         elif (service, action) == ("system", "suggest"):  # the chat part noticed something (a number to save...)

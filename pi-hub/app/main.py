@@ -346,9 +346,29 @@ async def lifespan(app: FastAPI):
         # a small banner that fades by itself (never added to a chat, never switches the window away from Home)
         await s._broadcast({"type": "toast", "text": item["title"], "label": "Breaking news",
                             "link": item.get("link", "")})
-        if s.link.connected:
-            await s.link.send_event("system", "news_alert", payload)
+        await send_news(payload)
 
+    pending_news: list[dict] = []
+
+    async def send_news(payload: dict) -> None:
+        """To the Mac's card. If the Mac link is down this moment, it's kept and sent as soon as it's back
+        (a story it found must always reach you)."""
+        if payload:
+            pending_news.append(payload)
+        while pending_news and s.link.connected:
+            try:
+                await s.link.send_event("system", "news_alert", pending_news[0])
+            except Exception:
+                return
+            pending_news.pop(0)
+
+    async def news_retry() -> None:
+        while True:
+            await asyncio.sleep(5)
+            if pending_news:
+                await send_news({})
+
+    asyncio.ensure_future(news_retry())
     s.news = NewsWatch(s.db, news_model, news_alert)
     s.news.start()
     s.link.event_handlers["system.news_cmd"] = lambda payload: asyncio.ensure_future(
