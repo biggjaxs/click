@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 
 _NUM = re.compile(r"^\s*(?:q(?:uestion)?\s*)?(\d{1,2})\s*[.):]\s*(.*)$", re.I)
-_SUB = re.compile(r"^\s*\(?([a-h])\s*[.)]\s+(.*)$")
+_SUB = re.compile(r"^\s*\(?([a-h]|i{1,3}|iv|vi{0,3})\s*[.)]\s+(.*)$")
 _LABEL = re.compile(r"^\s*([A-Z][A-Za-z /&'-]{1,40}|[A-Z][a-z]+(?:\s+[a-z]+){0,4})\s*:\s*(.*)$")
 _SECTION = re.compile(r"^\s*(overview|directions?|instructions?|procedure|steps|materials|background|introduction|"
                       r"analysis|questions?|conclusion|reflection|part\s+[a-z0-9]+|section\s+[a-z0-9]+|vocabulary|"
@@ -45,8 +45,24 @@ _MATHY = re.compile(r"(?:\d\s*[-+*/×÷^=]\s*\d|\bsolve\b|\bcalculate\b|\bsimpli
 _BLANK = re.compile(r"_{3,}")
 _NAME_LINE = re.compile(r"^\s*\+?\s*(?:name|block|period|date|class|teacher|hour)\b\s*:?\s*_{2,}", re.I)
 _DRAW = re.compile(r"\b(?:graph\s+(?:the|this|each|both)|plot\s+the|draw|sketch|label\s+the\s+(?:diagram|map|picture|"
-                   r"graph|solution))\b", re.I)
+                   r"graph|solution)|highlight(?:er)?\s+or\s+marker|colou?r\s+(?:in|code)|shade\s+(?:in|the)|"
+                   r"(?:locate|mark|plot)\b.{0,120}\bon\s+the\s+(?:blank\s+|world\s+|outline\s+)?map)\b", re.I)
 _TABLE = re.compile(r"\b(?:complete|fill\s+(?:in|out))\s+the\s+(?:chart|table|organi[sz]er|graphic\s+organi[sz]er)\b", re.I)
+
+
+def normalize(page: str) -> str:
+    """Worksheets number things every way: "1.)", "a.)", "i.)", "Q1:", and equation editors write 𝑁𝑢𝑚𝑏𝑒𝑟 in maths
+    letters. All of it becomes plain "1." / "a." / "Number" so one reader handles every sheet."""
+    import unicodedata
+
+    t = unicodedata.normalize("NFKC", page or "")
+    t = re.sub(r"(?m)^(\s*(?:q(?:uestion)?\s*)?\d{1,2})\s*\.\s*\)", r"\1.", t, flags=re.I)  # "1.)" -> "1."
+    t = re.sub(r"(?m)^(\s*\(?(?:[a-h]|i{1,3}|iv|vi{0,3}))\s*\.\s*\)", r"\1.", t)  # "a.)", "i.)" -> "a.", "i."
+    t = re.sub(r"(?m)^(\s*)\u0441(?=\s*[.)])", r"\1c", t)  # a Cyrillic "с." from text recognition
+    return t
+
+
+_ROW_NAME = re.compile(r"^[A-Z0-9][\w.'’()/&-]*(?:\s+[\w.'’()/&-]+){0,4}$")
 
 
 def _clean(s: str) -> str:
@@ -82,11 +98,30 @@ def kind_of(text: str, section: str = "") -> str:
 
 def split_items(page: str) -> dict:
     """{"title", "intro", "items": [{"n", "text", "section", "kind", "parts": [{"label", "text", "kind"}]}]}."""
-    lines = [ln.rstrip() for ln in (page or "").replace("\r", "").split("\n")]
+    lines = [ln.rstrip() for ln in normalize(page).replace("\r", "").split("\n")]
     title, intro, items = "", [], []
     section, cur, sub = "", None, None
+    row_num = None  # a table row's number on its own line ("3"), its name comes next ("Cerro Negro")
     for raw in lines:
         ln = _clean(raw)
+        if cur is not None and ln and not _BLANK.fullmatch(ln):
+            # the rows of a fill-in table ("Location # | Type of Volcano": 3 Cerro Negro, 7 Kilauea...): one answer each
+            if re.fullmatch(r"\d{1,3}", ln):
+                if row_num is not None:
+                    cur["text"] = (cur["text"] + " " + row_num).strip()
+                row_num = ln
+                continue
+            one = re.match(r"^(\d{1,3})\s+(.+)$", ln)
+            if row_num is not None and _ROW_NAME.match(ln) and "?" not in ln and not _SUB.match(ln):
+                cur.setdefault("rows", []).append(f"{row_num} {ln}")
+                row_num = None
+                continue
+            if one and cur.get("rows") and _ROW_NAME.match(one.group(2)) and "?" not in ln:
+                cur["rows"].append(ln)
+                continue
+            if row_num is not None:
+                cur["text"] = (cur["text"] + " " + row_num).strip()
+                row_num = None
         if not ln or (_NAME_LINE.match(ln) and len(ln) < 160 and not _NUM.match(ln)):
             continue  # the "Name: ____ Period: __" line
         if re.fullmatch(r"(?:answer\s*:)?[\s_.\-–—]*", ln, re.I):
@@ -113,6 +148,11 @@ def split_items(page: str) -> dict:
             cur = {"n": m.group(1), "text": m.group(2).strip(), "section": section, "parts": []}
             items.append(cur)
             sub = None
+            first = _SUB.match(cur["text"])
+            if first and first.group(1) == "a":  # "6.) (a) How many…": part (a) starts on the question's own line
+                sub = {"label": "a.", "text": first.group(2).strip()}
+                cur["parts"].append(sub)
+                cur["text"] = ""
             continue
         if cur is None:
             intro.append(ln)
@@ -137,6 +177,12 @@ def split_items(page: str) -> dict:
         elif len(cur["text"]) < 900:
             cur["text"] = (cur["text"] + " " + ln).strip()
     for it in items:
+        rows = it.pop("rows", [])
+        if 0 < len(rows) < 3:  # two numbers and names aren't a table: they were just words of the question
+            it["text"] = (it["text"] + " " + " ".join(rows)).strip()
+        elif rows:
+            it["table_rows"] = rows
+    for it in items:
         it["kind"] = kind_of(it["text"], it["section"])
         for p in it["parts"]:
             p["kind"] = kind_of(p["label"] + " " + p["text"], "") if p["text"] else \
@@ -144,6 +190,11 @@ def split_items(page: str) -> dict:
                  "research" if it["kind"] == "research" else "explain")
             if it["kind"] == "research" and p["kind"] in ("explain", "short"):
                 p["kind"] = "research"  # "Research Online ... a. The first connection is confirmed because..."
+    for it in items:
+        if it.get("table_rows") and it["kind"] != "direction":
+            # one answer per row, in that row's empty cell; the choices are in the column heading "(Strato, Shield, Cinder)"
+            it["parts"] = [{"label": r, "text": "", "kind": "row"} for r in it.pop("table_rows")]
+            it["kind"] = "rows"
     return {"title": title, "intro": " ".join(intro)[:1200], "items": items}
 
 
@@ -186,8 +237,9 @@ def needs_background(title: str, intro: str) -> str:
     return (re.sub(r"\s+", " ", words).strip() + " summary")[:90]
 
 HOW = {
-    "fill": ("Give ONLY the words that go in the blank(s), in order, separated by \" | \" (one per blank), then "
-             "\" || \" and one sentence saying why."),
+    "fill": ("Give ONLY the words that go in the blank(s), in order, separated by \" | \" (one per blank): each is the "
+             "key word or term (1 to 3 words, like a vocabulary word), never a sentence. Then \" || \" and one sentence "
+             "saying why."),
     "explain": "Answer in 2 or 3 clear sentences (it must fit the lines on a worksheet) with one specific fact.",
     "research": "Answer in 2 or 3 sentences using real facts (from the search results if given), with one specific example.",
     "short": "Answer in a few words or one short sentence.",
@@ -238,7 +290,8 @@ def fill_blanks(question: str, raw: str) -> str:
         return raw.strip()
     clipped = []
     for w in words:  # a blank holds a few words, never a sentence ('Geologic The connection is that …')
-        w2 = re.split(r"[.;:!?]|\s+(?=(?:the|this|that|because|which|where|so|it)\s)", w, maxsplit=1, flags=re.I)[0].strip()
+        w2 = re.split(r"(?<!\d)[.;:!?]|[.;:!?](?!\d)|\s+(?=(?:the|this|that|because|which|where|so|it)\s)", w,
+                      maxsplit=1, flags=re.I)[0].strip()  # (not "70.8")
         w2 = re.sub(r"\s+layers?$", "", w2, flags=re.I) if re.search(r"_{3,}\s+layers?\b", question, re.I) else w2
         clipped.append(" ".join((w2 or w).split()[:6]))
     words = clipped
@@ -253,7 +306,8 @@ def fill_blanks(question: str, raw: str) -> str:
     out = _BLANK.sub(rep, out)
     out = re.sub(r"\b(layers?|words?|blank)\s+\1\b", r"\1", out, flags=re.I)  # 'Ocean floor layer layer'
     out = re.sub(r"[.…]{2,}\s*$|…\s*$", "", out.strip()).rstrip()
-    why = why.strip()
+    why = re.sub(r"\b(?:the\s+)?search\s+results?\s+(?:say|says|state|states|show|shows)\s+(?:that\s+)?", "", why.strip(),
+                 flags=re.I).strip()
     if why:
         if re.search(r"\b(?:is|are|was|were|because|that)\s*$", out, re.I):
             out = finish_sentence(out, why)

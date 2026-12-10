@@ -117,6 +117,25 @@ def page_text(pid: int) -> str:
     return "\n".join(out)[:20000]
 
 
+def pdf_file(pid: int) -> str:
+    """The path of the PDF open in the front window, or ''."""
+    copy, create_app, *_ = _ax()
+    try:
+        app = create_app(pid)
+        err, win = copy(app, "AXFocusedWindow", None)
+        if err or win is None:
+            err, win = copy(app, "AXMainWindow", None)
+        err, doc = copy(win, "AXDocument", None) if win is not None else (1, None)
+        doc = str(doc or "") if not err else ""
+        if not doc.lower().endswith(".pdf"):
+            return ""
+        from urllib.parse import unquote, urlparse
+
+        return unquote(urlparse(doc).path) if doc.startswith("file:") else doc
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def pdf_text(pid: int, max_pages: int = 30) -> str:
     """The text of the PDF open in the front window (its file, from Accessibility's AXDocument), all pages."""
     copy, create_app, *_ = _ax()
@@ -142,6 +161,187 @@ def pdf_text(pid: int, max_pages: int = 30) -> str:
         return ""
 
 
+def _ocr_rows(res: list[dict], img=None) -> list[list[str]]:
+    """Text pieces from a picture -> table rows (pieces at the same height), each cell under its column. A cell the
+    first read missed (a lone "0" is easy to miss) is read again, close up, so a row never shifts left."""
+    import statistics
+    from collections import Counter
+
+    if not res:
+        return []
+    tol = statistics.median(r["h"] for r in res) * 0.6
+    rows: list[dict] = []
+    for r in sorted(res, key=lambda r: r["y"] + r["h"] / 2):
+        mid = r["y"] + r["h"] / 2
+        if rows and abs(rows[-1]["mid"] - mid) <= tol:
+            rows[-1]["cells"].append(r)
+            rows[-1]["mid"] = statistics.mean(c["y"] + c["h"] / 2 for c in rows[-1]["cells"])
+        else:
+            rows.append({"mid": mid, "cells": [r]})
+    split: list[list[dict]] = []
+    for row in rows:
+        cells = []
+        for c in sorted(row["cells"], key=lambda c: c["x"]):
+            t = " ".join(c["text"].split())
+            m = re.match(r"^(\d{1,3})\s+(\D.*)$", t)  # "12 Mt. Etna": the row number and the name are two cells
+            if m:
+                cw = c["w"] * len(m.group(1)) / max(1, len(t))
+                cells += [{**c, "text": m.group(1), "w": cw}, {**c, "text": m.group(2), "x": c["x"] + cw * 1.5}]
+            elif t:
+                cells.append({**c, "text": t})
+        split.append(cells)
+    width = Counter(len(r) for r in split if len(r) >= 2).most_common(1)
+    if not width:
+        return [[c["text"] for c in r] for r in split]
+    width = width[0][0]
+    full = [r for r in split if len(r) == width]
+    cols = [statistics.median(r[i]["x"] for r in full) for i in range(width)]  # where each column starts
+    out, lib_cache = [], {}
+    for r, row in zip(split, rows):
+        if len(r) >= width or len(r) < 2:
+            out.append([c["text"] for c in r])
+            continue
+        slots: list = [None] * width
+        for c in r:  # each cell under the column it starts nearest to
+            i = min(range(width), key=lambda k: abs(cols[k] - c["x"]))
+            slots[i] = c["text"] if slots[i] is None else slots[i] + " " + c["text"]
+        for i, v in enumerate(slots):
+            if v is None and img is not None:
+                slots[i] = _read_cell(img, cols, i, row, tol, res, lib_cache)
+        out.append([v or "" for v in slots])
+    return out
+
+
+def _ink_pieces(gray, x0: int, y0: int, x1: int, y1: int) -> list:
+    """The separate marks (characters) in one part of a picture, left to right, each trimmed to its ink."""
+    import numpy as np
+
+    box = gray[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] < 140
+    if not box.size or not box.any():
+        return []
+    cols = box.any(axis=0)
+    out, start = [], None
+    for i, on in enumerate(list(cols) + [False]):
+        if on and start is None:
+            start = i
+        elif not on and start is not None:
+            piece = box[:, start:i]
+            rows = np.flatnonzero(piece.any(axis=1))
+            out.append(piece[rows[0]:rows[-1] + 1])
+            start = None
+    return out
+
+
+def _shape(piece):
+    import numpy as np
+    from PIL import Image
+
+    im = Image.fromarray((piece * 255).astype(np.uint8)).resize((12, 16))
+    return np.asarray(im) > 100, piece.shape[0] / max(1, piece.shape[1])
+
+
+def _glyphs(gray, res: list[dict]) -> dict:
+    """What each character looks like in THIS picture, learnt from the cells that were read (a "0.4" teaches "0")."""
+    lib: dict = {}
+    for r in res:
+        t = r["text"].replace(" ", "")
+        if not t or len(t) > 8:
+            continue
+        pieces = _ink_pieces(gray, r["x"] - 2, r["y"] - 2, r["x"] + r["w"] + 2, r["y"] + r["h"] + 2)
+        if len(pieces) == len(t):
+            for ch, pc in zip(t, pieces):
+                lib.setdefault(ch, []).append(_shape(pc))
+    return lib
+
+
+def _match_glyphs(gray, lib: dict, x0, y0, x1, y1) -> str:
+    """Read a cell the text reader skipped by matching its marks to the characters learnt from the same picture."""
+    pieces = _ink_pieces(gray, int(x0), int(y0), int(x1), int(y1))
+    if not pieces or len(pieces) > 6 or not lib:
+        return ""
+    out = ""
+    for pc in pieces:
+        shp, ratio = _shape(pc)
+        best, score = "", 0.0
+        for ch, samples in lib.items():
+            for s_, r_ in samples:
+                if abs(r_ - ratio) > max(0.6, r_ * 0.35):
+                    continue
+                sc = float((s_ == shp).mean())
+                if sc > score:
+                    best, score = ch, sc
+        if score < 0.86:
+            return ""
+        out += best
+    return out
+
+
+def _read_cell(img, cols: list[float], i: int, row: dict, tol: float, res: list[dict] | None = None,
+               lib_cache: dict | None = None) -> str:
+    """One empty cell, read again: first the text reader close up, then by matching its marks to characters
+    learnt from this same table (the text reader skips a lone "0")."""
+    try:
+        import numpy as np
+        from PIL import Image
+
+        from . import ocr
+
+        h = statistics_median([c["h"] for c in row["cells"]])
+        x0 = max(0, cols[i] - h * 0.4)
+        x1 = cols[i + 1] - h * 0.4 if i + 1 < len(cols) else min(img.size[0], cols[i] + h * 6)
+        y0, y1 = max(0, row["mid"] - h * 0.65), min(img.size[1], row["mid"] + h * 0.65)
+        crop = img.crop((int(x0), int(y0), int(x1), int(y1)))
+        big = Image.new("RGB", (crop.size[0] * 3 + 120, crop.size[1] * 3 + 120), "white")
+        big.paste(crop.resize((crop.size[0] * 3, crop.size[1] * 3), Image.LANCZOS), (60, 60))
+        got = " ".join(r["text"] for r in ocr.recognize(big, fast=False)).strip()
+        if got:
+            return got
+        gray = np.asarray(img.convert("L"))
+        if lib_cache is not None and "lib" not in lib_cache:
+            lib_cache["lib"] = _glyphs(gray, res or [])
+        return _match_glyphs(gray, (lib_cache or {}).get("lib") or _glyphs(gray, res or []), x0, y0, x1, y1)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def statistics_median(xs):
+    import statistics
+
+    return statistics.median(xs) if xs else 0
+
+
+def pdf_figures(path: str, max_pages: int = 10) -> list[dict]:
+    """Tables that are pictures inside a PDF ("Table 11.3 Volcano List" pasted in as an image): each picture read on its
+    own, enlarged, and rebuilt into rows and columns. The PDF's text has none of this, but questions depend on it."""
+    try:
+        from PIL import Image
+        from pypdf import PdfReader
+
+        from . import ocr
+
+        out = []
+        for pi, page in enumerate(PdfReader(path).pages[:max_pages]):
+            for im in page.images:
+                try:
+                    pil = im.image.convert("RGB")
+                except Exception:  # noqa: BLE001
+                    continue
+                w, h = pil.size
+                if w < 120 or h < 80:
+                    continue  # a logo or a caption strip
+                if w < 1200:
+                    k = min(4, 1200 / w)
+                    pil = pil.resize((int(w * k), int(h * k)), Image.LANCZOS)
+                rows = _ocr_rows(ocr.recognize(pil, fast=False), pil)
+                table = [r for r in rows if len(r) >= 2]
+                if len(table) >= 4 and len(table) >= len(rows) * 0.6:
+                    out.append({"page": pi + 1, "rows": table})
+        return out
+    except Exception as exc:  # noqa: BLE001
+        log.info("couldn't read the PDF's pictures: %s", exc)
+        return []
+
+
 def front_document(blocked=lambda title, app: False) -> dict:
     """{"app", "title", "pid", "text"} of the document in front ("" text if it can't be read that way)."""
     owner = front_window_owner()
@@ -161,6 +361,9 @@ def front_document(blocked=lambda title, app: False) -> dict:
     pdf = pdf_text(pid)  # a PDF worksheet (Preview, Acrobat...): every page, word for word, not just what's showing
     if pdf:
         out.update({"page_text": pdf, "editable": False, "pdf": True})
+        path = pdf_file(pid)
+        if path:
+            out["figures"] = pdf_figures(path)  # tables pasted in as pictures (the questions use them)
         return out
     if len(text.split()) < 25:
         try:  # a web worksheet: the questions are on the page around the (empty) answer box

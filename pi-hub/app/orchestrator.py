@@ -2718,7 +2718,7 @@ class Orchestrator:
             return quiz
         doc = {}
         try:
-            doc = await deps.link.request("screen", "document", {}, timeout=30)  # exact words (Accessibility)
+            doc = await deps.link.request("screen", "document", {}, timeout=60)  # exact words (+ tables in pictures)
         except PcError:
             doc = {}
         from . import homework as _hw
@@ -2729,8 +2729,10 @@ class Orchestrator:
                          "touch it. Click on your homework (the page, PDF or document) so it's in front, then ask me "
                          "again.")
         page = (doc.get("text") or "").strip()
-        if (len(page.split()) < 4 or not imagine.page_questions(page)) and imagine.page_questions(doc.get("page_text", "")):
-            page = doc["page_text"]  # a web worksheet or a PDF: the questions, read exactly from the page
+        whole = doc.get("page_text", "") or ""
+        if whole and (doc.get("pdf") or len(page.split()) < 4 or
+                      len(_hw.split_items(whole)["items"]) > len(_hw.split_items(page)["items"])):
+            page = whole  # a PDF or a web worksheet: every question, word for word (not just what's on screen)
         if doc and not doc.get("editable"):
             doc = {**doc, "view_only": True}  # nowhere to type (a PDF, a picture): the answers go in a note
         if len(page.split()) < 4 or len(imagine.page_questions(page)) == 0:
@@ -2749,7 +2751,10 @@ class Orchestrator:
         from . import homework as _hw
 
         sheet = _hw.split_items(page)
-        if _hw.answerable(sheet["items"]) and not _hw.is_drill(sheet["items"]):
+        from . import worktables
+
+        sheet["tables"] = worktables.tables_from(doc.get("figures"))  # tables pasted in as pictures
+        if _hw.answerable(sheet["items"]) and (not _hw.is_drill(sheet["items"]) or sheet["tables"]):
             # a real worksheet (explanations, blanks, a/b/c parts, research, screenshots): one question at a time
             answers = await self._homework_sheet(sheet, send)
             return await self._deliver_homework(hw, doc, answers, send)
@@ -2996,13 +3001,52 @@ class Orchestrator:
             out = re.sub(r"^\s*(?:(?:question|q)\s*\d{1,2}\s*[:.)-]|\d{1,2}\s*[.)](?!\d))\s*", "", out, flags=re.I)
             return re.sub(r"\*\*|(?<!_)__(?!_)|^#+\s*", "", out).strip()
 
+        from . import worktables
+
+        tables = sheet.get("tables") or []
+
+        async def big(prompt: str, n: int, fmt) -> str:
+            return await asyncio.wait_for(self._small_model(prompt, n, role="big", fmt=fmt), 240)
+
+        by_table = worktables.TableAnswers(tables, sheet["title"], sheet.get("intro", ""), big)
+
+        async def from_table(question: str) -> str:
+            if not worktables.is_data_question(question, tables):
+                return ""
+            try:
+                return await by_table.answer(question)
+            except Exception as exc:  # noqa: BLE001
+                log.info("table answer failed: %s", exc)
+                return ""
+
         for it in real:
             if self._cancelled():
                 break
             await send({"type": "tool", "name": "click", "status": "running", "caption": f"Question {it['n']}"})
             ans = {"n": it["n"], "main": "", "parts": []}
             q = it["text"]
-            if it["kind"] == "math" and not it["parts"]:
+            blanks_in_parts = any(_hw._BLANK.search(p_.get("text") or "") for p_ in it["parts"])
+            exact = "" if it["kind"] in ("rows", "draw") or (it["parts"] and blanks_in_parts) else await from_table(q)
+            if exact:  # worked out from the worksheet's own table (counted by the computer, not guessed)
+                ans["main"] = _hw.fill_blanks(q, exact) if _hw._BLANK.search(q) else exact
+            elif it["kind"] == "rows":  # a fill-in table: one short answer per row, from the sheet's table when it can
+                choices = worktables.choices_in(q)
+                for p in it["parts"]:
+                    a = worktables.row_answer(p["label"], q, tables)
+                    if not a:
+                        a = await ask(it["n"], q, f"Give ONLY the answer for the row “{p['label']}”"
+                                      + (f", one of: {', '.join(choices)}." if choices else "."), "short")
+                        a = worktables.match_choice(a, choices) or a if choices else a
+                    ans["parts"].append({"label": p["label"], "answer": a, "text": ""})
+                    memory.append(f"{it['n']} {p['label']}: {a}")
+                it = {**it, "parts": []}
+            elif it["kind"] == "draw" and worktables.colour_guide(q, it["parts"], tables):
+                ans["main"] = "You do this one on the map. Colour these numbers: " + \
+                    worktables.colour_guide(q, it["parts"], tables) + "."
+                it = {**it, "parts": []}
+            elif it["parts"] and blanks_in_parts:
+                pass  # the answers go in the parts' blanks (below), not under the question
+            elif it["kind"] == "math" and not it["parts"]:
                 from . import mathsolve
 
                 try:
@@ -3041,7 +3085,10 @@ class Orchestrator:
             if ans["main"]:
                 memory.append(f"{it['n']}. {ans['main'][:220]}")
             for p in it["parts"]:
-                if p["kind"] == "screenshot":
+                got = await from_table(f"{q} {p['label']} {p.get('text', '')}") if p["kind"] != "screenshot" else ""
+                if got:
+                    a = _hw.fill_blanks(p["text"], got) if _hw._BLANK.search(p.get("text") or "") else got
+                elif p["kind"] == "screenshot":
                     a = _hw.screenshot_tip(it, p, " ".join(memory))
                 elif p["kind"] == "fill":
                     a = _hw.fill_blanks(p["text"], await ask(it["n"], q, f"{p['label']} {p['text']}", "fill"))
@@ -3086,6 +3133,12 @@ class Orchestrator:
             ans["question"] = it["text"]
             done.append(ans)
             await send({"type": "token", "text": _hw.format_sheet([ans]) + "\n\n"})
+        for w in by_table.fact_words:  # what the counts rest on, so the student can check it
+            yes = [f"{r.get('n')} {worktables._name(r)}".strip() for r in by_table.rows
+                   if by_table.facts.get(worktables.fact_key(w), {}).get(r.get("n"))]
+            await send({"type": "token", "text": f"For “{w}” I counted: {', '.join(yes) or 'none'}. That part comes "
+                        "from what's generally known, not from your sheet, so check it (a map or your notes) before "
+                        "you hand it in.\n\n"})
         await send({"type": "token", "text": "Check these over and put them in your own words before you hand it in.\n"})
         r = _hw.format_sheet(done)
         self._homework_streamed = True

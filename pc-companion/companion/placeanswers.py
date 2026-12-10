@@ -83,6 +83,7 @@ def blank_words(question: str, answer: str) -> list[str]:
     """'…at Lexington and ____.' + '…at Lexington and Concord. They were…' -> ['Concord']: the words that go in each
     blank, read off the filled-in sentence. [] when the answer isn't the question with its blanks filled."""
     q = re.sub(r"^\s*\d{1,2}\s*[.)]\s*", "", question or "").strip()
+    q = re.sub(r"^\s*\(?(?:[a-h]|i{1,3}|iv|vi{0,3})\s*[.)]+\s*", "", q).strip()  # a part's own label ("a.", "i.)")
     parts = re.split(r"_{3,}", q)
     if len(parts) < 2:
         return []
@@ -531,7 +532,120 @@ def row_layout(answer: str, rows: list[dict], size: float = 11.5) -> tuple[float
     return None
 
 
-def pdf_spots(pages: list[list[dict]], items: list[dict], page_w: list[float]) -> list[dict]:
+def _render_page(page, scale: float = 2.0):
+    """A PDFKit page drawn into a picture (numpy RGB, top row first)."""
+    import numpy as np
+    import Quartz
+    from AppKit import NSGraphicsContext
+
+    box = page.boundsForBox_(0)
+    W, H = int(box.size.width * scale), int(box.size.height * scale)
+    ctx = Quartz.CGBitmapContextCreate(None, W, H, 8, W * 4, Quartz.CGColorSpaceCreateDeviceRGB(),
+                                       Quartz.kCGImageAlphaPremultipliedLast)
+    Quartz.CGContextSetRGBFillColor(ctx, 1, 1, 1, 1)
+    Quartz.CGContextFillRect(ctx, Quartz.CGRectMake(0, 0, W, H))
+    g = NSGraphicsContext.graphicsContextWithCGContext_flipped_(ctx, False)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.setCurrentContext_(g)
+    Quartz.CGContextScaleCTM(ctx, scale, scale)
+    page.drawWithBox_toContext_(0, ctx)
+    NSGraphicsContext.restoreGraphicsState()
+    img = Quartz.CGBitmapContextCreateImage(ctx)
+    data = Quartz.CGDataProviderCopyData(Quartz.CGImageGetDataProvider(img))
+    row = Quartz.CGImageGetBytesPerRow(img)
+    arr = np.frombuffer(bytes(data), np.uint8).reshape(H, row // 4, 4)[:, :W, :3]
+    return arr, box
+
+
+def highlight_boxes(arr, box, scale: float = 2.0) -> list[dict]:
+    """Coloured-in rectangles (a teacher's yellow answer boxes): runs of strongly coloured, light pixels that keep
+    the same left and right edge for several rows. In PDF points, y up from the bottom."""
+    import numpy as np
+
+    a = arr.astype(np.int16)
+    mask = ((a.max(axis=2) - a.min(axis=2)) > 70) & (a.max(axis=2) > 170)
+    step = int(scale)  # one row per point
+    found: list[dict] = []
+    open_: list[dict] = []
+    for yi in range(0, mask.shape[0], step):
+        row = mask[yi]
+        edges = np.flatnonzero(np.diff(np.concatenate(([0], row.view(np.int8), [0]))))
+        runs = [(s_, e_) for s_, e_ in zip(edges[::2], edges[1::2]) if e_ - s_ >= 24 * scale]  # (not a map's dot)
+        nxt = []
+        for s_, e_ in runs:
+            m = next((o for o in open_ if abs(o["x0"] - s_) <= 3 * scale and abs(o["x1"] - e_) <= 3 * scale), None)
+            if m:
+                open_.remove(m)
+                m["y1"] = yi
+                nxt.append(m)
+            else:
+                nxt.append({"x0": s_, "x1": e_, "y0": yi, "y1": yi})
+        found += [o for o in open_ if (o["y1"] - o["y0"]) >= 7 * scale]
+        open_ = nxt
+    found += [o for o in open_ if (o["y1"] - o["y0"]) >= 7 * scale]
+    h_pt = box.size.height
+    out = []
+    for o in found:
+        w, h = (o["x1"] - o["x0"]) / scale, (o["y1"] - o["y0"] + step) / scale
+        if w > 460 or h > 160:
+            continue  # a picture, not an answer box
+        out.append({"x": o["x0"] / scale + box.origin.x, "y": h_pt - (o["y1"] + step) / scale + box.origin.y,
+                    "w": w, "h": h})
+    return out
+
+
+def pdf_marks(path: str) -> list[dict]:
+    """Each page's answer spots, exactly where the PDF draws them: every ____ blank, and every coloured-in box."""
+    import Quartz
+    from Foundation import NSURL
+
+    doc = Quartz.PDFDocument.alloc().initWithURL_(NSURL.fileURLWithPath_(path))
+    out = []
+    for i in range(doc.pageCount() if doc else 0):
+        page = doc.pageAtIndex_(i)
+        text = page.string() or ""
+        blanks = []
+        def u16(i: int, text=text) -> int:  # macOS counts maths letters like 𝑅 as two characters
+            return len(text[:i].encode("utf-16-le")) // 2
+
+        for m in re.finditer(r"_{3,}", text):
+            sel = page.selectionForRange_((u16(m.start()), u16(m.end()) - u16(m.start())))
+            if sel is None:
+                continue
+            r = sel.boundsForPage_(page)
+            if r.size.width > 4:
+                blanks.append({"x": r.origin.x, "y": r.origin.y, "w": r.size.width, "h": r.size.height,
+                               "n": m.end() - m.start()})
+        try:
+            arr, box = _render_page(page)
+            boxes = highlight_boxes(arr, box)
+        except Exception as exc:  # noqa: BLE001
+            log.info("couldn't look for coloured answer boxes: %s", exc)
+            boxes = []
+        out.append({"blanks": blanks, "boxes": boxes})
+    return out
+
+
+def _on_line(mark: dict, ln: dict) -> bool:
+    """A blank or a box on this line of text (its baseline is ln['y'])."""
+    size = ln.get("size", 11)
+    return mark["y"] <= ln["y"] + size * 0.9 and mark["y"] + mark["h"] >= ln["y"] - size * 0.2
+
+
+def _texty(box: dict, lines: list[dict]) -> bool:
+    """A coloured box with words in it is a highlighted heading, not an empty answer box."""
+    return any(box["y"] - 2 <= ln["y"] <= box["y"] + box["h"] and ln["x"] < box["x"] + box["w"] - 4 and
+               ln.get("x2", ln["x"]) > box["x"] + 4 and re.sub(r"[_\s.%-]", "", ln["text"]) and
+               not ln["text"].strip().startswith(("_",)) and len(re.sub(r"[_\s]", "", ln["text"])) > 3 and
+               ln["x"] >= box["x"] - 2 for ln in lines)
+
+
+def _short(answer: str) -> bool:
+    return 0 < len((answer or "").split()) <= 5 and len(answer) <= 40
+
+
+def pdf_spots(pages: list[list[dict]], items: list[dict], page_w: list[float],
+              marks: list[dict] | None = None) -> list[dict]:
     """Where each answer's text box goes: under its question's last line, as wide as the page allows and as tall as
     the empty space before the next line (at least two lines). Over a ____ blank when the question has one."""
     flat = [(pi, li, ln) for pi, lines in enumerate(pages) for li, ln in enumerate(lines)]
@@ -549,6 +663,7 @@ def pdf_spots(pages: list[list[dict]], items: list[dict], page_w: list[float]) -
         pi, li, ln = best
         used.add((pi, li))
         lines = pages[pi]
+        mk = (marks or [])[pi] if marks and pi < len(marks) else {"blanks": [], "boxes": []}
         # the question may run onto more lines: follow them while they're close and not the next question
         last = li
         while last + 1 < len(lines):
@@ -559,6 +674,41 @@ def pdf_spots(pages: list[list[dict]], items: list[dict], page_w: list[float]) -
                 break
             last += 1
         bottom = lines[last]["y"]
+        q_lines = lines[li:last + 1]
+        # 1. blanks on the question's own lines: the answer words go IN the blanks ("…since 1975? __8__")
+        def mine(m_):
+            return id(m_) not in used and any(_on_line(m_, x) for x in q_lines)
+
+        # a coloured box on the line is the surest answer spot (a fraction bar can look like a ____ to the PDF)
+        boxed = [bx for bx in mk["boxes"] if mine(bx) and not _texty(bx, lines) and bx["h"] <= 26]
+        blanks = boxed or [b_ for b_ in mk["blanks"] if mine(b_) and b_["w"] < 300]
+        blanks = sorted(blanks, key=lambda b_: (-round(b_["y"] / 4), b_["x"]))
+        words = blank_words(it.get("anchor", ""), it["answer"]) if blanks else []
+        if blanks and not words and _short(it["answer"]) and len(blanks) == 1:
+            words = [it["answer"]]
+        if blanks and words:
+            size = max(8.0, min(12.0, ln["size"]))
+            spots = []
+            for b_, w_ in zip(blanks, words):
+                used.add(id(b_))
+                cell = next((bx for bx in mk["boxes"] if id(bx) not in used and bx["x"] <= b_["x"] + b_["w"] / 2 <=
+                             bx["x"] + bx["w"] and bx["y"] - 3 <= b_["y"] + b_["h"] / 2 <= bx["y"] + bx["h"] + 3), None)
+                if cell:
+                    used.add(id(cell))
+                y = b_["y"] + (b_["h"] - size) / 2 - 1 if b_ in boxed else b_["y"] + 1.5
+                spots.append({"x": b_["x"], "y": y, "w": max(b_["w"], 30.0), "text": w_})
+            out.append({"key": it["key"], "page": pi, "inline": spots, "size": size, "answer": it["answer"]})
+            continue
+        # 2. a short answer and an empty coloured box on the same row, to the right (a table's answer cell)
+        if _short(it["answer"]):
+            cell = min((bx for bx in mk["boxes"] if id(bx) not in used and bx["x"] >= ln["x"] - 2 and
+                        any(_on_line(bx, x) or (bx["y"] <= x["y"] <= bx["y"] + bx["h"]) for x in q_lines) and
+                        not _texty(bx, lines)), key=lambda bx: bx["x"], default=None)
+            if cell:
+                used.add(id(cell))
+                size = max(8.0, min(12.0, ln["size"]))
+                out.append({"key": it["key"], "page": pi, "cell": cell, "size": size, "answer": it["answer"]})
+                continue
         # the writing lines under it ("__________"): the answer is written ON them, like a student would
         rows, j = [], last + 1
         while j < len(lines) and _WRITING_LINE.fullmatch(lines[j]["text"] or ""):
@@ -696,10 +846,32 @@ def place_in_pdf(path: str, items: list[dict], out_path: str | None = None) -> d
                     log.info("couldn't read the scanned page: %s", exc)
         widths = [float(p.mediabox.width) for p in reader.pages]
         missed = [it["key"] for it in todo]
-        for s in pdf_spots(pages, todo, widths):
+        try:
+            marks = pdf_marks(path) if sys.platform == "darwin" else None
+        except Exception as exc:  # noqa: BLE001
+            log.info("couldn't find the blanks and boxes: %s", exc)
+            marks = None
+        for s in pdf_spots(pages, todo, widths, marks):
+            if s.get("inline") or s.get("cell"):  # in the blank / in the coloured answer box itself
+                if s.get("inline"):
+                    for sp in s["inline"]:
+                        size = min(s["size"], 11.0)
+                        w = max(sp["w"], len(sp["text"]) * size * 0.55 + 6)
+                        writer.add_annotation(page_number=s["page"], annotation=text_box(
+                            writer, sp["text"], sp["x"] + 1, sp["y"] + size * 1.25, w, size * 1.3, size))
+                else:
+                    c = s["cell"]
+                    size = min(s["size"], 11.0, _fit(s["answer"], c["w"] - 4, c["h"], s["size"]))
+                    top = c["y"] + c["h"] / 2 + size * 0.65
+                    writer.add_annotation(page_number=s["page"], annotation=text_box(
+                        writer, s["answer"], c["x"] + 3, top, c["w"] - 4, size * 1.3, size))
+                placed += 1
+                if s["key"] in missed:
+                    missed.remove(s["key"])
+                continue
             fit = row_layout(s["answer"], s["rows"], s["size"]) if s.get("rows") else None
             if s.get("rows") and not fit:  # a long answer: smaller writing, between the lines too (never past them)
-                dense, prev = [], s["top"] + s["size"] * 0.5
+                dense, prev = [], s["rows"][0]["y"]  # never above the first line (that's the question)
                 for r in s["rows"]:
                     gap = prev - r["y"]
                     if gap > 14:
