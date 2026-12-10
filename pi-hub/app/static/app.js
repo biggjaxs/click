@@ -677,14 +677,18 @@ async function renderFeatures(content) {
     list.replaceChildren(...FEATURES.map(([cat, items]) => {
       const shown = items.filter(([n, d]) => !q || (n + " " + d).toLowerCase().includes(q));
       if (!shown.length) return null;
-      return section(`${cat} (${shown.length})`, "", ...shown.map(([name, desc, tryIt]) => el("div", { class: "perm feature" },
+      return section(cat, "", el("div", { class: "feature-grid" }, ...shown.map(([name, desc, tryIt]) => el("div", {
+        class: "perm feature" + (tryIt ? " can-try" : ""), title: desc + (tryIt ? `\nTap to try: “${tryIt}”` : ""),
+        onclick: tryIt && document.body.classList.contains("tile") ? () => {
+          closePanel(); const box = $("#input"); if (box) { box.value = tryIt; box.focus(); box.dispatchEvent(new Event("input")); } } : null },
         el("div", { class: "perm-text" }, el("strong", { text: name }), el("small", { text: desc })),
         tryIt ? el("button", { class: "btn", text: "Try it", title: tryIt, onclick: () => {
           closePanel(); const box = $("#input") || document.querySelector("textarea");
-          if (box) { box.value = tryIt; box.focus(); box.dispatchEvent(new Event("input")); } } }) : null)));
+          if (box) { box.value = tryIt; box.focus(); box.dispatchEvent(new Event("input")); } } }) : null))));
     }).filter(Boolean));
   };
   search.oninput = draw;
+  search.placeholder = `Search ${total} features…`;
   content.replaceChildren(el("p", { class: "help", text: `Everything Roxxe can do: ${total} features. “Try it” puts an example in the chat box for you to send.` }), search, list);
   draw();
 }
@@ -1243,3 +1247,15 @@ connect();
 // the home screen greets you for the time of day
 (() => { const g = $("#greeting"); if (!g) return; const h = new Date().getHours();
   g.textContent = h < 5 ? "Working late?" : h < 12 ? "Good morning!" : h < 18 ? "Welcome back!" : "Good evening!"; })();
+
+// The app window shows few words: each explanation becomes a hover tip on the thing it explains.
+if (document.body.classList.contains("tile")) {
+  const tipify = root => root.querySelectorAll(".help:not([data-tipped])").forEach(h => {
+    h.dataset.tipped = "1";
+    const t = h.textContent.trim();
+    const host = h.closest(".section, .home-card, .try-card, .perm") || h.previousElementSibling || h.parentElement;
+    if (t && host && !host.title) host.title = t;
+  });
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && tipify(n.parentElement || n))))
+    .observe(document.body, { childList: true, subtree: true });
+}

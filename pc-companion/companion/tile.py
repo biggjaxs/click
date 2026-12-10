@@ -27,31 +27,85 @@ def _dark() -> bool:
 
 
 class IconButton(QPushButton):
-    """Small round header button drawn with simple strokes (no emoji, no image files)."""
+    """Round glass button drawn with simple strokes (no emoji, no image files)."""
 
     def __init__(self, kind: str, tip: str):
         super().__init__()
         self.kind = kind
         self.checked_look = False
+        self._hover = 0.0
         self.setToolTip(tip)
-        self.setFixedSize(QSize(28, 28))
+        self.setFixedSize(QSize(32, 32))
         self.setCursor(Qt.PointingHandCursor)
         self.setFlat(True)
-        self.setStyleSheet("QPushButton { border: none; border-radius: 8px; background: transparent; }"
-                           "QPushButton:hover { background: rgba(255,255,255,0.10); }")
+        self.setStyleSheet("QPushButton { border: none; background: transparent; }")
+        self._anim = QPropertyAnimation(self, b"hoverAmount", self)
+        self._anim.setDuration(160)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+
+    def _get_hover(self):
+        return self._hover
+
+    def _set_hover(self, v):
+        self._hover = v
+        self.update()
+
+    from PySide6.QtCore import Property as _P
+    hoverAmount = _P(float, _get_hover, _set_hover)
+
+    def enterEvent(self, e):
+        self._anim.stop(); self._anim.setEndValue(1.0); self._anim.start()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self._anim.stop(); self._anim.setEndValue(0.0); self._anim.start()
+        super().leaveEvent(e)
 
     def paintEvent(self, e):
-        super().paintEvent(e)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        col = QColor("#8b7dff") if self.checked_look else QColor(170, 170, 182)
+        h = self._hover
+        down = self.isDown()
+        r = QRectF(2, 2, 28, 28)
+        if down:
+            r = r.adjusted(1, 1, -1, -1)
+        # liquid glass: a soft clear bubble, brighter on top, with a crisp light rim
+        body = QLinearGradient(r.topLeft(), r.bottomLeft())
+        body.setColorAt(0, QColor(255, 255, 255, int(38 + 30 * h)))
+        body.setColorAt(1, QColor(255, 255, 255, int(10 + 14 * h)))
+        p.setBrush(QBrush(body))
+        rim = QLinearGradient(r.topLeft(), r.bottomLeft())
+        rim.setColorAt(0, QColor(255, 255, 255, 110))
+        rim.setColorAt(1, QColor(255, 255, 255, 25))
+        p.setPen(QPen(QBrush(rim), 0.8))
+        p.drawEllipse(r)
+        shine = QRectF(r.left() + 6, r.top() + 2.5, r.width() - 12, r.height() * 0.36)
+        sg = QLinearGradient(shine.topLeft(), shine.bottomLeft())
+        sg.setColorAt(0, QColor(255, 255, 255, 70))
+        sg.setColorAt(1, QColor(255, 255, 255, 0))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QBrush(sg))
+        p.drawEllipse(shine)
+        col = QColor("#a99dff") if self.checked_look else QColor(232, 232, 240)
         p.setPen(QPen(col, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        c = QPointF(14, 14)
+        p.setBrush(Qt.NoBrush)
+        c = QPointF(16, 16)
         if self.kind == "close":
             p.drawLine(c + QPointF(-4, -4), c + QPointF(4, 4))
             p.drawLine(c + QPointF(4, -4), c + QPointF(-4, 4))
         elif self.kind == "min":
             p.drawLine(c + QPointF(-5, 0), c + QPointF(5, 0))
+        elif self.kind == "plus":
+            p.drawLine(c + QPointF(-5, 0), c + QPointF(5, 0))
+            p.drawLine(c + QPointF(0, -5), c + QPointF(0, 5))
+        elif self.kind == "menu":
+            for dy in (-4, 0, 4):
+                p.drawLine(c + QPointF(-5.5, dy), c + QPointF(5.5, dy))
+        elif self.kind == "spark":  # a four-point sparkle
+            path = QPainterPath(c + QPointF(0, -6.5))
+            for pt in ((1.6, -1.6), (6.5, 0), (1.6, 1.6), (0, 6.5), (-1.6, 1.6), (-6.5, 0), (-1.6, -1.6), (0, -6.5)):
+                path.lineTo(c + QPointF(*pt))
+            p.drawPath(path)
         elif self.kind == "pin":
             path = QPainterPath(c + QPointF(-3, -6))
             path.lineTo(c + QPointF(3, -6))
@@ -63,35 +117,37 @@ class IconButton(QPushButton):
             p.drawPath(path)
             p.drawLine(c + QPointF(0, 2), c + QPointF(0, 7))
         elif self.kind == "open":  # open in browser: square with arrow
-            p.drawRoundedRect(QRectF(8, 10, 10, 10), 2, 2)
-            p.drawLine(QPointF(14, 14), QPointF(20, 8))
-            p.drawLine(QPointF(16, 8), QPointF(20, 8))
-            p.drawLine(QPointF(20, 8), QPointF(20, 12))
+            p.drawRoundedRect(QRectF(10, 12, 10, 10), 2, 2)
+            p.drawLine(QPointF(16, 16), QPointF(22, 10))
+            p.drawLine(QPointF(18, 10), QPointF(22, 10))
+            p.drawLine(QPointF(22, 10), QPointF(22, 14))
         p.end()
 
 
 class Header(QWidget):
-    """Drag handle with the logo, name, status dot and window buttons."""
+    """A see-through bar that floats over the page: Apple's window buttons, then round glass buttons. No words.
+    Drag anywhere empty on it to move the window."""
 
     def __init__(self, tile: "Tile"):
-        super().__init__()
+        super().__init__(tile.frame)
         self.tile = tile
         self.setFixedHeight(40)
+        self.setAttribute(Qt.WA_TranslucentBackground)
         self._drag: QPoint | None = None
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(84 if sys.platform == "darwin" else 12, 0, 10, 0)  # (Apple's window buttons on the left)
-        lay.setSpacing(2)
-        self.logo = QLabel()
-        self.logo.setFixedSize(18, 18)
-        self.name = QLabel("Roxxe")
-        self.name.setStyleSheet("font-weight: 600; font-size: 13px;")
-        self.status = QLabel("")
+        lay.setContentsMargins(84 if sys.platform == "darwin" else 12, 0, 12, 0)  # level with Apple's window buttons  # (Apple's window buttons on the left)
+        lay.setSpacing(8)
+        self.menu = IconButton("menu", "Chats and sections")
+        self.menu.clicked.connect(lambda: tile.web_click("#open-sidebar"))
+        lay.addWidget(self.menu)
+        self.status = QLabel("")  # only shows when something isn't ready (no words when all is well)
         self.status.setStyleSheet("color: #a1a1aa; font-size: 12px; padding-left: 6px;")
-        lay.addWidget(self.logo)
-        lay.addSpacing(6)
-        lay.addWidget(self.name)
         lay.addWidget(self.status)
         lay.addStretch()
+        self.spark = IconButton("spark", "Things to try")
+        self.spark.clicked.connect(lambda: tile.web_click("#try-btn"))
+        self.new = IconButton("plus", "New chat")
+        self.new.clicked.connect(lambda: tile.web_click("#tile-new"))
         self.pin = IconButton("pin", "Keep on top")
         self.pin.checked_look = True
         self.pin.clicked.connect(tile.toggle_pin)
@@ -99,45 +155,16 @@ class Header(QWidget):
         self.browser.clicked.connect(tile.open_in_browser)
         self.minimize = IconButton("min", "Hide (Cmd/Ctrl+Shift+Space brings it back)")
         self.minimize.clicked.connect(tile.hide_tile)
-        self._spin = QTimer(self)
-        self._spin.timeout.connect(lambda: self.update(self.logo.geometry().adjusted(-4, -4, 4, 4)))
-        self._spin.start(120)
         self.close_btn = IconButton("close", "Close (Roxxe keeps running in the menu bar)")
         self.close_btn.clicked.connect(tile.hide_tile)
-        for b in ((self.pin, self.browser) if sys.platform == "darwin" else (self.pin, self.browser, self.minimize,
-                                                                               self.close_btn)):
+        for b in ((self.spark, self.new, self.pin, self.browser) if sys.platform == "darwin" else
+                  (self.spark, self.new, self.pin, self.browser, self.minimize, self.close_btn)):
             lay.addWidget(b)
 
-    def paintEvent(self, e):
-        import math
-        import time
-
-        from PySide6.QtGui import QRadialGradient
-
-        super().paintEvent(e)
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.logo.geometry())
-        c = r.center()
-        t = time.time()
-        rad = r.width() * 0.46
-        path = QPainterPath()
-        for i in range(49):
-            a = 2 * math.pi * i / 48
-            w = 1 + math.sin(3 * a + t * 1.4) * 0.06 + math.sin(5 * a - t * 2.0) * 0.04
-            pt = QPointF(c.x() + rad * w * math.cos(a), c.y() + rad * w * math.sin(a))
-            path.moveTo(pt) if i == 0 else path.lineTo(pt)
-        g = QRadialGradient(QPointF(c.x() + rad * 0.4 * math.cos(t), c.y() + rad * 0.4 * math.sin(t)), rad * 1.7)
-        g.setColorAt(0, QColor("#22d3ee"))
-        g.setColorAt(0.6, QColor(self.tile.accent))
-        g.setColorAt(1, QColor(self.tile.accent).darker(160))
-        p.setPen(Qt.NoPen)
-        p.setBrush(g)
-        p.drawPath(path)
-        p.end()
-
     def set_status(self, text: str, color: str = "#a1a1aa"):
-        self.status.setText(text)
+        self.setToolTip(text)
+        ready = text.startswith("Ready")
+        self.status.setText("" if ready else text)  # all good: nothing to read
         self.status.setStyleSheet(f"color: {color}; font-size: 12px; padding-left: 6px;")
 
     def mousePressEvent(self, e):
@@ -368,6 +395,11 @@ class Tile(QWidget):
 
     def __init__(self, url: str, profile_dir: str, accent: str = "#6d5dfc"):
         super().__init__(None, Qt.Window)  # a real Mac window: native buttons, resizing, rounded corners, full screen
+        if sys.platform == "darwin":  # the page runs right up to the top edge, under Apple's window buttons
+            self.setWindowFlag(Qt.ExpandedClientAreaHint, True)
+            self.setWindowFlag(Qt.NoTitleBarBackgroundHint, True)
+            if hasattr(Qt, "WA_ContentsMarginsRespectsSafeArea"):  # don't leave a strip free for the title bar
+                self.setAttribute(Qt.WA_ContentsMarginsRespectsSafeArea, False)
         from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
         from PySide6.QtWebEngineWidgets import QWebEngineView
 
@@ -376,10 +408,12 @@ class Tile(QWidget):
         self.pinned = False
         self.setWindowTitle("Roxxe")
         self.setMinimumSize(380, 420)
-        self.setStyleSheet("Tile { background: #0f1014; }")
+        self.setStyleSheet("Tile { background: #0b0b12; }")
         self.frame = QWidget(self)
         self.frame.setObjectName("frame")
-        self.frame.setStyleSheet("QWidget#frame { background: #0f1014; } QLabel { color: #f4f4f5; }")
+        if hasattr(Qt, "WA_ContentsMarginsRespectsSafeArea"):
+            self.frame.setAttribute(Qt.WA_ContentsMarginsRespectsSafeArea, False)
+        self.frame.setStyleSheet("QWidget#frame { background: #0b0b12; } QLabel { color: #f4f4f5; }")
         self._glow_t = 0.0
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -387,11 +421,10 @@ class Tile(QWidget):
         lay = QVBoxLayout(self.frame)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
-        self.header = Header(self)
-        lay.addWidget(self.header)
         self.stack = QStackedLayout()
         lay.addLayout(self.stack, 1)
         self.setup = SetupView()
+        self.setup.layout().setContentsMargins(22, 60, 22, 22)  # below the floating buttons
         self.stack.addWidget(self.setup)
 
         profile = QWebEngineProfile("click", self)
@@ -409,7 +442,13 @@ class Tile(QWidget):
 
         self.web = QWebEngineView()
         self.web.setPage(Page(profile, self.web))
-        self.web.page().setBackgroundColor(QColor("#0f1014"))  # solid: no see-through redrawing (smooth, light on the GPU)
+        self.web.page().setBackgroundColor(QColor("#0b0b12"))  # solid: no see-through redrawing (smooth, light on the GPU)
+        try:
+            from PySide6.QtWebEngineCore import QWebEngineSettings
+
+            self.web.settings().setAttribute(QWebEngineSettings.ScrollAnimatorEnabled, True)  # smooth, Mac-like scrolling
+        except Exception:  # noqa: BLE001
+            pass
         self.web.loadFinished.connect(self._loaded)
         self.web.page().renderProcessTerminated.connect(
             lambda status, code: __import__("logging").getLogger("click.tile").error(
@@ -417,8 +456,21 @@ class Tile(QWidget):
         self.stack.addWidget(self.web)
         self._tries = 0
         self._want_chat = False
+        self.header = Header(self)  # floats over the page (made after the page so it sits on top)
+        self.header.raise_()
         self.resize(TILE_W + 80, TILE_H)
         self.place_top_right()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.header.setGeometry(0, 0, self.frame.width(), self.header.height())
+        self.header.raise_()
+
+    def web_click(self, selector: str) -> None:
+        """A floating button presses the matching button inside the page."""
+        import json
+
+        self.web.page().runJavaScript(f"(document.querySelector({json.dumps(selector)})||{{click(){{}}}}).click()")
 
     def moveEvent(self, e):
         super().moveEvent(e)

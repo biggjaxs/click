@@ -424,12 +424,27 @@ def S() -> Services:
 # ---- pages -----------------------------------------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
 async def index():
-    return (STATIC / "index.html").read_text()
+    return _fresh((STATIC / "index.html").read_text())
+
+
+def _fresh(html: str) -> str:
+    """Stamp each of our own files with when it last changed, so the window never shows an old saved copy
+    after an update (the look and the buttons always match the current version)."""
+    import re as _re
+
+    def stamp(m):
+        f = STATIC / m.group(2)
+        try:
+            return f'{m.group(1)}/static/{m.group(2)}?v={int(f.stat().st_mtime)}"'
+        except OSError:
+            return m.group(0)
+
+    return _re.sub(r'((?:href|src)=")/static/([\w./-]+?\.(?:css|js))"', stamp, html)
 
 
 @app.get("/login", response_class=HTMLResponse)
 async def login_page():
-    return (STATIC / "login.html").read_text()
+    return _fresh((STATIC / "login.html").read_text())
 
 
 @app.get("/favicon.svg")
