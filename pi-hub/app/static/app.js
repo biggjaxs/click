@@ -21,6 +21,10 @@ const _qs = new URLSearchParams(location.search);
 if (_qs.get("conv")) setTimeout(() => window.roxxeOpen && window.roxxeOpen(_qs.get("conv")), 0);
 if (_qs.has("tile")) {
   document.body.classList.add("tile");
+  const water = document.createElement("div");  // the slowly flowing water-coloured light behind the glass
+  water.id = "water"; water.setAttribute("aria-hidden", "true");
+  water.innerHTML = "<i></i><i></i><i></i><i></i><i></i>";
+  document.body.prepend(water);
   document.documentElement.dataset.theme = "dark";   // the floating window is always dark glass, like the orb
 }
 hydrateIcons();

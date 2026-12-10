@@ -889,12 +889,27 @@ class App:
         if state == _Qt.ApplicationActive and self.bubble and not self.selftest and self.settings.get("onboarded"):
             self._show_orb()
             self.bubble.raise_()
-            # Clicking Roxxe in Applications/Dock/Spotlight while it runs brings Ask Roxxe back.
-            # (not when Roxxe itself just popped up a suggestion card or did something: only a real click)
-            if self.settings.get("onboarded") and self.ask and not self.ask.isVisible() \
-                    and not (self.tile and self.tile.isVisible()) and time.time() - getattr(self, "_started", 0) > 3 \
-                    and time.time() - getattr(self, "_self_shown", 0) > 8 and not self._card_showing():
-                self.ask.toggle(self.bubble)
+            # Clicking Roxxe in Applications/Dock/Spotlight while it runs brings Ask Roxxe back. Wait a moment
+            # first: grabbing the orb (or clicking any of Roxxe's own windows) also makes Roxxe the active app,
+            # and that must not open the chat (the orb's own click decides that).
+            QTimer.singleShot(300, self._activated_open)
+
+    def _clicked_own_window(self) -> bool:
+        """Did Roxxe just become active because you pressed one of its own windows (the orb, a card…)?"""
+        from PySide6.QtCore import Qt as _Qt
+        from PySide6.QtWidgets import QApplication
+
+        if QApplication.mouseButtons() != _Qt.NoButton:
+            return True  # still holding the mouse on something of Roxxe's (e.g. dragging the orb)
+        return time.time() - getattr(self.bubble, "last_press", 0) < 1.0
+
+    def _activated_open(self) -> None:
+        if self._clicked_own_window():
+            return
+        if self.settings.get("onboarded") and self.ask and not self.ask.isVisible() \
+                and not (self.tile and self.tile.isVisible()) and time.time() - getattr(self, "_started", 0) > 3 \
+                and time.time() - getattr(self, "_self_shown", 0) > 8 and not self._card_showing():
+            self.ask.toggle(self.bubble)
 
     def _on_continue(self, fn) -> None:
         view = self.tile.setup

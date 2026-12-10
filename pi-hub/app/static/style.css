@@ -848,137 +848,156 @@ body:not(.tile) .empty .tagline { max-width: none; text-align: center; margin: 1
 .quick .suggestion svg { background: none !important; padding: 0 !important; width: 30px !important; height: 30px !important; stroke-width: 1.6; }
 
 /* ======================================================================================================
-   Liquid glass (the app window). One continuous surface, no web-page edges: everything floats as glossy,
-   see-through bubbles over a soft coloured glow. Few words. Smooth, springy motion.
+   Liquid glass (the app window). Clear glass with a bright edge, floating over slowly flowing water-coloured
+   light. No painted-on shine blobs, no grey plastic, glass never stacks into heavy blocks, and nothing
+   slides under the floating buttons. Motion is transform-only (cheap and smooth) and pauses when it can.
    ====================================================================================================== */
 body.tile {
-  --glass: linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.045));
-  --glass-hi: linear-gradient(180deg, rgba(255,255,255,.20), rgba(255,255,255,.07));
-  --rim: rgba(255,255,255,.16);
-  --glass-shadow: inset 0 1px 0 rgba(255,255,255,.32), inset 0 -1px 0 rgba(255,255,255,.04),
-                  0 10px 30px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.25);
+  --edge: inset 0 0 0 1px rgba(255,255,255,.09), inset 1.5px 1.5px 0.5px -1px rgba(255,255,255,.55),
+          inset -1px -1px 0.5px -0.5px rgba(255,255,255,.16), inset 0 0 22px rgba(255,255,255,.035);
+  --lift: 0 10px 30px rgba(0,0,0,.22), 0 2px 6px rgba(0,0,0,.18);
+  --clear: rgba(255,255,255,.055);
+  --clear-hi: rgba(255,255,255,.11);
   --spring: cubic-bezier(.2,.9,.25,1.12);
   --ease: cubic-bezier(.22,.8,.24,1);
-  background: #0b0b12 !important;
+  background: #07070d !important;
 }
-/* the soft coloured light the glass sits on (still: no constant redraws) */
-body.tile::before {
-  content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(38% 34% at 18% 12%, color-mix(in srgb, var(--accent) 42%, transparent), transparent 70%),
-    radial-gradient(34% 30% at 88% 22%, rgba(34,211,238,.22), transparent 70%),
-    radial-gradient(40% 36% at 70% 96%, rgba(236,72,153,.18), transparent 70%),
-    radial-gradient(30% 30% at 8% 88%, rgba(99,102,241,.20), transparent 70%);
-  filter: saturate(1.15);
-}
-body.tile .app { background: transparent; }
+body.tile .app { background: transparent; position: relative; z-index: 1; }
 
-/* the glass material */
+/* ---- the water: big soft pools of colour that slowly drift, swell and swirl into each other ---- */
+#water { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+#water i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; opacity: .55;
+  will-change: transform; animation: drift 26s ease-in-out infinite alternate; }
+#water i:nth-child(1) { left: -22vmax; top: -30vmax;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 80%, transparent), transparent); }
+#water i:nth-child(2) { right: -26vmax; top: -18vmax; animation-duration: 31s; animation-delay: -9s;
+  background: radial-gradient(closest-side, rgba(34,211,238,.55), transparent); }
+#water i:nth-child(3) { left: 10vmax; bottom: -42vmax; animation-duration: 37s; animation-delay: -17s;
+  background: radial-gradient(closest-side, rgba(236,72,153,.38), transparent); }
+#water i:nth-child(4) { right: -10vmax; bottom: -34vmax; width: 55vmax; height: 55vmax; animation-duration: 29s; animation-delay: -5s;
+  background: radial-gradient(closest-side, rgba(99,102,241,.55), transparent); }
+#water i:nth-child(5) { left: 30vmax; top: 10vmax; width: 40vmax; height: 40vmax; opacity: .3; animation-duration: 41s; animation-delay: -21s;
+  background: radial-gradient(closest-side, rgba(56,189,248,.5), transparent); }
+@keyframes drift {
+  0%   { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
+  33%  { transform: translate(9vmax, 6vmax) scale(1.18, .86) rotate(40deg); }
+  66%  { transform: translate(-5vmax, 11vmax) scale(.88, 1.14) rotate(-25deg); }
+  100% { transform: translate(7vmax, -4vmax) scale(1.08, .94) rotate(15deg); }
+}
+body.tile:has(#panel:not(.hidden)) #water i { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { #water i { animation: none; } }
+
+/* ---- the glass ---- */
 body.tile .composer-row, body.tile .suggestion, body.tile .msg.assistant .bubble, body.tile .panel-body,
-body.tile .sidebar, body.tile .perm, body.tile .home-card, body.tile .try-card, body.tile .card,
-body.tile .btn, body.tile .input, body.tile select.input, body.tile .choice, body.tile .notice, body.tile .agent-card,
-body.tile .icon-btn {
-  background: var(--glass) !important; border: 1px solid var(--rim) !important; box-shadow: var(--glass-shadow) !important;
-  backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
+body.tile .sidebar, body.tile .home-card, body.tile .try-card, body.tile .card, body.tile .perm, body.tile .notice,
+body.tile .agent-card, body.tile .icon-btn, body.tile .btn, body.tile .input, body.tile select.input, body.tile .choice {
+  background: var(--clear) !important; border: none !important; box-shadow: var(--edge), var(--lift) !important;
   color: var(--text);
 }
+/* glass inside glass stays light (no piling up into grey blocks, no double shadows) */
+body.tile :is(.sidebar, .panel-body, .home-card) :is(.btn, .input, select.input, .icon-btn, .perm, .choice, .card, .try-card, .home-card) {
+  background: rgba(255,255,255,.045) !important; box-shadow: var(--edge) !important;
+}
+/* only the big pieces blur what's behind them */
+body.tile .composer-row { backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6); }
+body.tile .panel-body, body.tile .sidebar { backdrop-filter: blur(34px) saturate(1.5); -webkit-backdrop-filter: blur(34px) saturate(1.5);
+  background: rgba(22,22,34,.42) !important; }
 
-/* no web-page chrome: the page's own top bar is replaced by the window's floating glass buttons */
+/* no web-page chrome: the window's own floating glass buttons replace the page's top bar */
 body.tile .topbar { display: none !important; }
-body.tile .messages { padding: 60px 18px 10px !important; gap: 16px; scroll-behavior: smooth; }
+body.tile .messages { padding: 56px 18px 18px !important; gap: 16px; scroll-behavior: smooth;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 52px, #000 calc(100% - 14px), transparent);
+          mask-image: linear-gradient(to bottom, transparent 0, #000 52px, #000 calc(100% - 14px), transparent); }
 body.tile .messages, body.tile .panel-content, body.tile .conv-list { overscroll-behavior: contain; }
 
-/* home: an orb, a greeting, the message bubble and four round glass buttons */
+/* ---- home: the orb, a greeting, the message pill and four clear glass circles ---- */
 body.tile .tagline, body.tile .see-all { display: none !important; }
 body.tile .empty { margin-top: 10vh !important; }
 body.tile .empty h1 { font-size: 30px; font-weight: 650; letter-spacing: -.02em; margin: 18px 0 6px; }
 body.tile .quick { display: none !important; }
-body.tile .main:has(#empty-state:not(.hidden)) .quick { display: flex !important; justify-content: center; gap: 18px;
-  padding: 6px 0 26px; flex-wrap: wrap; width: auto; margin: 18px auto 0; }
-body.tile .quick .suggestion {
-  flex: 0 0 84px; width: 84px; height: 84px; min-height: 0 !important; aspect-ratio: 1; padding: 0 !important; border-radius: 50% !important; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 4px; font-size: 11.5px; font-weight: 500; color: var(--text-2);
-  position: relative; overflow: hidden;
-}
-body.tile .quick .suggestion svg { width: 22px; height: 22px; color: #fff; }
-/* the shine on every glass bubble */
-body.tile .quick .suggestion::after, body.tile .send-btn::after {
-  content: ""; position: absolute; left: 16%; right: 16%; top: 3px; height: 40%; border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0)); pointer-events: none;
-}
-body.tile .composer-row::after {  /* a thin light line along the top edge, like real glass */
-  content: ""; position: absolute; left: 24px; right: 24px; top: 0; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent);
-}
+body.tile .main:has(#empty-state:not(.hidden)) .quick { display: flex !important; justify-content: center; gap: 26px;
+  padding: 6px 0 26px; flex-wrap: wrap; width: auto; margin: 22px auto 0; }
+body.tile .quick .suggestion { all: unset; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  cursor: pointer; font-size: 12px; font-weight: 500; color: var(--text-2); background: none !important; box-shadow: none !important; }
+body.tile .quick .suggestion > span[data-icon] { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%;
+  background: var(--clear); box-shadow: var(--edge), var(--lift); transition: transform .4s var(--spring), background .25s var(--ease); }
+body.tile .quick .suggestion > span[data-icon] svg { width: 24px !important; height: 24px !important; color: #fff; }
+body.tile .quick .suggestion:hover > span[data-icon] { background: var(--clear-hi); transform: scale(1.08); }
+body.tile .quick .suggestion:active > span[data-icon] { transform: scale(.92); transition-duration: .12s; }
 
-/* the message box: a big glossy pill */
-body.tile .composer { padding: 8px 18px 18px !important; }
-body.tile .composer-row { border-radius: 999px !important; padding: 6px 6px 6px 14px !important; position: relative; min-height: 52px; }
-body.tile .composer-row:focus-within { border-color: color-mix(in srgb, var(--accent) 65%, #22d3ee) !important;
-  box-shadow: var(--glass-shadow), 0 0 0 5px color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+/* ---- the message pill ---- */
+body.tile .composer { padding: 6px 18px 18px !important; }
+body.tile .composer-row { border-radius: 999px !important; padding: 6px 6px 6px 12px !important; min-height: 52px;
+  background: rgba(255,255,255,.07) !important; transition: box-shadow .3s var(--ease), background .3s var(--ease); }
+body.tile .composer-row:focus-within { background: rgba(255,255,255,.09) !important;
+  box-shadow: var(--edge), var(--lift), 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+              0 0 28px color-mix(in srgb, var(--accent) 22%, transparent) !important; }
 body.tile .composer-row .spark { display: none; }
-body.tile .send-btn, body.tile #send-btn { width: 40px; height: 40px; border-radius: 50% !important; position: relative; overflow: hidden;
-  background: radial-gradient(circle at 32% 28%, #7ee8fa, #22d3ee 30%, var(--accent) 75%) !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 6px 18px color-mix(in srgb, var(--accent) 45%, transparent) !important; }
+body.tile .composer-row .attach { background: transparent !important; box-shadow: none !important; }
+body.tile .send-btn, body.tile #send-btn { width: 40px; height: 40px; border-radius: 50% !important; border: none !important;
+  background: color-mix(in srgb, var(--accent) 78%, #22d3ee) !important; color: #fff !important;
+  box-shadow: inset 1.5px 1.5px 0.5px -1px rgba(255,255,255,.7), inset 0 0 0 1px rgba(255,255,255,.18),
+              0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent) !important; }
 
-/* chat bubbles: yours glossy colour, Roxxe's clear glass; no timing text underneath */
-body.tile .msg.user .bubble { border-radius: 22px 22px 8px 22px !important; padding: 10px 16px; position: relative;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff 12%), color-mix(in srgb, var(--accent) 80%, #22d3ee)) !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 8px 22px color-mix(in srgb, var(--accent) 30%, transparent) !important; }
+/* ---- chat bubbles: yours is tinted glass, Roxxe's is clear glass; no timing text ---- */
+body.tile .msg.user .bubble { border-radius: 22px 22px 8px 22px !important; padding: 10px 16px; border: none !important;
+  background: color-mix(in srgb, var(--accent) 58%, transparent) !important; color: #fff;
+  box-shadow: var(--edge), 0 6px 20px color-mix(in srgb, var(--accent) 22%, transparent) !important; }
 body.tile .msg.assistant .bubble { border-radius: 22px 22px 22px 8px !important; padding: 12px 16px !important; max-width: 92%; }
 body.tile .meta-line { display: none !important; }
 
-/* side menu and pages float as glass sheets with space around them (not full-width web pages) */
-body.tile .sidebar { inset: 10px auto 10px 10px !important; border-radius: 26px !important; height: auto;
-  transform: translateX(-112%) scale(.96); transition: transform .42s var(--spring), opacity .3s var(--ease) !important; opacity: 0; }
+/* ---- side menu and pages: glass sheets with room around them ---- */
+body.tile .sidebar { inset: 52px auto 12px 12px !important; border-radius: 26px !important; height: auto;
+  transform: translateX(-112%) scale(.96); opacity: 0;
+  transition: transform .45s var(--spring), opacity .3s var(--ease) !important; }
 body.tile .sidebar.open { transform: none; opacity: 1; }
 body.tile .sidebar .brand, body.tile .side-status, body.tile .section-label { display: none !important; }
-body.tile .panel-backdrop { background: rgba(5,5,10,.35) !important; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  animation: fade-in .25s var(--ease) both; }
-body.tile .panel-body { position: absolute; inset: 56px 14px 14px 14px !important; width: auto !important; max-width: none !important;
+body.tile .sidebar .nav-btn { background: transparent !important; box-shadow: none !important; border-radius: 14px; }
+body.tile .sidebar .nav-btn:hover, body.tile .sidebar .nav-btn.active, body.tile .conv-list > *:hover { background: rgba(255,255,255,.07) !important; }
+body.tile .panel-backdrop { background: rgba(4,4,10,.3) !important; animation: fade-in .25s var(--ease) both; }
+body.tile .panel-body { position: absolute; inset: 52px 14px 14px 14px !important; width: auto !important; max-width: none !important;
   height: auto !important; border-radius: 28px !important; overflow: hidden; display: flex; flex-direction: column;
-  animation: sheet-in .42s var(--spring) both; }
-body.tile .panel-head { border-bottom: none !important; padding: 16px 20px 6px !important; background: transparent !important; }
+  animation: sheet-in .45s var(--spring) both; }
+body.tile .panel-head { border-bottom: none !important; padding: 16px 20px 4px !important; background: transparent !important; }
 body.tile .panel-head h2 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
-body.tile .panel-content { padding: 6px 20px 22px !important; }
-@keyframes sheet-in { from { opacity: 0; transform: translateY(18px) scale(.97); } }
+body.tile .panel-content { padding: 6px 20px 22px !important;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 16px), transparent);
+          mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 16px), transparent); }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(16px) scale(.97); } }
 @keyframes fade-in { from { opacity: 0; } }
 
-/* fewer words: explanations become hover tips (see app.js), feature rows become bubbles */
+/* ---- fewer words: explanations become hover tips (app.js); features are name bubbles ---- */
 body.tile .help { display: none !important; }
-body.tile .section h3 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 4px 10px; }
-body.tile .feature-grid { display: flex; flex-wrap: wrap; gap: 10px; }
-body.tile .perm.feature { display: inline-flex !important; width: auto !important; padding: 9px 16px !important; border-radius: 999px !important;
-  gap: 8px; align-items: center; cursor: default; margin: 0 !important; }
+body.tile .section h3 { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--muted); margin: 18px 4px 10px; }
+body.tile .feature-grid { display: flex; flex-wrap: wrap; gap: 9px; }
+body.tile .perm.feature { display: inline-flex !important; width: auto !important; padding: 8px 15px !important;
+  border-radius: 999px !important; gap: 8px; align-items: center; cursor: default; margin: 0 !important; }
 body.tile .perm.feature.can-try { cursor: pointer; }
 body.tile .perm.feature small, body.tile .perm.feature .btn { display: none !important; }
-body.tile .perm.feature strong { font-weight: 550; font-size: 13px; }
-body.tile .perm.feature.can-try strong::after { content: " ›"; color: var(--muted); }
+body.tile .perm.feature strong { font-weight: 500; font-size: 13px; }
 body.tile .perm, body.tile .home-card, body.tile .try-card, body.tile .card { border-radius: 20px !important; }
 body.tile .btn { border-radius: 999px !important; padding: 7px 16px; }
-body.tile .btn.primary { background: radial-gradient(circle at 30% 20%, #7ee8fa, var(--accent) 70%) !important; color: #fff; }
+body.tile .btn.primary { background: color-mix(in srgb, var(--accent) 70%, transparent) !important; color: #fff; }
+body.tile .btn.danger { color: #fca5a5; }
 body.tile .input, body.tile select.input { border-radius: 999px !important; padding: 10px 16px; }
 body.tile textarea.input { border-radius: 18px !important; }
 body.tile .icon-btn { border-radius: 50% !important; width: 32px; height: 32px; display: inline-grid; place-items: center; }
+body.tile .search-wrap { position: relative; }
+body.tile .search-wrap svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); z-index: 1; pointer-events: none; }
+body.tile .search-wrap .input { padding-left: 38px !important; }
 
-/* springy, smooth touch everywhere */
+/* ---- springy, smooth touch ---- */
 @media (prefers-reduced-motion: no-preference) {
-  body.tile .suggestion, body.tile .btn, body.tile .icon-btn, body.tile .perm, body.tile .choice, body.tile .home-card,
-  body.tile .send-btn, body.tile .nav-btn {
-    transition: transform .35s var(--spring), background .25s var(--ease), border-color .25s var(--ease), box-shadow .25s var(--ease) !important; }
-  body.tile .suggestion:hover, body.tile .perm.can-try:hover, body.tile .btn:hover, body.tile .icon-btn:hover,
-  body.tile .choice:hover:not(:disabled) { transform: scale(1.05) !important; background: var(--glass-hi) !important; }
-  body.tile .suggestion:active, body.tile .perm.can-try:active, body.tile .btn:active, body.tile .icon-btn:active,
-  body.tile .send-btn:active { transform: scale(.93) !important; transition-duration: .12s !important; }
-  body.tile .msg { animation: bubble-in .45s var(--spring) both !important; }
-  @keyframes bubble-in { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+  body.tile :is(.btn, .icon-btn, .perm, .choice, .home-card, .send-btn, .nav-btn) {
+    transition: transform .4s var(--spring), background .25s var(--ease), box-shadow .25s var(--ease) !important; }
+  body.tile :is(.perm.can-try, .btn, .icon-btn, .choice:not(:disabled)):hover { transform: scale(1.04) !important; background: var(--clear-hi) !important; }
+  body.tile :is(.perm.can-try, .btn, .icon-btn, .send-btn):active { transform: scale(.94) !important; transition-duration: .12s !important; }
+  body.tile .msg { animation: bubble-in .5s var(--spring) both !important; }
+  @keyframes bubble-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
   body.tile .empty .hero-orb { animation: float 5s ease-in-out infinite; }
 }
 @media (prefers-reduced-motion: reduce) {
   body.tile .panel-body, body.tile .panel-backdrop, body.tile .msg { animation: none !important; }
   body.tile .sidebar { transition: none !important; }
 }
-body.tile .sidebar { inset: 58px auto 12px 12px !important; }
-body.tile .search-wrap { position: relative; }
-body.tile .search-wrap svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); z-index: 1; pointer-events: none; }
-body.tile .search-wrap .input { padding-left: 38px !important; }

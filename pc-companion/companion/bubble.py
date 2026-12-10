@@ -326,6 +326,7 @@ class LiquidBubble(QWidget):
         if e.button() == Qt.LeftButton and self.tucked:
             self.come_out()  # clicking the sliver brings it out (and opens the chat, below)
         if e.button() == Qt.LeftButton:
+            self.last_press = time.time()  # (so grabbing the orb isn't mistaken for opening Roxxe from the Dock)
             if self._anim is not None:
                 self._anim.stop()  # grab it where it is right now, even mid-slide
             self._press_at = e.globalPosition().toPoint()
