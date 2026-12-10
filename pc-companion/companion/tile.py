@@ -441,7 +441,9 @@ class Tile(QWidget):
         try:
             from PySide6.QtWebEngineCore import QWebEngineSettings
 
-            self.web.settings().setAttribute(QWebEngineSettings.ScrollAnimatorEnabled, True)  # smooth, Mac-like scrolling
+            # no added scroll animation: the Mac's own trackpad scrolling is already smooth, and an extra animation on
+            # top makes scrolling lag behind your fingers (it felt sticky)
+            self.web.settings().setAttribute(QWebEngineSettings.ScrollAnimatorEnabled, False)
         except Exception:  # noqa: BLE001
             pass
         self.web.loadFinished.connect(self._loaded)

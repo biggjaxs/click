@@ -21,10 +21,7 @@ const _qs = new URLSearchParams(location.search);
 if (_qs.get("conv")) setTimeout(() => window.roxxeOpen && window.roxxeOpen(_qs.get("conv")), 0);
 if (_qs.has("tile")) {
   document.body.classList.add("tile");
-  const water = document.createElement("div");  // the slowly flowing water-coloured light behind the glass
-  water.id = "water"; water.setAttribute("aria-hidden", "true");
-  water.innerHTML = "<i></i><i></i><i></i><i></i><i></i>";
-  document.body.prepend(water);
+  startWater();
   document.documentElement.dataset.theme = "dark";   // the floating window is always dark glass, like the orb
 }
 hydrateIcons();
@@ -1234,7 +1231,13 @@ $("#pause-btn").addEventListener("click", async () => {
   try { await api("/api/pause", { method: "POST", body: { paused } }); toast(paused ? "Everything is paused" : "Resumed"); }
   catch (e) { toast(e.message); }
 });
-$("#open-sidebar").addEventListener("click", () => $("#sidebar").classList.add("open"));
+$("#open-sidebar").addEventListener("click", e => { e.stopPropagation(); $("#sidebar").classList.toggle("open"); });
+// the side menu closes when you click outside it or press Esc (the menu button opens and closes it)
+document.addEventListener("pointerdown", e => {
+  const sb = $("#sidebar");
+  if (sb.classList.contains("open") && !sb.contains(e.target) && !e.target.closest("#open-sidebar")) closeSidebar();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#sidebar").classList.contains("open")) closeSidebar(); });
 $("#close-sidebar").addEventListener("click", closeSidebar);
 document.querySelectorAll(".suggestion").forEach(b => b.addEventListener("click", () => {
   if (b.dataset.open) return openPanel(b.dataset.open);
@@ -1262,4 +1265,64 @@ if (document.body.classList.contains("tile")) {
   });
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && tipify(n.parentElement || n))))
     .observe(document.body, { childList: true, subtree: true });
+}
+
+// ---------- the flowing water behind the glass (app window) ----------
+// Drawn by the graphics chip at a quarter of the size and scaled up: it's soft light, so it looks the same and
+// costs very little. Stops when the window is hidden, holds still for Reduce Motion. Falls back to still colour.
+function startWater() {
+  const c = document.createElement("canvas");
+  c.id = "water"; c.setAttribute("aria-hidden", "true");
+  document.body.prepend(c);
+  const gl = c.getContext("webgl", { antialias: false, depth: false, alpha: false, powerPreference: "low-power" });
+  if (!gl) { c.classList.add("still"); return; }
+  const vs = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
+  const fs = `precision mediump float;
+uniform vec2 r;uniform float t;uniform vec3 a;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float v=0.,w=.5;for(int k=0;k<4;k++){v+=w*n(p);p=p*2.02+vec2(1.7,9.2);w*=.5;}return v;}
+void main(){
+ vec2 uv=gl_FragCoord.xy/r.xy; vec2 p=uv*vec2(r.x/r.y,1.)*1.6;
+ float s=t*.045;
+ vec2 q=vec2(fbm(p+vec2(0.,s)),fbm(p+vec2(5.2,1.3)-s));
+ vec2 w=vec2(fbm(p+2.2*q+vec2(1.7,9.2)+s*1.3),fbm(p+2.2*q+vec2(8.3,2.8)-s*1.1));
+ float f=fbm(p+2.6*w);
+ vec3 deep=vec3(.025,.03,.07);
+ vec3 col=mix(deep,a*.85,smoothstep(.25,.95,f));
+ col=mix(col,vec3(.05,.55,.65),smoothstep(.45,1.,w.x)*.55);
+ col=mix(col,vec3(.55,.18,.5),smoothstep(.55,1.,q.y)*.28);
+ float shine=pow(smoothstep(.62,.9,f*w.y*1.6),2.)*.22;
+ col+=vec3(.6,.8,1.)*shine;
+ col*=.55+.45*smoothstep(1.15,.2,length(uv-vec2(.5,.45)));
+ gl_FragColor=vec4(col,1.);}`;
+  const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { c.classList.add("still"); return; }
+  gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const uR = gl.getUniformLocation(pr, "r"), uT = gl.getUniformLocation(pr, "t"), uA = gl.getUniformLocation(pr, "a");
+  const accent = () => { const m = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim().match(/^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+    return m ? [1, 2, 3].map(i => parseInt(m[i], 16) / 255) : [0.43, 0.36, 0.99]; };
+  const SCALE = 0.2;
+  const size = () => { c.width = Math.max(64, Math.round(innerWidth * SCALE)); c.height = Math.max(64, Math.round(innerHeight * SCALE));
+    gl.viewport(0, 0, c.width, c.height); };
+  size(); addEventListener("resize", size);
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const t0 = performance.now() - 40000;
+  let last = 0;
+  const draw = now => {
+    if (now - last > 40) {  // about 25 pictures a second: water this slow looks the same and costs half
+      last = now;
+      gl.uniform2f(uR, c.width, c.height); gl.uniform1f(uT, still.matches ? 40 : (now - t0) / 1000); gl.uniform3fv(uA, accent());
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (!still.matches) requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+  still.addEventListener?.("change", () => requestAnimationFrame(draw));
 }
