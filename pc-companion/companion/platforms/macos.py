@@ -583,6 +583,21 @@ class MacPlatform(Platform):
         except Exception:  # noqa: BLE001
             pass
 
+    def lower_overlay(self, widget) -> None:
+        """Take Roxxe's see-through layer off the screen while it has nothing to show. (Ordered out rather than
+        hidden, so it keeps its level, Spaces and click-through settings for when it comes back.) A full-screen
+        window left on top of everything, redrawing a few times a second, made the Mac reset the pointer shape over
+        Roxxe's own buttons: the arrow/hand flicker."""
+        if not _real_display():
+            widget.hide()
+            return
+        try:
+            import objc
+
+            objc.objc_object(c_void_p=int(widget.winId())).window().orderOut_(None)
+        except Exception:  # noqa: BLE001
+            widget.hide()
+
     def exclude_from_capture(self, widget) -> None:
         if not _real_display():
             return

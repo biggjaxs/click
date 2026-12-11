@@ -108,6 +108,10 @@ class Platform:
     def raise_overlay(self, widget) -> None:
         widget.raise_()
 
+    def lower_overlay(self, widget) -> None:
+        """Take Roxxe's see-through layer off the screen while it has nothing to show."""
+        widget.hide()
+
     def configure_overlay(self, widget, click_through: bool = True) -> None:
         """Make a Roxxe window float above all apps (and full-screen apps); optionally let clicks pass through."""
 

@@ -451,6 +451,7 @@ class GhostController(QObject):
             # every captured frame on a special path, and on this Mac's AMD chip that crashed the whole screen
             # (WindowServer) when going full screen during a screen share. Roxxe hides it from its own shots.
             self.overlays.append(o)
+        self._layer_on = None  # (new layers: the next tick decides whether they're needed)
         if mons and self.home is None:
             m = mons[0]
             self.home = (m["left"] + m["width"] - 260, m["top"] + 120)
@@ -527,9 +528,11 @@ class GhostController(QObject):
             return
         if label == "__step__":  # a lesson step: the only box, lit until the next step
             self.highlights = [{"x": x, "y": y, "w": w, "h": h, "label": "", "until": time.time() + 600}]
+            self.repaint_all()
             return
         self.highlights = [hl for hl in self.highlights if hl["until"] > time.time()][-4:]
         self.highlights.append({"x": x, "y": y, "w": w, "h": h, "label": label, "until": time.time() + 8})
+        self.repaint_all()
 
     def narrate(self, text: str):
         self.last_active = time.time()
@@ -565,6 +568,7 @@ class GhostController(QObject):
             self.flags["capture"] = time.time() + 2.5 if on else 0
         else:
             self.flags[name] = on
+        self.repaint_all()
 
     def primary_center(self) -> tuple[float, float]:
         m = next((o.smap for o in self.overlays if o.smap.screen == QApplication.primaryScreen()),
@@ -617,8 +621,32 @@ class GhostController(QObject):
             done.set()
 
     def repaint_all(self):
+        if self._has_something_to_show():
+            self._show_layer(True)  # something new to draw: bring the layer back right away
         for o in self.overlays:
             o.update()
+
+    def _has_something_to_show(self) -> bool:
+        now = time.time()
+        return bool(self.visible or self._anim or any(h["until"] > now for h in self.highlights)
+                    or self.active_pills())
+
+    def _show_layer(self, on: bool) -> None:
+        """Roxxe's full-screen see-through layer is only on screen while it's drawing something (its pointer, a
+        highlight, a status pill); the rest of the time it's taken away completely, so nothing sits over your
+        windows (that made the pointer flicker between arrow and hand over buttons)."""
+        if on == getattr(self, "_layer_on", None):
+            return
+        self._layer_on = on
+        for o in self.overlays:
+            try:
+                if on:
+                    o.update()
+                    self.platform.raise_overlay(o)
+                else:
+                    self.platform.lower_overlay(o)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _tick(self):
         # 60 fps while moving / rippling / showing a fresh caption; otherwise 4 times a second.
@@ -649,7 +677,10 @@ class GhostController(QObject):
         elif self.visible and time.time() - getattr(self, "last_active", 0) > self.IDLE_HIDE_S \
                 and not self._waiting_for_ok() and not getattr(self, "hold", False):
             self.rest()  # safety net: Roxxe never stays parked on screen doing nothing
-        self.repaint_all()
+        show = self._has_something_to_show()
+        self._show_layer(show)
+        if show:
+            self.repaint_all()
 
     IDLE_HIDE_S = 7.0
 
