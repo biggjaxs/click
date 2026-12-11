@@ -303,7 +303,7 @@ class CompanionServer:
             return
         which = need if need in missing else missing[0]
         now = _t.monotonic()
-        if now - getattr(self, "_opened_privacy", 0) > 300:  # once every few minutes at most
+        if not getattr(self, "_opened_privacy", 0):  # once per run at most: never keep popping Settings up
             self._opened_privacy = now
             try:
                 self.app.platform.request_permissions()

@@ -6,7 +6,7 @@ from companion.app import App
 
 def test_every_permission_is_checked():
     keys = [k for k, _, _ in App.PERMISSIONS]
-    assert keys == ["screen", "read", "keys", "mic"]
+    assert keys == ["screen", "read", "mic"]  # Input Monitoring is not needed (shortcuts use Accessibility)
 
 
 def test_platform_reports_all_of_them():
@@ -15,4 +15,4 @@ def test_platform_reports_all_of_them():
     from companion.platforms.macos import MacPlatform
 
     access = MacPlatform.all_access(MacPlatform.__new__(MacPlatform))
-    assert set(access) >= {"screen", "read", "keys", "mic"}
+    assert set(access) >= {"screen", "read", "mic"}

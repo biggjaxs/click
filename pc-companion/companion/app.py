@@ -99,7 +99,7 @@ class App:
         self.selftest = "--selftest" in sys.argv
         self._start_hotkeys()
         if not self.selftest and not os.environ.get("CLICK_CI_REALSTART"):
-            self.platform.request_permissions()
+            self._ask_permissions_once()
         self.server.start()
         self.tile = None
         self.ask = None
@@ -504,6 +504,22 @@ class App:
         if removed:
             log.warning("took out leftovers that would break Roxxe's signature (and Mac permissions): %s", removed)
 
+    def _ask_permissions_once(self) -> None:
+        """Let macOS show its own permission prompts only when something is missing, and only once per version of
+        Roxxe (they used to pop up on every start). After that, Settings > Mac permissions is the place."""
+        try:
+            access = self.platform.all_access()
+        except Exception:  # noqa: BLE001
+            access = {}
+        if all(access.get(k, True) for k in ("screen", "read")):
+            return
+        from . import __version__
+
+        if self.settings.get("permissions_asked") == __version__:
+            return
+        self.settings.set("permissions_asked", __version__)
+        self.platform.request_permissions()
+
     def _relaunch(self) -> None:
         """Quit and open Roxxe again (macOS applies a new Screen Recording answer only to a fresh start)."""
         me = _bundle_path()
@@ -513,10 +529,12 @@ class App:
                          start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         QTimer.singleShot(200, self.quit)
 
+    # Input Monitoring isn't listed: Roxxe's shortcuts use AppKit's key monitor, which needs Accessibility (Apple's docs)
+    # and nothing else. A switch flipped by hand in Input Monitoring is also saved for one exact build only, so asking
+    # for it meant asking again after every update.
     PERMISSIONS = (  # key, name in System Settings, what it's for
         ("screen", "Screen Recording", "see your screen and read your homework"),
         ("read", "Accessibility", "read apps and point things out"),
-        ("keys", "Input Monitoring", "notice its keyboard shortcuts (like the stop key)"),
         ("mic", "Microphone", "hear you when you talk to it"),
     )
 
@@ -536,6 +554,12 @@ class App:
         from PySide6.QtWidgets import QMessageBox
 
         names = [n for _, n, _ in missing]
+        from . import __version__
+
+        seen_key = f"{__version__}:{','.join(sorted(k for k, _, _ in missing))}"
+        if self.settings.get("permission_box_seen") == seen_key:
+            return  # already told you for this version: Settings > Mac permissions has it any time, no nagging
+        self.settings.set("permission_box_seen", seen_key)
         box = QMessageBox()
         box.setWindowTitle("Roxxe needs a permission" if len(missing) == 1 else "Roxxe needs some permissions")
         box.setText("macOS has these switched off for Roxxe:\n\n"
@@ -546,6 +570,7 @@ class App:
                                + ". If System Settings was already open, quit it first with ⌘Q, or it can show an "
                                "old, out-of-date list.\n"
                                "2. Press Restart Roxxe (macOS only applies them after a restart).\n\n"
+                               "You can check them any time in Roxxe's Settings > Mac permissions.\n\n"
                                "Roxxe looks switched on but this box keeps coming back? Press Fix it: it clears "
                                "Roxxe's own old entries (nothing else), then switch Roxxe on again.")
         open_btn = box.addButton("Open Settings", QMessageBox.ButtonRole.AcceptRole)

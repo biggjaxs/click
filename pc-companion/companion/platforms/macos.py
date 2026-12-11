@@ -656,10 +656,6 @@ class MacPlatform(Platform):
     def all_access(self) -> dict:
         access = dict(self.screen_access())
         try:
-            access["keys"] = bool(Quartz.CGPreflightListenEventAccess())
-        except Exception:  # noqa: BLE001
-            access["keys"] = True
-        try:
             from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
 
             # 0 = never asked (macOS asks the first time you talk; nothing to warn about), 3 = allowed,
@@ -680,8 +676,4 @@ class MacPlatform(Platform):
             AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True})
         except Exception:  # noqa: BLE001
             pass
-        try:
-            if not Quartz.CGPreflightListenEventAccess():
-                Quartz.CGRequestListenEventAccess()  # puts Roxxe in the Input Monitoring list
-        except Exception:  # noqa: BLE001
-            pass
+
