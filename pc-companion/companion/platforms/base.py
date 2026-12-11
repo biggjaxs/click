@@ -108,6 +108,13 @@ class Platform:
     def raise_overlay(self, widget) -> None:
         widget.raise_()
 
+    def screen_access(self) -> dict:
+        """{"screen": can it see the screen's pixels, "read": can it read apps' text (Accessibility)}."""
+        return {"screen": True, "read": True}
+
+    def open_privacy_settings(self, which: str) -> None:
+        """Open the system settings page where Roxxe's permission is switched on ("screen" or "read")."""
+
     def lower_overlay(self, widget) -> None:
         """Take Roxxe's see-through layer off the screen while it has nothing to show."""
         widget.hide()

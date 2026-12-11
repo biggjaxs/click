@@ -103,6 +103,11 @@ ROUTES = {
 }
 
 
+# what each screen request needs from macOS: "screen" = Screen Recording (pixels), "read" = Accessibility (exact text),
+# "either" = it can manage with one of them
+SCREEN_READERS = {("screen", "context"): "screen", ("screen", "snapshot"): "screen", ("screen", "document"): "either"}
+
+
 class CompanionServer:
     def __init__(self, app):
         self.app = app
@@ -268,6 +273,8 @@ class CompanionServer:
                 raise PermissionError("Roxxe is paused on this computer.")
             if perm and not self.settings["permissions"].get(perm, True):
                 raise PermissionError(f"This computer has '{perm}' turned off in the Roxxe Companion settings.")
+            if key in SCREEN_READERS:
+                self._check_screen_access(key)
             fn = getattr(app, handler)
             payload = msg["payload"]
             result = await asyncio.to_thread(fn, payload) if blocking else await fn(payload)
@@ -278,6 +285,40 @@ class CompanionServer:
             code = "permission" if isinstance(exc, PermissionError) else "error"
             log.info("%s.%s failed: %s", *key, exc)
             await self.send(error_reply(msg, str(exc) or exc.__class__.__name__, code))
+
+    def _check_screen_access(self, key) -> None:
+        """macOS switched off Roxxe's Screen Recording / Accessibility (macOS asks again now and then, and a
+        reinstall can reset it): say so plainly, and open the page to switch it back on, instead of reading an
+        empty screen and saying there's nothing there."""
+        import time as _t
+
+        access = self.app.platform.screen_access()
+        need = SCREEN_READERS[key]
+        # reading a document works with either: exact words need Accessibility, pixels need Screen Recording
+        missing = [w for w in ("screen", "read") if not access.get(w, True)]
+        if need == "either" and len(missing) < 2:
+            return
+        if need in ("screen", "read") and need not in missing:
+            return
+        which = need if need in missing else missing[0]
+        now = _t.monotonic()
+        if now - getattr(self, "_opened_privacy", 0) > 300:  # once every few minutes at most
+            self._opened_privacy = now
+            try:
+                self.app.platform.request_permissions()
+                self.app.platform.open_privacy_settings(which)
+            except Exception:  # noqa: BLE001
+                pass
+        both = len(missing) == 2
+        name = "Screen Recording" if which == "screen" else "Accessibility"
+        raise PermissionError(
+            ("macOS has switched off Roxxe's Screen Recording and Accessibility, so I can't see or read your screen. "
+             if both else f"macOS has switched off Roxxe's {name}, so I can't "
+             f"{'see' if which == 'screen' else 'read'} your screen. ")
+            + "To fix it: System Settings > Privacy & Security > "
+            + ("Screen Recording and Accessibility" if both else name)
+            + " > turn on Roxxe (I opened that page for you; if Roxxe is already on there, turn it off and on again). "
+            "Then ask me again.")
 
     async def _image(self, msg: dict) -> None:
         app = self.app

@@ -275,9 +275,33 @@ _HOMEWORK = re.compile(
     r"(?:homework|hw|homeworks|worksheet|assignment|questions?|problems?|exercises?|quiz)\b", re.I)
 
 
+# school work on screen, however it's said: "look at my homework", "here's my quiz", "what's the answer to this question",
+# "how do I do number 4", "help with my canvas quiz", "I have a worksheet pulled up"
+_SCHOOL = (r"(?:homework|hw|homeworks|worksheets?|assignments?|quiz(?:zes)?|practice\s+(?:test|exam|quiz)|exam\s+questions?|"
+           r"test\s+questions?|study\s+guide\s+questions?|questions?|problems?|exercises?|equations?)")
+_ONSCREEN = r"(?:on\s+(?:my|the)\s+screen|pulled\s+up|up\s+on\s+(?:my|the)\s+screen|open(?:ed)?|in\s+front|showing|here)"
+_HOMEWORK_MORE = re.compile(
+    r"\b(?:look\s+at|see|read|check|go\s+over|go\s+through|help(?:\s+me)?(?:\s+(?:with|on|do|finish|answer))?|"
+    r"answer|solve|do|finish|explain|work\s+(?:out|through))\s+(?:all\s+)?(?:of\s+)?(?:my|this|the|these|those)\s+"
+    r"(?:\w+\s+){0,2}" + _SCHOOL + r"\b"
+    r"|\b(?:here'?s|here\s+is|here\s+are|this\s+is|these\s+are|i\s+have|i'?ve\s+got|i\s+got|got)\s+(?:my|a|the|some|this)\s+"
+    r"(?:\w+\s+){0,2}" + _SCHOOL + r"\b"
+    r"|\b" + _SCHOOL + r"\s+(?:is\s+|are\s+)?" + _ONSCREEN +
+    r"|\bwhat(?:'?s|\s+is|\s+are|\s+would\s+be)\s+the\s+(?:right\s+|correct\s+)?answers?\s+(?:to|for|of|on)\s+"
+    r"(?:this|these|that|those|the|my|number|question|problem|#|q)"
+    r"|\b(?:how\s+(?:do|would|should|can)\s+(?:i|you|we)\s+(?:do|solve|answer|work\s+out)|help\s+(?:me\s+)?with|explain|"
+    r"answer|solve|what'?s|what\s+is)\s+(?:number|question|problem|#|q)\s*\d+"
+    r"|\b(?:i\s+need|need)\s+help\s+(?:with|on)\s+(?:my|this|the)\s+(?:\w+\s+){0,2}" + _SCHOOL + r"\b", re.I)
+# not homework on screen: making a quiz, being quizzed, studying, coding tests, interview/life questions
+_NOT_HOMEWORK = re.compile(
+    r"\b(?:quiz\s+me|make\s+(?:me\s+)?(?:a\s+)?(?:quiz|test|worksheet)|write\s+(?:me\s+)?(?:a\s+)?(?:quiz|test)|"
+    r"study\s+for|flash\s*cards?|unit\s+tests?|run\s+(?:the\s+)?tests?|test\s+(?:my|the)\s+code|interview|"
+    r"ask\s+(?:me\s+)?(?:some\s+)?questions)\b", re.I)
+
+
 def parse_homework(text: str) -> dict | None:
     t = (text or "").strip()
-    if not _HOMEWORK.search(t):
+    if not _HOMEWORK.search(t) and (_NOT_HOMEWORK.search(t) or not _HOMEWORK_MORE.search(t)):
         return None
     pen = bool(re.search(r"\b(?:pen|pencil|stylus|hand\s*writ\w*|handwriting|draw|ink)\b", t, re.I))
     m = re.search(r"\b(?:in|into|on|using|with)\s+(?:the\s+)?(?!pen\b|pencil\b|text\b|a\b|my\s+screen\b|screen\b)"
@@ -340,6 +364,42 @@ def page_questions(page: str) -> list[tuple[str, str]]:
         if m.group(1) not in [n for n, _ in out]:
             out.append((m.group(1), m.group(2).strip()))
     return out
+
+
+_INSTRUCTION = re.compile(
+    r"^\s*(?:(?:part|section|exercise|activity)\s+[a-z0-9]{1,3}\s*[:.)-]\s*)?(?:directions?\s*:\s*)?(?:translate|define|simplify|solve|convert|write|rewrite|fill\s+in|circle|underline|"
+    r"identify|label|find|evaluate|factor|round|spell|conjugate|name|match|choose|select|answer|use|describe|explain|"
+    r"give|list|classify|calculate|compute|estimate|expand|graph|compare|correct|change|put|order|sort|state|tell|"
+    r"complete|decide|determine|show|for\s+(?:each|every|questions?|numbers?|problems?)|in\s+(?:each|every))\b.{2,200}$", re.I)
+
+
+def question_instructions(page: str) -> dict[str, str]:
+    """The instruction each numbered question sits under ("Translate into Spanish:", "Simplify each expression."), so a
+    short item like "Good morning" is answered as what the worksheet asks, not on its own."""
+    from .homework import normalize
+
+    out, current = {}, ""
+    for line in normalize(page or "").splitlines():
+        t = line.strip()
+        if not t:
+            continue
+        m = re.match(r"^(?:q(?:uestion)?\s*)?(\d{1,2})\s*[.):]\s+\S", t, re.I)
+        if m:
+            if current:
+                out.setdefault(m.group(1), current)
+            continue
+        if re.match(r"^(?:answers?|name|date|hour|period|class|teacher|score|grade)\s*[:_]", t, re.I):
+            continue  # the header boxes on a worksheet, not instructions
+        if t.endswith(":") and len(t.split()) >= 2 or _INSTRUCTION.match(t):
+            current = t.rstrip(":").strip()
+    return out
+
+
+def with_instruction(q: str, instruction: str) -> str:
+    """"Good morning" under "Translate into Spanish" -> "Translate into Spanish: Good morning"."""
+    if not instruction or instruction.lower() in q.lower():
+        return q
+    return f"{instruction}: {q}"
 
 
 def homework_lines(raw: str) -> list[dict]:

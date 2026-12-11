@@ -6,6 +6,7 @@ the ghost cursor's real clicks and the kill-switch hotkey).
 """
 from __future__ import annotations
 
+import subprocess
 import logging
 import os
 import threading
@@ -616,6 +617,21 @@ class MacPlatform(Platform):
         if not AXIsProcessTrusted():
             problems.append("Accessibility is not allowed yet (System Settings > Privacy & Security > Accessibility).")
         return problems
+
+    def screen_access(self) -> dict:
+        try:
+            screen = bool(Quartz.CGPreflightScreenCaptureAccess())
+        except Exception:  # noqa: BLE001
+            screen = True
+        try:
+            read = bool(AXIsProcessTrusted())
+        except Exception:  # noqa: BLE001
+            read = True
+        return {"screen": screen, "read": read}
+
+    def open_privacy_settings(self, which: str) -> None:
+        pane = "Privacy_ScreenCapture" if which == "screen" else "Privacy_Accessibility"
+        subprocess.run(["open", f"x-apple.systempreferences:com.apple.preference.security?{pane}"], capture_output=True)
 
     def request_permissions(self) -> None:
         try:

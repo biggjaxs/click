@@ -2342,6 +2342,8 @@ class Orchestrator:
 
         if kind in ("fix", "explain"):
             title, code = await self._screen_material()
+            if len(code.split()) < 5 and getattr(self, "_screen_denied", ""):
+                return Reply(self._screen_denied)
             if len(code.split()) < 5:
                 return Reply("I can't see any code on your screen. Open it (or paste it here) and ask again.")
             prompt = (coding.FIX_PROMPT.format(code=code[:5000], ask="Find and fix the mistakes") if kind == "fix"
@@ -2446,12 +2448,14 @@ class Orchestrator:
         """(title, text) of what they're looking at: the document's exact text, else the web page, else what's on
         screen (read from the pixels)."""
         deps = self.deps
+        self._screen_denied = ""
         try:
             doc = await deps.link.request("screen", "document", {}, timeout=30)
             if len(str(doc.get("text", "")).split()) >= 25:
                 return str(doc.get("title") or doc.get("app") or "your document"), str(doc["text"])
-        except PcError:
-            pass
+        except PcError as exc:
+            if exc.code == "permission":
+                self._screen_denied = str(exc)  # macOS switched off Roxxe's screen access: say exactly that
         try:
             page = await deps.link.request("screen", "page", {}, timeout=15)
             if str(page.get("url", "")).startswith("http"):
@@ -2465,7 +2469,9 @@ class Orchestrator:
         try:
             res = await deps.link.request("screen", "context", {"image": False, "target": "active_window"}, timeout=30)
             return str((res.get("active_window") or {}).get("title") or "your screen"), str(res.get("text", ""))
-        except PcError:
+        except PcError as exc:
+            if exc.code == "permission":
+                self._screen_denied = str(exc)
             return "", ""
 
     async def _study(self, kind: str, text: str, send, conv) -> "Reply":
@@ -2475,6 +2481,8 @@ class Orchestrator:
         await send({"type": "tool", "name": "click", "status": "running", "caption": "Reading what's on your screen"})
         title, material = await self._screen_material()
         await send({"type": "tool", "name": "click", "status": "done"})
+        if len(material.split()) < 25 and getattr(self, "_screen_denied", ""):
+            return Reply(self._screen_denied)
         if len(material.split()) < 25:
             return Reply("I can't see enough to study from. Open the textbook page, worksheet or notes so they're "
                          "showing, then ask again.")
@@ -2806,10 +2814,14 @@ class Orchestrator:
         if quiz is not None:
             return quiz
         doc = {}
+        self._screen_denied = ""
         try:
             doc = await deps.link.request("screen", "document", {}, timeout=60)  # exact words (+ tables in pictures)
-        except PcError:
+        except PcError as exc:
             doc = {}
+            if exc.code == "permission":  # macOS switched off Roxxe's screen access: say exactly what to turn on
+                await send({"type": "tool", "name": "click", "status": "done"})
+                return Reply(str(exc))
         from . import homework as _hw
 
         if doc and _hw.is_chat_app(str(doc.get("app", "")), str(doc.get("title", ""))):
@@ -2832,6 +2844,9 @@ class Orchestrator:
                 page = material.strip()
             if not doc.get("editable"):
                 doc = {"app": doc.get("app", ""), "view_only": True}
+        if len(page.split()) < 4 and getattr(self, "_screen_denied", ""):
+            await send({"type": "tool", "name": "click", "status": "done"})
+            return Reply(self._screen_denied)
         if len(page.split()) < 4:
             await send({"type": "tool", "name": "click", "status": "done"})
             return Reply("I can't see any questions on your screen. Open the homework (the page or the worksheet) so "
@@ -2880,9 +2895,11 @@ class Orchestrator:
                 if exact and exact.get("kind") != "evaluate" or (exact and not x.get("answer")):
                     x["answer"], x["words"] = exact["answer"], False
                     x["working"] = "; ".join(exact["steps"][1:3])[:160] if len(exact["steps"]) > 2 else x["working"]
+            told = imagine.question_instructions(page)  # "Translate into Spanish:" above the questions
             for x in lines:  # words answers ("the capital of Canada"): asked on their own, checked on the web
                 if x.get("words") and x.get("question"):
-                    better = await self._fact_check_answer(x["question"])
+                    better = await self._fact_check_answer(
+                        imagine.with_instruction(exact_q.get(x["n"]) or x["question"], told.get(str(x["n"]), "")))
                     if better:
                         x["answer"], x["working"] = better, ""  # no math working for a words answer
             lines = [x for x in lines if x["answer"]]
@@ -2894,8 +2911,11 @@ class Orchestrator:
                                "answer": str(x["answer"])} for x in lines if x.get("answer")]
             answers = "\n".join(f"{x['n']}. {x['answer']}" + (f"   ({x['working']})" if x["working"] else "")
                                  for x in lines)
-            await send({"type": "token", "text": "**Here's how I worked it out** (the calculator did the math):\n\n"
-                        + "\n".join(f"{x['n']}. {x['working']}  \u2192  **{x['answer']}**" for x in lines) + "\n"})
+            mathy = any(x.get("working") for x in lines)
+            await send({"type": "token", "text": ("**Here's how I worked it out** (the calculator did the math):\n\n"
+                                                  if mathy else "**Here are the answers:**\n\n")
+                        + "\n".join(f"{x['n']}. " + (f"{x['working']}  \u2192  " if x.get("working") else "")
+                                     + f"**{x['answer']}**" for x in lines) + "\n"})
         else:  # the model couldn't give the structured answer: fall back to writing it out
             await send({"type": "token", "text": "**Here's how I worked it out:**\n\n"})
             answers = await self._small_model(imagine.HOMEWORK_PROMPT.format(text=page[:5000]), 900, show=send)
