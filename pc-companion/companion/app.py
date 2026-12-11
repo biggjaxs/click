@@ -1941,6 +1941,21 @@ end tell"""
                 out["url"] = ""
         return out
 
+    async def mac_permissions(self, p):
+        """Settings > Mac permissions: is each permission Roxxe uses really on? With "open": open that page;
+        "restart": quit and reopen Roxxe (macOS applies new permissions only to a fresh start)."""
+        if p.get("open"):
+            self.platform.request_permissions()
+            self.platform.open_privacy_settings(str(p["open"]))
+        if p.get("restart"):
+            QTimer.singleShot(800, self._relaunch)
+            return {"restarting": True}
+        access = await asyncio.to_thread(self.platform.all_access)
+        items = [{"key": k, "name": n, "why": why, "on": bool(access.get(k, True))} for k, n, why in self.PERMISSIONS]
+        log.info("Mac permissions checked from Settings: %s",
+                 ", ".join(f"{i['name']} {'on' if i['on'] else 'OFF'}" for i in items))
+        return {"items": items, "all_on": all(i["on"] for i in items)}
+
     async def system_state(self, p):
         """What's going on right now (so "stop it", "cancel that", "how long is left" make sense)."""
         import time as _t

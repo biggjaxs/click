@@ -94,6 +94,7 @@ ROUTES = {
     ("skills", "briefing"): ("files", "skills_briefing", False),
     ("skills", "record"): ("actions", "skills_record", False),
     ("system", "state"): (None, "system_state", False),
+    ("system", "mac_permissions"): (None, "mac_permissions", False),
     ("screen", "page"): ("screen", "screen_page", False),
     ("screen", "document"): ("screen", "screen_document", True),  # homework: the document's exact text
     ("skills", "library"): (None, "skills_library", False),

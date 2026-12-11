@@ -529,6 +529,18 @@ async def status():
     return S().status()
 
 
+@app.post("/api/mac-permissions")
+async def mac_permissions(body: dict | None = None):
+    """Settings > Mac permissions: ask the Roxxe app on the Mac which permissions are really on (or open one's page,
+    or restart Roxxe)."""
+    body = body or {}
+    payload = {k: body[k] for k in ("open", "restart") if body.get(k)}
+    try:
+        return await S().link.request("system", "mac_permissions", payload, timeout=15)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(503, f"Couldn't reach the Roxxe app on your Mac ({exc})")
+
+
 @app.get("/api/settings")
 async def get_settings():
     return S().settings()

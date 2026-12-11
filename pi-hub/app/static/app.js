@@ -1230,7 +1230,30 @@ async function renderSettings(content) {
   };
   drawPair(st);
 
+  const permBox = el("div");
+  const checkPerms = async (extra) => {
+    permBox.replaceChildren(el("p", { class: "help", text: extra?.restart ? "Restarting Roxxe…" : "Checking…" }));
+    let r;
+    try { r = await api("/api/mac-permissions", { method: "POST", body: extra || {} }); }
+    catch (e) { permBox.replaceChildren(el("p", { class: "help", text: e.message })); return; }
+    if (r.restarting) { permBox.replaceChildren(el("p", { class: "help", text: "Roxxe is restarting. Open this page again in a few seconds and press Check." })); return; }
+    permBox.replaceChildren(
+      el("p", { text: r.all_on ? "All allowed. Roxxe can do everything." : "Some are switched off:",
+        style: `font-weight:600;color:${r.all_on ? "#22c55e" : "#f87171"}` }),
+      ...r.items.map(i => el("div", { class: "row", style: "align-items:center;gap:10px;margin:4px 0" },
+        el("span", { text: i.on ? "✓ Allowed" : "✗ Off", style: `min-width:6.5em;font-weight:600;color:${i.on ? "#22c55e" : "#f87171"}` }),
+        el("span", { class: "grow" }, el("strong", { text: i.name }),
+          i.on ? null : el("span", { class: "help", text: ` (so Roxxe can ${i.why})` })),
+        i.on ? null : el("button", { class: "btn", text: "Open", onclick: () => checkPerms({ open: i.key }) }))),
+      r.all_on ? null : el("p", { class: "help", text: "Switch Roxxe on in each page that opens (if System Settings was already open, quit it with ⌘Q first), then press Restart Roxxe: macOS only applies new permissions after a restart." }),
+      el("div", { class: "row" },
+        el("button", { class: "btn", text: "Check again", onclick: () => checkPerms() }),
+        r.all_on ? null : el("button", { class: "btn primary", text: "Restart Roxxe", onclick: () => checkPerms({ restart: true }) })));
+  };
+  permBox.replaceChildren(el("button", { class: "btn primary", text: "Check permissions", onclick: () => checkPerms() }));
+
   content.replaceChildren(
+    section("Mac permissions", "Check that macOS lets Roxxe see your screen, read apps, use its shortcuts and hear you.", permBox),
     section("Look", "Make Roxxe yours.",
       el("div", { class: "row" }, el("span", { text: "Theme" }), select("theme", { system: "Match my device", light: "Light", dark: "Dark" }),
         el("span", { text: "Text size" }), select("font_size", { small: "Small", medium: "Medium", large: "Large" }),
