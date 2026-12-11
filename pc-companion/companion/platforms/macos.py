@@ -629,10 +629,11 @@ class MacPlatform(Platform):
             read = True
         return {"screen": screen, "read": read}
 
-    def reset_own_permissions(self) -> bool:
-        """macOS remembers Screen Recording / Accessibility against the exact app it saw. If that was an older Roxxe,
-        Settings shows Roxxe switched on but this one is refused. Clear Roxxe's own entries (only its bundle id,
-        with Apple's tccutil) so macOS asks again for this version."""
+    def reset_own_permissions(self, which: list | None = None) -> bool:
+        """macOS remembers each permission against the exact app it saw. If that was an older Roxxe, Settings can show
+        Roxxe switched on while this one is refused. Clear Roxxe's own entries (only its bundle id, with Apple's
+        tccutil), and only for the permissions that aren't working (`which`: screen/read/keys/mic), so macOS asks
+        again for this version. One that works is never touched."""
         try:
             from Foundation import NSBundle
 
@@ -641,34 +642,46 @@ class MacPlatform(Platform):
             bid = ""
         if not bid or not bid.startswith("app.roxxe"):
             return False  # never anything but Roxxe's own entries (not Python or Terminal when run from source)
-        services = ["ScreenCapture", "Accessibility"]
-        # answers saved for a much older Roxxe (before it had a lasting signature) are pinned to that exact copy and
-        # never match a new one: clear those for keyboard shortcuts and the microphone too, if they aren't working
-        try:
-            if not Quartz.CGPreflightListenEventAccess():
-                services.append("ListenEvent")
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
-
-            if AVCaptureDevice.authorizationStatusForMediaType_(AVMediaTypeAudio) != 3:  # 3 = allowed
-                services.append("Microphone")
-        except Exception:  # noqa: BLE001
-            pass
+        if which is None:
+            access = self.all_access()
+            which = [k for k in ("screen", "read", "keys", "mic") if not access.get(k, True)]
+        names = {"screen": "ScreenCapture", "read": "Accessibility", "keys": "ListenEvent", "mic": "Microphone"}
+        services = [names[k] for k in which if k in names]
         ok = True
         for service in services:
             r = subprocess.run(["tccutil", "reset", service, bid], capture_output=True, text=True)
             ok = ok and r.returncode == 0
         return ok
 
+    def all_access(self) -> dict:
+        access = dict(self.screen_access())
+        try:
+            access["keys"] = bool(Quartz.CGPreflightListenEventAccess())
+        except Exception:  # noqa: BLE001
+            access["keys"] = True
+        try:
+            from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
+
+            # 0 = never asked (macOS asks the first time you talk; nothing to warn about), 3 = allowed,
+            # 1/2 = blocked or switched off
+            access["mic"] = AVCaptureDevice.authorizationStatusForMediaType_(AVMediaTypeAudio) not in (1, 2)
+        except Exception:  # noqa: BLE001
+            access["mic"] = True
+        return access
+
     def open_privacy_settings(self, which: str) -> None:
-        pane = "Privacy_ScreenCapture" if which == "screen" else "Privacy_Accessibility"
+        pane = {"screen": "Privacy_ScreenCapture", "keys": "Privacy_ListenEvent",
+                "mic": "Privacy_Microphone"}.get(which, "Privacy_Accessibility")
         subprocess.run(["open", f"x-apple.systempreferences:com.apple.preference.security?{pane}"], capture_output=True)
 
     def request_permissions(self) -> None:
         try:
             Quartz.CGRequestScreenCaptureAccess()
             AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True})
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if not Quartz.CGPreflightListenEventAccess():
+                Quartz.CGRequestListenEventAccess()  # puts Roxxe in the Input Monitoring list
         except Exception:  # noqa: BLE001
             pass

@@ -116,6 +116,11 @@ class Platform:
         """Clear the system's remembered permission answers for Roxxe itself (so it can ask again)."""
         return False
 
+    def all_access(self) -> dict:
+        """Every permission Roxxe uses: screen (Screen Recording), read (Accessibility), keys (Input Monitoring, for
+        keyboard shortcuts) and mic (Microphone). True = allowed, or not something to warn about."""
+        return {**self.screen_access(), "keys": True, "mic": True}
+
     def open_privacy_settings(self, which: str) -> None:
         """Open the system settings page where Roxxe's permission is switched on ("screen" or "read")."""
 

@@ -513,28 +513,39 @@ class App:
                          start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         QTimer.singleShot(200, self.quit)
 
+    PERMISSIONS = (  # key, name in System Settings, what it's for
+        ("screen", "Screen Recording", "see your screen and read your homework"),
+        ("read", "Accessibility", "read apps and point things out"),
+        ("keys", "Input Monitoring", "notice its keyboard shortcuts (like the stop key)"),
+        ("mic", "Microphone", "hear you when you talk to it"),
+    )
+
     def _check_access(self) -> None:
-        """Every start, including the first start of a new version: ask macOS whether Roxxe may really see the
-        screen (Screen Recording) and read apps (Accessibility). If not, say which, and offer to open the page."""
+        """Every start, including the first start of a new version: ask macOS whether each permission Roxxe uses is
+        really on (Screen Recording, Accessibility, Input Monitoring, Microphone). If not, say which, and help."""
         if not self.settings.get("onboarded") or getattr(self, "_access_box", None) is not None:
             return
         try:
-            access = self.platform.screen_access()
+            access = self.platform.all_access()
         except Exception:  # noqa: BLE001
             return
-        missing = [n for k, n in (("screen", "Screen Recording"), ("read", "Accessibility")) if not access.get(k, True)]
-        log.info("Mac permissions on start: %s", "all on" if not missing else "missing " + ", ".join(missing))
+        missing = [(k, n, why) for k, n, why in self.PERMISSIONS if not access.get(k, True)]
+        log.info("Mac permissions on start: %s", "all on" if not missing else "missing " + ", ".join(n for _, n, _ in missing))
         if not missing:
             return
         from PySide6.QtWidgets import QMessageBox
 
+        names = [n for _, n, _ in missing]
         box = QMessageBox()
-        box.setWindowTitle("Roxxe can't see your screen")
-        box.setText(f"macOS has {' and '.join(missing)} switched off for Roxxe, so it can't read your homework, "
-                    "point things out or see what's on screen.")
-        box.setInformativeText("1. Press Open Settings and switch Roxxe on (if System Settings was already open, "
-                               "quit it first with ⌘Q, or it can show an old, out-of-date list).\n"
-                               "2. Press Restart Roxxe (macOS only lets Roxxe see after a restart).\n\n"
+        box.setWindowTitle("Roxxe needs a permission" if len(missing) == 1 else "Roxxe needs some permissions")
+        box.setText("macOS has these switched off for Roxxe:\n\n"
+                    + "\n".join(f"•  {n}: so Roxxe can {why}" for _, n, why in missing))
+        box.setInformativeText("1. Press Open Settings and switch Roxxe on"
+                               + (" (do it on each page: the next one opens after you press Open Settings again)"
+                                  if len(missing) > 1 else "")
+                               + ". If System Settings was already open, quit it first with ⌘Q, or it can show an "
+                               "old, out-of-date list.\n"
+                               "2. Press Restart Roxxe (macOS only applies them after a restart).\n\n"
                                "Roxxe looks switched on but this box keeps coming back? Press Fix it: it clears "
                                "Roxxe's own old entries (nothing else), then switch Roxxe on again.")
         open_btn = box.addButton("Open Settings", QMessageBox.ButtonRole.AcceptRole)
@@ -543,19 +554,24 @@ class App:
         box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
         box.setWindowFlag(Qt.WindowStaysOnTopHint, True)
         self._access_box = box
+        pages = [k for k, _, _ in missing]
+        broken = list(pages)
 
         def done(_r=None):
-            which = "screen" if "Screen Recording" in missing else "read"
-            if box.clickedButton() is fix_btn:
-                ok = self.platform.reset_own_permissions()
+            clicked = box.clickedButton()
+            self._access_box = None
+            if clicked is fix_btn:
+                ok = self.platform.reset_own_permissions(broken)
                 log.info("cleared Roxxe's old permission entries: %s", ok)
                 self.platform.request_permissions()  # macOS asks again, for this version
-                self.platform.open_privacy_settings(which)
-            elif box.clickedButton() is open_btn:
-                self.platform.open_privacy_settings(which)
-            elif box.clickedButton() is restart_btn:
+                self.platform.open_privacy_settings(pages[0])
+            elif clicked is open_btn:
+                self.platform.open_privacy_settings(pages.pop(0))
+                if pages:  # more pages to visit: bring the box back for the next one
+                    QTimer.singleShot(400, lambda: (box.show(), setattr(self, "_access_box", box)))
+            elif clicked is restart_btn:
                 self._relaunch()
-            self._access_box = None
+            log.info("permission box: %s (%s)", clicked.text() if clicked else "closed", ", ".join(names))
 
         box.finished.connect(done)
         box.show()
