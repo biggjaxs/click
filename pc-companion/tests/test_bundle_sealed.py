@@ -28,3 +28,17 @@ def test_clean_framework_untouched(tmp_path):
     (v / "5" / "lib").write_text("x")  # another real version with files: kept
     assert Signer.tidy_frameworks(app) == []
     assert sorted(p.name for p in v.iterdir()) == ["5", "A", "Current"]
+
+
+def test_lock_and_unlock(tmp_path):
+    app, v = make(tmp_path)
+    assert Signer.lock_frameworks(app) == 1
+    assert (v.stat().st_mode & 0o777) == 0o555
+    try:
+        (v / "Resources").mkdir()
+        made = True
+    except PermissionError:
+        made = False
+    assert not made  # nothing can add a stray folder while locked
+    Signer.unlock_frameworks(app)
+    assert (v.stat().st_mode & 0o777) == 0o755

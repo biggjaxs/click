@@ -134,6 +134,26 @@ class Signer:
         return None
 
     @staticmethod
+    def lock_frameworks(app: Path) -> int:
+        """Make each framework's Versions folder read-only (its files stay as they are). The web engine inside Roxxe
+        tries to create an empty Versions/Resources folder every time Roxxe starts; that breaks Roxxe's signature,
+        and macOS then refuses Screen Recording / Accessibility even when they're switched on. A read-only folder
+        stops it. Folder permissions aren't part of the signature."""
+        n = 0
+        for v in Path(app).rglob("*.framework/Versions"):
+            if v.is_dir() and not v.is_symlink():
+                v.chmod(0o555)
+                n += 1
+        return n
+
+    @staticmethod
+    def unlock_frameworks(app: Path) -> None:
+        """Undo lock_frameworks, so the app can be re-signed, replaced or deleted."""
+        for v in Path(app).rglob("*.framework/Versions"):
+            if v.is_dir() and not v.is_symlink():
+                v.chmod(0o755)
+
+    @staticmethod
     def tidy_frameworks(app: Path) -> list[str]:
         """Apple only allows real versions (A, 5...) and the Current link inside a framework's Versions folder. The
         build leaves an empty extra folder there (QtWebEngineCore.framework/Versions/Resources), which breaks the
@@ -156,6 +176,7 @@ class Signer:
     def sign(self, app: Path) -> None:
         """Stamp a copy of Roxxe (not the running one) with this Mac's identity, and check it."""
         ident = self.identity()
+        self.unlock_frameworks(app)
         _run("xattr", "-dr", "com.apple.quarantine", str(app))
         for leftover in self.tidy_frameworks(app):
             log.info("removed a leftover that breaks signing: %s", leftover)
@@ -190,6 +211,7 @@ class Signer:
         r = _run("codesign", "--verify", "--deep", "--strict", str(app))
         if r.returncode:
             raise RuntimeError(f"the signed app didn't verify: {r.stderr.strip()[-300:]}")
+        self.lock_frameworks(app)
 
 
 def selftest(app: Path) -> int:

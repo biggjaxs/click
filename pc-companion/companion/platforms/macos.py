@@ -641,8 +641,23 @@ class MacPlatform(Platform):
             bid = ""
         if not bid or not bid.startswith("app.roxxe"):
             return False  # never anything but Roxxe's own entries (not Python or Terminal when run from source)
+        services = ["ScreenCapture", "Accessibility"]
+        # answers saved for a much older Roxxe (before it had a lasting signature) are pinned to that exact copy and
+        # never match a new one: clear those for keyboard shortcuts and the microphone too, if they aren't working
+        try:
+            if not Quartz.CGPreflightListenEventAccess():
+                services.append("ListenEvent")
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from AVFoundation import AVCaptureDevice, AVMediaTypeAudio
+
+            if AVCaptureDevice.authorizationStatusForMediaType_(AVMediaTypeAudio) != 3:  # 3 = allowed
+                services.append("Microphone")
+        except Exception:  # noqa: BLE001
+            pass
         ok = True
-        for service in ("ScreenCapture", "Accessibility"):
+        for service in services:
             r = subprocess.run(["tccutil", "reset", service, bid], capture_output=True, text=True)
             ok = ok and r.returncode == 0
         return ok

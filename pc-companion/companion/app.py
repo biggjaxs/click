@@ -504,6 +504,15 @@ class App:
         if removed:
             log.warning("took out leftovers that would break Roxxe's signature (and Mac permissions): %s", removed)
 
+    def _relaunch(self) -> None:
+        """Quit and open Roxxe again (macOS applies a new Screen Recording answer only to a fresh start)."""
+        me = _bundle_path()
+        if not me:
+            return
+        subprocess.Popen(["/bin/sh", "-c", f'while kill -0 {os.getpid()} 2>/dev/null; do sleep 0.3; done; open "{me}"'],
+                         start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        QTimer.singleShot(200, self.quit)
+
     def _check_access(self) -> None:
         """Every start, including the first start of a new version: ask macOS whether Roxxe may really see the
         screen (Screen Recording) and read apps (Accessibility). If not, say which, and offer to open the page."""
@@ -523,12 +532,14 @@ class App:
         box.setWindowTitle("Roxxe can't see your screen")
         box.setText(f"macOS has {' and '.join(missing)} switched off for Roxxe, so it can't read your homework, "
                     "point things out or see what's on screen.")
-        box.setInformativeText("If Roxxe already looks switched on in System Settings, macOS is remembering an older "
-                               "version of Roxxe. Press Fix it: Roxxe clears its old entries, then macOS asks you "
-                               "again. Allow it (turn Roxxe on in the page that opens), then quit and reopen Roxxe.\n\n"
-                               "Only Roxxe's own entries are cleared; nothing else changes.")
-        fix_btn = box.addButton("Fix it", QMessageBox.ButtonRole.AcceptRole)
-        open_btn = box.addButton("Open Settings", QMessageBox.ButtonRole.ActionRole)
+        box.setInformativeText("1. Press Open Settings and switch Roxxe on (if System Settings was already open, "
+                               "quit it first with ⌘Q, or it can show an old, out-of-date list).\n"
+                               "2. Press Restart Roxxe (macOS only lets Roxxe see after a restart).\n\n"
+                               "Roxxe looks switched on but this box keeps coming back? Press Fix it: it clears "
+                               "Roxxe's own old entries (nothing else), then switch Roxxe on again.")
+        open_btn = box.addButton("Open Settings", QMessageBox.ButtonRole.AcceptRole)
+        restart_btn = box.addButton("Restart Roxxe", QMessageBox.ButtonRole.ActionRole)
+        fix_btn = box.addButton("Fix it", QMessageBox.ButtonRole.ActionRole)
         box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
         box.setWindowFlag(Qt.WindowStaysOnTopHint, True)
         self._access_box = box
@@ -542,6 +553,8 @@ class App:
                 self.platform.open_privacy_settings(which)
             elif box.clickedButton() is open_btn:
                 self.platform.open_privacy_settings(which)
+            elif box.clickedButton() is restart_btn:
+                self._relaunch()
             self._access_box = None
 
         box.finished.connect(done)
@@ -2135,16 +2148,18 @@ def _finish_install() -> None:
     tried.write_text(__version__)
     staging = me.with_name(".Roxxe-installing.app")
     try:
+        subprocess.run(["chmod", "-R", "u+w", str(staging)], timeout=60, capture_output=True)
         subprocess.run(["rm", "-rf", str(staging)], timeout=60)
         subprocess.run(["ditto", str(me), str(staging)], check=True, timeout=300)
         if not _sign_copy(staging):
+            subprocess.run(["chmod", "-R", "u+w", str(staging)], timeout=60, capture_output=True)
             subprocess.run(["rm", "-rf", str(staging)], timeout=60)
             return
     except Exception as exc:  # noqa: BLE001
         logging.getLogger("click").warning("finishing install failed: %s", exc)
         return
     swap = (f'while kill -0 {os.getpid()} 2>/dev/null; do sleep 0.3; done; '
-            f'rm -rf "{me}" && mv "{staging}" "{me}" && open "{me}"')
+            f'chmod -R u+w "{me}"; rm -rf "{me}" && mv "{staging}" "{me}" && open "{me}"')
     subprocess.Popen(["/bin/sh", "-c", swap], start_new_session=True,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     sys.exit(0)
@@ -2175,6 +2190,7 @@ def _move_to_applications() -> None:
     try:
         subprocess.run(["pkill", "-f", dest + "/Contents/MacOS/Roxxe"], timeout=5)
         if shutil.os.path.exists(dest):
+            subprocess.run(["chmod", "-R", "u+w", dest], timeout=60, capture_output=True)  # signed copies are part read-only
             shutil.rmtree(dest)
         subprocess.run(["ditto", str(me), dest], check=True, timeout=300)
         _sign_copy(Path(dest))
