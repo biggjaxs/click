@@ -27,6 +27,28 @@ log = logging.getLogger("click.memory")
 CATEGORIES = ["identity", "work", "projects", "people", "preferences", "routines",
               "tools", "health", "money", "other"]
 CORE_CATEGORIES = ("identity", "preferences")
+
+# "The user wants to understand black holes…", "User asked for a poem about cats": one request, not a lasting fact.
+# (How they like answers in general stays: "wants short answers", "prefers simple explanations".)
+_ONE_OFF = re.compile(
+    r"^(?:the\s+)?user\s+(?:wants|wanted|would\s+like|asked|is\s+asking|was\s+asking|requested|needs?|needed|"
+    r"is\s+looking\s+for|was\s+looking\s+for|is\s+trying\s+to|tried\s+to|is\s+curious|wondered|wonders|"
+    r"is\s+interested\s+in\s+(?:learning|knowing|understanding))\b", re.I)
+_LASTING = re.compile(r"\b(?:answers?|replies|responses?|explanations?|format(?:ted|ting)?|style|tone|bullet|short|"
+                      r"brief|detailed|simple|always|usually|every|never|prefers?|called|named|reminders?|in\s+the\s+morning|"
+                      r"each\s+(?:day|week)|daily|weekly)\b", re.I)
+
+
+def is_one_off(text: str) -> bool:
+    t = (text or "").strip()
+    if not _ONE_OFF.search(t):
+        return False
+    if re.search(r"(?i)\b(?:understand|know|learn|find|get|make|write|see|explain|create|draw|solve|answer|help|"
+                 r"fix|build|translate|summari[sz]e|look\s+up|search|a\s+poem|a\s+story|a\s+picture|an?\s+image)\b", t) \
+            and not re.search(r"(?i)\b(?:answers?|replies|responses?|explanations?)\s+(?:to\s+be|that\s+are|in|kept|"
+                              r"short|simple|brief|detailed)|\b(?:always|usually|every\s+time|in\s+general)\b", t):
+        return True
+    return not _LASTING.search(t)
 DUPLICATE_SIM = 0.92
 MIN_CONFIDENCE = 0.6
 
@@ -271,6 +293,8 @@ class Memory:
             return {"status": "blocked", "reason": "sensitive"}
         if category in self.blocked_categories and not explicit:
             return {"status": "blocked", "reason": f"category '{category}' is turned off"}
+        if not explicit and is_one_off(text):
+            return {"status": "blocked", "reason": "a one-off request, not something lasting about you"}
         now = time.time()
         # Duplicate check by meaning
         vecs = await self._embed([text])
@@ -356,9 +380,10 @@ class Memory:
         rows = self.db.query(
             f"SELECT text FROM facts WHERE superseded_by IS NULL AND category IN ({','.join('?' * len(CORE_CATEGORIES))}) "
             "ORDER BY confidence DESC, updated_at DESC LIMIT ?",
-            (*CORE_CATEGORIES, limit),
+            (*CORE_CATEGORIES, limit * 2),
         )
-        return [r["text"] for r in rows]
+        # (older saves could include one-off requests; they're never treated as part of who you are)
+        return [r["text"] for r in rows if not is_one_off(r["text"])][:limit]
 
     async def recall(self, query: str, budget_tokens: int, conversation_id: int | None = None) -> dict:
         core = self.core_profile()
@@ -366,6 +391,7 @@ class Memory:
         lexical = getattr(self, "lexical", False)
         kinds = ("fact",) if lexical else ("fact", "episode", "message", "file")  # keyword mode: saved facts only
         candidates = await self.search(query, kinds, limit=40, exclude_conversation=conversation_id)
+        candidates = [c for c in candidates if not (c.get("kind") == "fact" and is_one_off(c.get("text", "")))]
         now = time.time()
         scored = []
         for c in candidates:

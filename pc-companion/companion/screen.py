@@ -11,6 +11,7 @@ import threading
 from pathlib import Path
 
 import logging
+import re
 
 from PIL import Image, ImageDraw
 
@@ -115,7 +116,14 @@ ALIASES = {"address bar": ["address and search", "smart search field", "search o
            "new tab": ["create a new tab", "new tab", "open a new tab"],
            "back button": ["back", "go back"], "back": ["go back"], "forward": ["go forward"],
            "reload": ["reload this page", "reload"], "refresh": ["reload this page", "reload"],
-           "share": ["share"], "tabs": ["show tab overview", "tab overview"], "sidebar": ["show sidebar", "sidebar"]}
+           "share": ["share"], "tabs": ["show tab overview", "tab overview"], "sidebar": ["show sidebar", "sidebar"],
+           # what people call keys and symbols vs. what apps name them (Calculator: "Add", "All Clear"...)
+           "plus": ["add", "+"], "add": ["+"], "minus": ["subtract", "-", "−"], "subtract": ["-", "−"],
+           "times": ["multiply", "×", "x"], "multiply": ["×"], "divide": ["÷", "/"], "divided by": ["divide", "÷"],
+           "equals": ["equals", "="], "equal": ["equals", "="], "clear": ["all clear", "clear", "ac", "delete"],
+           "ac": ["all clear"], "percent": ["percent", "%"], "decimal": ["point", "."], "dot": ["point", "."],
+           "square root": ["square root", "√"], "negative": ["negate", "+/-"], "plus minus": ["negate"],
+           "close": ["close", "close window"], "minimize": ["minimise", "minimize"], "full screen": ["zoom", "full screen"]}
 _FILLER = {"the", "a", "an", "my", "this", "that"}
 _KINDS = {"box", "bar", "field", "icon", "area"}  # (not "tab": "new tab" is a real name)
 
@@ -147,7 +155,11 @@ def _score1(q: str, name: str) -> float:
 
 
 def _score(q: str, name: str) -> float:
-    return max([_score1(q, name)] + [_score1(a, name) * 0.98 for a in ALIASES.get(q, [])])
+    import re
+
+    base = re.sub(r"\s+(?:key|button|icon|sign|symbol)$", "", q)  # "plus key" -> the aliases for "plus"
+    alts = ALIASES.get(q, []) + (ALIASES.get(base, []) + [base] if base != q else [])
+    return max([_score1(q, name)] + [_score1(a, name) * 0.98 for a in alts])
 
 
 def _overlaps(a: Rect, b: Rect) -> bool:
@@ -315,15 +327,20 @@ class ScreenService:
                  "bottom-left", "bottom", "bottom-right"]
         parts = ["Screen areas: " + " | ".join(f"[{a}] " + " · ".join(areas[a][:25]) for a in order if a in areas)]
         if active and not self._blocked(active):
-            seen, buttons = set(), []
+            seen, buttons, boxes = set(), [], 0
             for el in self.platform.ui_elements(active)[:150]:
                 n = (el.name or "").strip()
+                if (el.role or "").lower() in ("textfield", "textarea", "combobox") and not re.search(
+                        r"(?i)search|address|url|website|smart", n):
+                    boxes += 1  # a box to type in on the page (not the browser's address or search bar)
                 if not n or n.lower() in seen or len(n) > 40:
                     continue
                 seen.add(n.lower())
                 buttons.append(f"{n} ({el.role.lower()}, {self._where(*el.rect.center, rect)})")
                 if len(buttons) >= 45:
                     break
+            # first, so it's never cut off when the layout is long
+            parts.insert(0, f"Boxes to type in (text fields) in {active.app}: {boxes}")
             if buttons:
                 parts.append(f"Things you can click in {active.app}: " + "; ".join(buttons))
         try:

@@ -1071,7 +1071,7 @@ return out"""),
                              "Downloads or Pictures.")
         from pathlib import Path
 
-        name = Path(path).name
+        name = "the Trash" if Path(path).name == ".Trash" else Path(path).name
         opener = ["open", path] if sys.platform == "darwin" else ["cmd", "/c", "start", "", path]
         await asyncio.to_thread(subprocess.run, opener, capture_output=True)
         await asyncio.sleep(1.2)

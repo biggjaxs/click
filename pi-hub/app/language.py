@@ -377,6 +377,10 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
         return [{"skill": "lock_screen"}]
     if re.match(r"^(?:empty|clear)\s+(?:the\s+|my\s+)?(?:trash|bin|recycle bin)$", low):
         return [{"skill": "empty_trash"}]
+    # the Trash is a folder, not an app: "open the trash", "take me to my bin" ("show me the trash" points at it)
+    if re.match(r"^(?:open|open up|go to|take me to|pull up|look in|check)\s+(?:up\s+)?(?:the\s+|my\s+)?"
+                r"(?:trash(?:\s+can)?|bin|recycle\s+bin|deleted\s+(?:files|stuff))(?:\s+folder)?$", low):
+        return [{"skill": "open_file", "query": "~/.Trash"}]
     # folders: "open my downloads", "show me my documents folder"
     m = re.match(r"^(?:open|show me|show|go to|take me to|pull up)\s+(?:up\s+)?(?:my\s+|the\s+)?(downloads|documents|desktop|pictures|"
                  r"movies|music folder|applications|home)(?:\s+folder)?$", low)
@@ -830,12 +834,23 @@ def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
         if app.lower() in ("it", "that", "this") or len(app.split()) > 4 or \
                 re.search(r"\b(folder|file|document|tab|page|link|window|where|how|what)\b", app, re.I):
             return None
+        if UI_THING.search(app) or (re.match(r"(?i)show|bring up|pull up", c) and SCREEN_THING.fullmatch(app.lower())):
+            return None  # "show me the square root key" / "show me the volume": point at it, don't open an app
         if app.lower() in SITES and app.lower() not in ("spotify web",):  # web apps open in the browser
             return [{"skill": "open_url", "url": SITES[app.lower()]}]
         app = nice_app(app)
         ctx["app"] = app
         return [{"skill": "open_app", "app": app}]
     return None
+
+
+# parts of a screen, never the name of an app: "the submit button", "the square root key", "the search bar"
+UI_THING = re.compile(r"\b(?:button|key|icon|bar|slider|switch|toggle|checkbox|check\s*box|box|field|arrow|menu|"
+                      r"thing|thingy|symbol|logo|tab|scroll\s*bar|sidebar|toolbar|dropdown|drop[- ]down)s?$", re.I)
+# things in the menu bar / Dock that "show me ..." means pointing at (they aren't apps you open)
+SCREEN_THING = re.compile(r"(?:the\s+)?(?:volume|sound|battery|wi-?fi|wifi|bluetooth|clock|time|date|trash|trash\s+can|"
+                          r"bin|dock|menu\s*bar|control\s+cent(?:er|re)|notification(?:s|\s+center)?|apple\s+menu|"
+                          r"spotlight|search|cursor|mouse|pointer|airdrop)", re.I)
 
 
 _APP_NAMES = {"settings": "System Settings", "system settings": "System Settings", "system preferences": "System Settings",

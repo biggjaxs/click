@@ -1244,17 +1244,20 @@ async def chat_ws(ws: WebSocket):
                         continue
                     if s.orchestrator.lesson_active:
                         # a question in the middle of a lesson: answer it alongside (the lesson keeps going)
-                        async def side(m=msg, t=text_in):
+                        async def side(m=msg, t=text_in, sid=uuid.uuid4().hex[:8]):
+                            # its own answer bubble (tagged "side"): never mixed into the lesson's words
                             async def side_send(ev):
                                 if ev.get("type") in ("done", "conversation", "status"):
                                     return
-                                await send(ev)
-                            await side_send({"type": "token", "text": "\n\n"})
+                                await send({**ev, "side": sid})
+                            await send({"type": "side_start", "side": sid, "question": t[:2000]})
                             st = TurnState()
                             st.brief = True
-                            await s.orchestrator.handle(send=side_send, text=t, conversation_id=m.get("conversation_id"),
-                                                        upload_ids=[], incognito_key=None, state=st)
-                            await side_send({"type": "token", "text": "\n\n"})
+                            try:
+                                await s.orchestrator.handle(send=side_send, text=t, conversation_id=m.get("conversation_id"),
+                                                            upload_ids=[], incognito_key=None, state=st)
+                            finally:
+                                await send({"type": "side_done", "side": sid})
                         asyncio.create_task(side())
                         continue
                     if running:

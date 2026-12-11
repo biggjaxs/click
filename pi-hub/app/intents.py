@@ -161,13 +161,25 @@ def parse_task(text: str, now: dt.datetime | None = None) -> dict | None:
 
 # ---- "where is X?" -------------------------------------------------------------------------------------------
 _POINT = re.compile(
-    _LEAD + r"(?:show me\s+|tell me\s+|point out\s+|help me find\s+)?"
-    r"(?:where(?:'s|\s+is|\s+are|\s+can i find|\s+do i find|\s+would i find)?|point(?:\s+(?:at|to))?|find|locate|show me|"
-    r"how do i (?:find|get to))\s+(?:the\s+|my\s+|a\s+|an\s+)?(?P<t>.+?)\s*[?.!]*$", re.I)
-_TRAIL = [r"\s+(?:is|are|located|at|for me)$",
+    _LEAD + r"(?:(?:can|could|will|would)\s+(?:you|u|ya)\s+|pls\s+|plz\s+|yo\s+|hey\s+|um+\s+|so\s+)*"
+    r"(?:show me\s+|tell me\s+|point out\s+|help me find\s+|i\s+(?:can'?t|cannot|dont|don'?t)\s+(?:find|see)\s+)?"
+    r"(?:where(?:'s|s|\s+is|\s+are|\s+r|\s+can i find|\s+do i find|\s+would i find|\s+the\s+heck\s+is|\s+tf\s+is)?|"
+    r"point(?:\s+(?:at|to|out))?|find|locate|show me|help me find|which(?:\s+one)?\s+is|what\s+one\s+is|"
+    r"i\s+(?:can'?t|cannot|cant|dont|don'?t)\s+(?:find|see)|is\s+there\s+(?:a|an|any)|do\s+(?:you|u)\s+see\s+(?:a|an|any)|"
+    r"how do i (?:find|get to))\s+(?:the\s+|my\s+|a\s+|an\s+|that\s+)?(?P<t>.+?)\s*[?.!]*$", re.I)
+_TRAIL = [r"\s+(?:is|are|located|at|for me|pls|plz|please|again|rn|real quick|somewhere|anywhere|on here|"
+          r"on this page|on the page|on (?:my|the) screen)$",
           r"\s+(?:on|in)\s+(?:my\s+|the\s+)?(?:home\s*screen|desktop|screen|computer|mac|macbook|laptop|dock|menu\s*bar|"
-          r"top bar|toolbar|taskbar)$"]
-_KIND = r"\s+(?:button|icon|option|tab|link|shortcut)$"  # "the new tab button": drop ONE kind word ("new tab", not "new")
+          r"top bar|toolbar|taskbar)$",
+          # where it is, said like a person: "on the side", "at the top", "in this window", "down at the bottom"
+          r"\s+(?:(?:up|down|over)\s+)?(?:on|in|at|along|near|by)\s+(?:the\s+|this\s+|that\s+|my\s+)?(?:very\s+)?"
+          r"(?:top|bottom|side|left|right|corner|middle|center|edge|sidebar|side\s*bar|window|page|app|screen|thing|"
+          r"top\s+(?:left|right)|bottom\s+(?:left|right)|left\s+side|right\s+side|top\s+bar|bottom\s+bar)"
+          r"(?:\s+(?:of|on)\s+(?:the\s+|this\s+|my\s+)?(?:screen|window|page|app))?$",
+          r"\s+(?:up\s+top|down\s+(?:there|here|below)|over\s+there|right\s+there|here|there|on\s+here|on\s+there)$"]
+# "the wifi thing", "the battery symbol", "that trash can thingy": words people add that aren't part of the name
+_FILLER = r"\s+(?:thing|thingy|thingie|symbol|logo|sign|one|guy)$"
+_KIND = r"\s+(?:button|icon|option|tab|link|shortcut|key)$"  # "the new tab button": drop ONE kind word ("new tab", not "new")
 SCREENISH = re.compile(r"\b(screen|desktop|dock|menu ?bar|button|icon|folder|file|app|window|settings|on my "
                        r"(?:computer|mac|laptop)|wi-?fi|battery|trash|bluetooth|volume|sound)\b", re.I)
 
@@ -187,6 +199,9 @@ def point_target(text: str) -> str | None:
     m = _POINT.match(strip_clicky(text.strip()))
     if not m:
         return None
+    if re.match(r"(?i)^\W*(?:(?:can|could)\s+(?:you|u)\s+)?(?:is\s+there|do\s+(?:you|u)\s+see)\b", text) and not re.search(
+            r"(?i)\b(?:button|icon|link|box|tab|menu|option|field|key|bar|toggle|switch|arrow|logo)s?\b", text):
+        return None  # "is there a way to fix this": a question, not something on the screen
     t = m.group("t").strip(" ?.!'\"")
     changed = True
     while changed and t:
@@ -197,6 +212,12 @@ def point_target(text: str) -> str | None:
                 t, changed = new, True
     if _WORLDLY.search(t) and not SCREENISH.search(t):
         return None  # "find part time jobs for teens in st paul": things out in the world, not on the screen
+    t = re.sub(_FILLER, "", t, flags=re.I).strip() or t
+    t = re.sub(r"\s+(?:app|application)$", "", t, flags=re.I).strip() or t  # "the notes app" -> Notes
+    t = re.sub(r"^(?:little|tiny|small|big)\s+", "", t, flags=re.I).strip() or t
+    t = re.sub(r"\s+can$", "", t, flags=re.I) if re.match(r"(?i)trash\s+can$", t) else t  # "trash can" -> Trash
+    if re.match(r"(?i)^(?:do|did|does|should|can|could|would)\s+i\b", t):
+        return None  # "where do i type my answer": a question about what to do, not the name of something to point at
     t = re.sub(_KIND, "", t, count=1, flags=re.I).strip() or t
     t = re.sub(r"\s+(?:folder|file)$", "", t, flags=re.I).strip() or t
     return t if 0 < len(t) <= 60 else None

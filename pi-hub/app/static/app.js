@@ -192,8 +192,10 @@ function newAssistantMessage() {
 
 let renderTimer = null;
 function scheduleRender(msg) {
-  if (renderTimer) return;
-  renderTimer = setTimeout(() => { renderTimer = null; renderMarkdown(msg.content, msg.text); msg.content.classList.add("typing"); scrollDown(); }, 50);
+  // each bubble has its own timer (a lesson and a side question can be typing at the same time)
+  if (msg._timer) return;
+  msg._timer = setTimeout(() => { msg._timer = null; renderMarkdown(msg.content, msg.text); msg.content.classList.add("typing"); scrollDown(); }, 50);
+
 }
 
 const TOOL_LABELS = {
@@ -242,6 +244,28 @@ function pictureCard(pic) {
 
 const progressCards = {};
 function handleEvent(ev) {
+  // a question asked during a lesson gets its own bubble: its words never mix into the lesson's
+  if (ev.side) {
+    state.sides = state.sides || {};
+    const keep = state.current;
+    let m = state.sides[ev.side];
+    if (!m) { m = state.sides[ev.side] = newAssistantMessage(); }
+    state.current = m;
+    try { return handleEvent({ ...ev, side: undefined }); } finally { state.current = keep; }
+  }
+  if (ev.type === "side_start") {
+    state.sides = state.sides || {};
+    const keep = state.current;
+    addUserMessage(ev.question || "", []);
+    state.sides[ev.side] = newAssistantMessage();
+    state.current = keep;
+    return;
+  }
+  if (ev.type === "side_done") {
+    const m = (state.sides || {})[ev.side];
+    if (m) { clearTimeout(m._timer); m._timer = null; renderMarkdown(m.content, m.text || "_(no answer)_"); m.content.classList.remove("typing"); delete state.sides[ev.side]; }
+    return;
+  }
   const msg = state.current;
   switch (ev.type) {
     case "status": applyStatus(ev); break;
@@ -387,7 +411,7 @@ function finishTurn(ev = {}) {
   const msg = state.current;
   if (msg && ev.final_text) msg.text = ev.final_text;  // the answer was tidied at the end (a cut-off sentence removed)
   if (msg) {
-    clearTimeout(renderTimer); renderTimer = null;
+    clearTimeout(msg._timer); msg._timer = null;
     renderMarkdown(msg.content, msg.text || (Object.keys(msg.tools).length || msg.extras.children.length ? "" : "_(no answer)_"));
     msg.content.classList.remove("typing");
     if (ev.source) {

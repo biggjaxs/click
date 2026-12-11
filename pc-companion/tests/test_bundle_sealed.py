@@ -42,3 +42,11 @@ def test_lock_and_unlock(tmp_path):
     assert not made  # nothing can add a stray folder while locked
     Signer.unlock_frameworks(app)
     assert (v.stat().st_mode & 0o777) == 0o755
+
+
+def test_key_names_match_what_apps_call_them():
+    from companion.screen import _score
+    names = ["add", "subtract", "all clear", "clear memory", "add to memory", "equals", "multiply", "square root"]
+    for q, want in [("plus", "add"), ("plus key", "add"), ("clear", "all clear"), ("minus", "subtract"),
+                    ("times", "multiply"), ("equals", "equals"), ("square root key", "square root")]:
+        assert max(names, key=lambda n: _score(q, n)) == want, q

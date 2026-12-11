@@ -26,6 +26,7 @@ async def ask_one(ws, text: str, conv: int | None, brief: bool, timeout: float) 
     t0 = time.monotonic()
     first = None
     answer, tools, errors, others = "", [], [], []
+    side = None  # asked during a lesson: the answer comes in its own "side" bubble
     while True:
         try:
             raw = await asyncio.wait_for(ws.recv(), timeout=max(1.0, timeout - (time.monotonic() - t0)))
@@ -34,6 +35,15 @@ async def ask_one(ws, text: str, conv: int | None, brief: bool, timeout: float) 
             break
         ev = json.loads(raw)
         kind = ev.get("type")
+        if kind == "side_start" and ev.get("question", "").strip() == text.strip() and side is None:
+            side = ev.get("side")
+            continue
+        if kind == "side_done" and side and ev.get("side") == side:
+            break
+        if side is not None and ev.get("side") != side:
+            continue  # the lesson still going on: not this answer
+        if side is None and ev.get("side"):
+            continue  # someone else's side answer
         if kind == "token":
             if first is None and ev.get("text", "").strip():
                 first = time.monotonic() - t0

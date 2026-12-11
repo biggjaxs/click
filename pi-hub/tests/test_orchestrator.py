@@ -200,7 +200,9 @@ def test_screen_question_is_prefetched_in_one_model_call(services):
     services.link.capabilities = {"vision_in_chat": True, "models": {"chat": "qwen3-vl:8b-instruct"}}
 
     async def fake_request(service, action, payload, **kw):
-        assert (service, action) == ("screen", "context") and payload["image"] is True
+        assert (service, action) == ("screen", "context")
+        if not payload["image"]:  # the quick text look first (only worksheets are answered from it)
+            return {"active_window": {"title": "Budget.xlsx", "app": "Excel"}, "windows": [], "text": "Total 420"}
         return {"active_window": {"title": "Budget.xlsx", "app": "Excel"}, "windows": [], "text": "Total 420",
                 "image_b64": "SU1H", "ms": 150}
 

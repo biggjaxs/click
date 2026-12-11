@@ -299,8 +299,43 @@ _NOT_HOMEWORK = re.compile(
     r"ask\s+(?:me\s+)?(?:some\s+)?questions)\b", re.I)
 
 
+_ITEM = r"(?:number|num|no\.?|question|q|problem|prob|exercise|#)\s*(\d{1,3})"
+# "explain number 5", "what's #3 asking", "how do i do number 2": they want to understand it, not have it filled in
+_EXPLAIN = re.compile(r"\b(?:what(?:'?s|\s+is|\s+does)|whats|explain|mean|asking|about|how\s+(?:do|would|should)\s+i|"
+                      r"how\s+to|help(?:\s+me)?(?:\s+(?:with|on|understand))?|understand|walk\s+me|hint|confused|stuck|"
+                      r"don'?t\s+get|dont\s+get|idk)\b", re.I)
+_DO = re.compile(r"\b(?:do|answer|solve|finish|complete|fill\s+(?:in|out)|type|write)\s+(?:it|them|this|that|my|the|"
+                 r"number|question|problem|#|q|all|\d)", re.I)
+
+
+def which_items(text: str) -> list[str]:
+    """The question numbers someone means: "number 5" -> ["5"], "questions 2 and 3" -> ["2", "3"], "#2-4" -> 2, 3, 4."""
+    t = text or ""
+    m = re.search(r"(?i)(?<!\w)(?:numbers?|questions?|problems?|q|#)\s*(\d{1,3})\s*(?:-|–|to|through|thru)\s*(\d{1,3})\b", t)
+    if m and int(m.group(1)) < int(m.group(2)) <= int(m.group(1)) + 30:
+        return [str(i) for i in range(int(m.group(1)), int(m.group(2)) + 1)]
+    m = re.search(r"(?i)(?<!\w)(?:numbers?|questions?|problems?|q|#)\s*(\d{1,3})((?:\s*(?:,|and|&|\+)\s*\d{1,3})+)", t)
+    if m:
+        return [m.group(1)] + re.findall(r"\d{1,3}", m.group(2))
+    return list(dict.fromkeys(re.findall(r"(?i)(?<![\w])" + _ITEM + r"\b", t)))
+
+
 def parse_homework(text: str) -> dict | None:
     t = (text or "").strip()
+    only = which_items(t)
+    if re.search(r"(?i)\bwhere\s+(?:do|should|can|would)\s+i\s+(?:type|write|put|enter|fill)\b", t):
+        return None  # "where do I type my answer for number 2": a question about the page, not "solve it"
+    # "number 5" alone could be a bus, a track or a phone: only school-work wording, or an ask about it, counts
+    if only and re.search(r"(?i)\b(?:phone|bus|track|song|channel|page|room|seat|gate|floor|player|jersey|lottery|"
+                          r"episode|chapter|level|timer|alarm|call|text|dial)\b", t):
+        only = []
+    if only and not re.search(r"(?i)(?<!\w)(?:question|problem|prob|q|#|exercise)\s*\d", t) and not (
+            _EXPLAIN.search(t) or _DO.search(t) or re.search(r"(?i)\b(?:pls|please|plz|help)\b", t)):
+        only = []
+    if only and not _NOT_HOMEWORK.search(t):
+        # one (or a few) questions on the screen: answer those in the chat, explained; never the whole sheet
+        explain = bool(_EXPLAIN.search(t)) or not _DO.search(t)
+        return {"mode": "type", "app": "", "only": only, "explain": explain}
     if not _HOMEWORK.search(t) and (_NOT_HOMEWORK.search(t) or not _HOMEWORK_MORE.search(t)):
         return None
     pen = bool(re.search(r"\b(?:pen|pencil|stylus|hand\s*writ\w*|handwriting|draw|ink)\b", t, re.I))
