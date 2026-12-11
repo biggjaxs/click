@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 
 from . import config  # noqa: F401 - sets up the path to the shared protocol package
 from .config import Settings
@@ -260,6 +260,15 @@ class App:
         self._watchdog = QTimer()
         self._watchdog.timeout.connect(self._watch)
         self._watchdog.start(1000)
+        # the web engine makes an empty folder inside Roxxe about 15 s after it starts (and could again later):
+        # check every 30 s that Roxxe's signature is intact, so macOS keeps recognising it
+        self._sealed_timer = QTimer()
+        self._sealed_timer.timeout.connect(self._keep_sealed)
+        self._sealed_timer.start(30000)
+        QTimer.singleShot(12000, self._keep_sealed)
+        QTimer.singleShot(17000, self._keep_sealed)
+        if not self.selftest:
+            QTimer.singleShot(20000, self._check_access)  # every launch (a new version too): can Roxxe really see?
         self._routine_timer = QTimer()  # routines: "every morning at 8 open mail and calendar"
         self._routine_timer.timeout.connect(self._check_routines)
         self._routine_timer.start(30000)
@@ -489,6 +498,54 @@ class App:
             except Exception:  # noqa: BLE001
                 pass
             self.notify("Roxxe will remember what you look at. Ask me about it any time.")
+
+    def _keep_sealed(self) -> None:
+        removed = keep_bundle_sealed()
+        if removed:
+            log.warning("took out leftovers that would break Roxxe's signature (and Mac permissions): %s", removed)
+
+    def _check_access(self) -> None:
+        """Every start, including the first start of a new version: ask macOS whether Roxxe may really see the
+        screen (Screen Recording) and read apps (Accessibility). If not, say which, and offer to open the page."""
+        if not self.settings.get("onboarded") or getattr(self, "_access_box", None) is not None:
+            return
+        try:
+            access = self.platform.screen_access()
+        except Exception:  # noqa: BLE001
+            return
+        missing = [n for k, n in (("screen", "Screen Recording"), ("read", "Accessibility")) if not access.get(k, True)]
+        log.info("Mac permissions on start: %s", "all on" if not missing else "missing " + ", ".join(missing))
+        if not missing:
+            return
+        from PySide6.QtWidgets import QMessageBox
+
+        box = QMessageBox()
+        box.setWindowTitle("Roxxe can't see your screen")
+        box.setText(f"macOS has {' and '.join(missing)} switched off for Roxxe, so it can't read your homework, "
+                    "point things out or see what's on screen.")
+        box.setInformativeText("If Roxxe already looks switched on in System Settings, macOS is remembering an older "
+                               "version of Roxxe. Press Fix it: Roxxe clears its old entries, then macOS asks you "
+                               "again. Allow it (turn Roxxe on in the page that opens), then quit and reopen Roxxe.\n\n"
+                               "Only Roxxe's own entries are cleared; nothing else changes.")
+        fix_btn = box.addButton("Fix it", QMessageBox.ButtonRole.AcceptRole)
+        open_btn = box.addButton("Open Settings", QMessageBox.ButtonRole.ActionRole)
+        box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
+        box.setWindowFlag(Qt.WindowStaysOnTopHint, True)
+        self._access_box = box
+
+        def done(_r=None):
+            which = "screen" if "Screen Recording" in missing else "read"
+            if box.clickedButton() is fix_btn:
+                ok = self.platform.reset_own_permissions()
+                log.info("cleared Roxxe's old permission entries: %s", ok)
+                self.platform.request_permissions()  # macOS asks again, for this version
+                self.platform.open_privacy_settings(which)
+            elif box.clickedButton() is open_btn:
+                self.platform.open_privacy_settings(which)
+            self._access_box = None
+
+        box.finished.connect(done)
+        box.show()
 
     def check_everything(self) -> None:
         """Menu bar > Check everything: test each part of Roxxe for real and save a report to send."""
@@ -2187,7 +2244,59 @@ def _webengine_env() -> None:
         # loads. The page is Roxxe's own local chat, so it's safe to run without it.
         flags += " --no-sandbox"
         os.environ["QTWEBENGINE_DISABLE_SANDBOX"] = "1"
+        # Tell the web engine exactly where its files are. Left to guess inside the packaged app, it looked one
+        # folder too high and created an empty QtWebEngineCore.framework/Versions/Resources inside Roxxe itself,
+        # which broke Roxxe's signature: macOS then refused Screen Recording and Accessibility even though
+        # Settings showed them on (and every new install looked like a stranger).
+        res = _webengine_resources()
+        if res:
+            os.environ.setdefault("QTWEBENGINE_RESOURCES_PATH", str(res))
+            os.environ.setdefault("QTWEBENGINE_LOCALES_PATH", str(res / "qtwebengine_locales"))
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags.strip()
+
+
+def _webengine_resources():
+    """The packaged web engine's real Resources folder (QtWebEngineCore.framework/Versions/A/Resources)."""
+    from pathlib import Path
+
+    base = Path(getattr(sys, "_MEIPASS", "")) / "PySide6" / "Qt" / "lib" / "QtWebEngineCore.framework" / "Versions"
+    for v in ("A", "Current"):
+        if (base / v / "Resources" / "qtwebengine_resources.pak").exists():
+            return (base / v / "Resources").resolve()
+    return None
+
+
+_VERSIONS_DIRS: list | None = None
+
+
+def keep_bundle_sealed() -> list[str]:
+    """Safety net: take out any empty folder that appeared inside a framework's Versions folder of the running,
+    packaged Roxxe (it breaks the signature, and with it the Mac permissions). Only empty, non-version folders.
+    (The frameworks are found once; after that each check only looks in those few folders.)"""
+    global _VERSIONS_DIRS
+    if not getattr(sys, "frozen", False):
+        return []
+    from pathlib import Path
+
+    app = Path(sys.executable).resolve().parents[2]  # .../Roxxe.app
+    if app.suffix != ".app":
+        return []
+    try:
+        if _VERSIONS_DIRS is None:
+            _VERSIONS_DIRS = [v for v in app.rglob("*.framework/Versions") if v.is_dir() and not v.is_symlink()]
+        removed = []
+        for versions in _VERSIONS_DIRS:
+            current = versions / "Current"
+            keep = {current.resolve().name} if current.is_symlink() else set()
+            for entry in versions.iterdir():
+                if entry.name == "Current" or entry.name in keep or entry.is_symlink() or not entry.is_dir():
+                    continue
+                if not any(entry.iterdir()):
+                    entry.rmdir()
+                    removed.append(str(entry.relative_to(app)))
+        return removed
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def _crash_log() -> None:

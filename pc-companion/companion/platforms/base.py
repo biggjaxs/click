@@ -112,6 +112,10 @@ class Platform:
         """{"screen": can it see the screen's pixels, "read": can it read apps' text (Accessibility)}."""
         return {"screen": True, "read": True}
 
+    def reset_own_permissions(self) -> bool:
+        """Clear the system's remembered permission answers for Roxxe itself (so it can ask again)."""
+        return False
+
     def open_privacy_settings(self, which: str) -> None:
         """Open the system settings page where Roxxe's permission is switched on ("screen" or "read")."""
 

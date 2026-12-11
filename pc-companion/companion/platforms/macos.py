@@ -629,6 +629,24 @@ class MacPlatform(Platform):
             read = True
         return {"screen": screen, "read": read}
 
+    def reset_own_permissions(self) -> bool:
+        """macOS remembers Screen Recording / Accessibility against the exact app it saw. If that was an older Roxxe,
+        Settings shows Roxxe switched on but this one is refused. Clear Roxxe's own entries (only its bundle id,
+        with Apple's tccutil) so macOS asks again for this version."""
+        try:
+            from Foundation import NSBundle
+
+            bid = NSBundle.mainBundle().bundleIdentifier() or ""
+        except Exception:  # noqa: BLE001
+            bid = ""
+        if not bid or not bid.startswith("app.roxxe"):
+            return False  # never anything but Roxxe's own entries (not Python or Terminal when run from source)
+        ok = True
+        for service in ("ScreenCapture", "Accessibility"):
+            r = subprocess.run(["tccutil", "reset", service, bid], capture_output=True, text=True)
+            ok = ok and r.returncode == 0
+        return ok
+
     def open_privacy_settings(self, which: str) -> None:
         pane = "Privacy_ScreenCapture" if which == "screen" else "Privacy_Accessibility"
         subprocess.run(["open", f"x-apple.systempreferences:com.apple.preference.security?{pane}"], capture_output=True)

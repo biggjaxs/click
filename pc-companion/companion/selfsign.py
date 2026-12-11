@@ -133,10 +133,32 @@ class Signer:
             return f
         return None
 
+    @staticmethod
+    def tidy_frameworks(app: Path) -> list[str]:
+        """Apple only allows real versions (A, 5...) and the Current link inside a framework's Versions folder. The
+        build leaves an empty extra folder there (QtWebEngineCore.framework/Versions/Resources), which breaks the
+        strict signature check: macOS then can't tell a new Roxxe is the same app you allowed, so Screen Recording
+        and Accessibility look switched on in Settings but are refused. Take such leftovers out before signing."""
+        removed = []
+        for versions in app.rglob("*.framework/Versions"):
+            if versions.is_symlink() or not versions.is_dir():
+                continue
+            current = versions / "Current"
+            keep = {current.resolve().name} if current.is_symlink() else set()
+            for entry in versions.iterdir():
+                if entry.name == "Current" or entry.name in keep or entry.is_symlink():
+                    continue
+                if entry.is_dir() and not any(entry.iterdir()):  # empty: not a version, just a leftover
+                    entry.rmdir()
+                    removed.append(str(entry.relative_to(app)))
+        return removed
+
     def sign(self, app: Path) -> None:
         """Stamp a copy of Roxxe (not the running one) with this Mac's identity, and check it."""
         ident = self.identity()
         _run("xattr", "-dr", "com.apple.quarantine", str(app))
+        for leftover in self.tidy_frameworks(app):
+            log.info("removed a leftover that breaks signing: %s", leftover)
         cmd = ["codesign", "--force", "--deep", "--timestamp=none", "-s", ident]
         ent = self._entitlements(app)
         if ent:
@@ -164,7 +186,8 @@ class Signer:
         if r.returncode:
             diag = _run("security", "find-identity", "-v", "-p", "codesigning").stdout.strip()[-300:]
             raise RuntimeError(f"signing failed: {r.stderr.strip()[-300:]} | identities: {diag}")
-        r = _run("codesign", "--verify", "--deep", str(app))
+        # the strict check is the one that matters for keeping macOS permissions across installs
+        r = _run("codesign", "--verify", "--deep", "--strict", str(app))
         if r.returncode:
             raise RuntimeError(f"the signed app didn't verify: {r.stderr.strip()[-300:]}")
 
