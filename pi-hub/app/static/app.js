@@ -1375,20 +1375,30 @@ function startCalm() {
       <stop offset="0" stop-color="#b9b2fd" stop-opacity="0"/><stop offset=".3" stop-color="#c4bdff" stop-opacity=".55"/>
       <stop offset=".55" stop-color="#e6e3ff"/><stop offset=".8" stop-color="#9cc0ff" stop-opacity=".6"/>
       <stop offset="1" stop-color="#9cc0ff" stop-opacity="0"/></linearGradient>`;
-  d.innerHTML = `<svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-    <defs>${grads(1)}${grads(2)}
-      <radialGradient id="haze" cx=".5" cy=".42" r=".75"><stop offset="0" stop-color="#11112a"/><stop offset="1" stop-color="#05060b"/></radialGradient>
+  const defs = id => `<defs>${grads(id)}
       <filter id="b1" x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="1"/></filter>
       <filter id="b6" x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
-      <filter id="b40" x="-20%" y="-80%" width="140%" height="260%"><feGaussianBlur stdDeviation="40"/></filter>
-    </defs>
-    <rect width="1600" height="1000" fill="url(#haze)"/>
-    ${ribbon(1, "M-100,250 C200,200 380,330 600,430 S1100,520 1350,380 S1600,180 1700,140",
-                "M-100,330 C220,300 420,420 650,500 S1120,570 1360,450 S1610,260 1700,230", ".5")}
-    ${ribbon(2, "M-100,900 C260,860 560,820 820,760 S1250,560 1460,420 S1650,330 1700,300",
-                "M-100,960 C300,930 600,890 860,830 S1270,640 1480,500 S1660,410 1700,390", ".6")}
-  </svg>`;
+      <filter id="b40" x="-20%" y="-80%" width="140%" height="260%"><feGaussianBlur stdDeviation="40"/></filter></defs>`;
+  // each ribbon is its own layer that slowly drifts, sways and stretches (moved by the graphics chip: nothing is
+  // redrawn, so it flows smoothly without slowing the window)
+  const layer = (cls, id, top, under, glow) => `<div class="silk-layer ${cls}"><svg viewBox="0 0 1600 1000"
+    preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${defs(id)}${ribbon(id, top, under, glow)}</svg></div>`;
+  d.innerHTML = `<div class="silk-haze"></div>` +
+    layer("r1", 1, "M-100,250 C200,200 380,330 600,430 S1100,520 1350,380 S1600,180 1700,140",
+                   "M-100,330 C220,300 420,420 650,500 S1120,570 1360,450 S1610,260 1700,230", ".5") +
+    layer("r2", 2, "M-100,900 C260,860 560,820 820,760 S1250,560 1460,420 S1650,330 1700,300",
+                   "M-100,960 C300,930 600,890 860,830 S1270,640 1480,500 S1660,410 1700,390", ".6") +
+    layer("r3", 3, "M-100,620 C300,560 520,640 780,600 S1240,470 1700,520",
+                   "M-100,680 C320,630 540,700 800,660 S1260,540 1700,590", ".25");
   document.body.prepend(d);
+  // while you scroll, the silk holds still (flowing + frosted glass + scrolling all at once is too much for this Mac's
+  // graphics); it flows on half a second after you stop
+  let rest = 0;
+  addEventListener("scroll", () => {
+    document.body.classList.add("scrolling");
+    clearTimeout(rest);
+    rest = setTimeout(() => document.body.classList.remove("scrolling"), 500);
+  }, { capture: true, passive: true });
 }
 
 function startWater() {

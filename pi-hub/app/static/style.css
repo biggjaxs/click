@@ -1092,14 +1092,14 @@ body.tile {
   --text: #f2f1fb; --muted: rgba(235,233,255,.6); --faint: rgba(235,233,255,.38);
 }
 /* the glass frosts what's behind it (cheap now: the background is still) and has a bright rim of light */
-body.tile :is(.composer-row, .msg.assistant .bubble, .panel-body, .sidebar, .home-card, .try-card, .card, .perm:not(.feature),
-              .notice, .agent-card, .answer-picture) {
-  -webkit-backdrop-filter: blur(26px) saturate(1.5); backdrop-filter: blur(26px) saturate(1.5);
+/* only the outer glass frosts (the page, the message box, the menu): boxes inside a frosted page don't blur again,
+   which keeps the window smooth while the silk flows behind it */
+body.tile :is(.composer-row, .panel-body, .sidebar) {
+  -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
 }
-body.tile :is(.panel-body, .home-card, .composer-row, .sidebar, .card, .perm:not(.feature), .try-card, .agent-card, .notice) {
-  position: relative;
-}
-body.tile :is(.panel-body, .home-card, .composer-row, .card, .perm:not(.feature), .try-card, .agent-card)::before {
+/* (the rim of light needs these to be positioned; the menu and anything already floating are left alone) */
+body.tile :is(.home-card, .card, .perm:not(.feature), .try-card, .agent-card):not([style*="position"]) { position: relative; }
+body.tile :is(.panel-body, .home-card, .card, .perm:not(.feature), .try-card, .agent-card)::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; padding: 1px;
   background: linear-gradient(150deg, rgba(255,255,255,.42), rgba(255,255,255,.06) 32%, rgba(255,255,255,0) 55%,
               rgba(150,140,255,.18) 85%, rgba(120,170,255,.3));
@@ -1114,3 +1114,22 @@ body.tile :is(.btn.primary, .send-btn, #send-btn) {
 }
 body.tile :is(.btn.primary, .send-btn, #send-btn):hover { filter: brightness(1.1); }
 body.tile .composer-row:focus-within { box-shadow: var(--edge), 0 0 0 1px rgba(150,140,255,.35), 0 0 30px rgba(109,93,252,.25), var(--lift) !important; }
+
+/* the silk flows: each ribbon layer drifts and sways on its own slow rhythm (transform only: smooth and cheap) */
+#water.silk { overflow: hidden; }
+#water.silk .silk-haze { position: absolute; inset: 0; background: radial-gradient(75% 70% at 50% 42%, #11112a, #05060b); }
+#water.silk .silk-layer { position: absolute; inset: -12%; will-change: transform; animation: silk-a 26s ease-in-out infinite alternate; }
+#water.silk .silk-layer svg { width: 100%; height: 100%; display: block; }
+#water.silk .silk-layer.r2 { animation: silk-b 33s ease-in-out infinite alternate; }
+#water.silk .silk-layer.r3 { opacity: .7; animation: silk-c 41s ease-in-out infinite alternate; }
+@keyframes silk-a { 0% { transform: translate3d(-3%, -2%, 0) scale(1.02, .96) rotate(-1.5deg); }
+                    50% { transform: translate3d(2%, 2.5%, 0) scale(1.07, 1.05) rotate(.8deg); }
+                    100% { transform: translate3d(4%, -1%, 0) scale(1.03, .92) rotate(2deg); } }
+@keyframes silk-b { 0% { transform: translate3d(3%, 2%, 0) scale(1.05, 1.02) rotate(1.2deg); }
+                    50% { transform: translate3d(-2.5%, -3%, 0) scale(1.01, .93) rotate(-1deg); }
+                    100% { transform: translate3d(-4%, 1.5%, 0) scale(1.08, 1.06) rotate(-2.2deg); } }
+@keyframes silk-c { 0% { transform: translate3d(-2%, 3%, 0) scale(1.1, .9) rotate(2deg); }
+                    100% { transform: translate3d(3%, -3%, 0) scale(1.02, 1.08) rotate(-1.5deg); } }
+@media (prefers-reduced-motion: reduce) { #water.silk .silk-layer { animation: none; } }
+
+body.scrolling #water.silk .silk-layer { animation-play-state: paused; }
