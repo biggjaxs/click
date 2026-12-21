@@ -1,21 +1,69 @@
 {
- "when": "2026-12-07 05:40",
- "score": 5,
- "of": 7,
+ "when": "2026-12-08 05:40",
+ "score": 13,
+ "of": 20,
  "results": [
+  {
+   "n": 1,
+   "task": "search wikipedia for plate tectonics",
+   "pass": true,
+   "s": 3.27,
+   "answer": "Searched wikipedia for \u201cplate tectonics\u201d.",
+   "errors": []
+  },
+  {
+   "n": 2,
+   "task": "search youtube for lofi music",
+   "pass": true,
+   "s": 3.36,
+   "answer": "Searched youtube for \u201clofi music\u201d.",
+   "errors": []
+  },
+  {
+   "n": 3,
+   "task": "go to nasa.gov",
+   "pass": true,
+   "s": 2.24,
+   "answer": "Done: Open nasa.gov.",
+   "errors": []
+  },
+  {
+   "n": 4,
+   "task": "open a new tab",
+   "pass": true,
+   "s": 1.21,
+   "answer": "Done: New tab (\u2318T).",
+   "errors": []
+  },
+  {
+   "n": 5,
+   "task": "go back",
+   "pass": true,
+   "s": 1.25,
+   "answer": "Done: Go back (\u2318[).",
+   "errors": []
+  },
   {
    "n": 6,
    "task": "click the Random article link",
+   "pass": false,
+   "s": 78.8,
+   "answer": "1. Clicked \u201cName Kind Date Last Opened go down\u201d\n\nI got stuck: I couldn't find a way to do that on this screen. Try saying exactly which button or box to use.",
+   "errors": []
+  },
+  {
+   "n": 7,
+   "task": "type plate tectonics in the search box",
    "pass": true,
-   "s": 42.89,
-   "answer": "1. Opened \u201cnavigation\u201d to look for \u201cRandom article\u201d\n2. Clicked \u201cArticle\u201d\n\nI got stuck: I couldn't find a way to do that on this screen. Try saying exactly which button or box to use.",
+   "s": 2.69,
+   "answer": "1. Typed \u201cplate tectonics\u201d in \u201csmart search field\u201d and pressed Return\n\nDone.",
    "errors": []
   },
   {
    "n": 8,
    "task": "click the View history tab",
-   "pass": true,
-   "s": 3.06,
+   "pass": false,
+   "s": 3.45,
    "answer": "1. Clicked \u201cView history\u201d\n\nDone.",
    "errors": []
   },
@@ -23,40 +71,96 @@
    "n": 9,
    "task": "click the Talk tab",
    "pass": true,
-   "s": 3.21,
+   "s": 3.39,
    "answer": "1. Clicked \u201cTalk\u201d\n\nDone.",
+   "errors": []
+  },
+  {
+   "n": 10,
+   "task": "in Safari, open a new tab",
+   "pass": true,
+   "s": 5.78,
+   "answer": "Opened a new tab.",
+   "errors": []
+  },
+  {
+   "n": 11,
+   "task": "make a new folder on the desktop called Roxxe Test",
+   "pass": true,
+   "s": 1.43,
+   "answer": "Made a folder called \u201cRoxxe Test\u201d in Desktop.",
    "errors": []
   },
   {
    "n": 12,
    "task": "calculate 12*7 in calculator",
    "pass": false,
-   "s": 34.76,
+   "s": 8.01,
    "answer": "Typed 12*7 into Calculator.",
+   "errors": []
+  },
+  {
+   "n": 13,
+   "task": "in system settings, go to Bluetooth",
+   "pass": true,
+   "s": 11.54,
+   "answer": "1. Opened System Settings\n2. Clicked \u201cBluetooth\u201d\n\nDone.",
+   "errors": []
+  },
+  {
+   "n": 14,
+   "task": "in system settings, open Displays",
+   "pass": true,
+   "s": 43.09,
+   "answer": "1. Opened System Settings\n2. Clicked \u201cSearch\u201d\n3. Clicked \u201cDisplays\u201d\n\nDone.",
+   "errors": []
+  },
+  {
+   "n": 15,
+   "task": "in Notes, search for roxxe bench",
+   "pass": false,
+   "s": 8.36,
+   "answer": "Searched Notes for \u201croxxe bench\u201d.",
    "errors": []
   },
   {
    "n": 16,
    "task": "click the Images tab",
-   "pass": true,
-   "s": 4.8,
+   "pass": false,
+   "s": 2.66,
    "answer": "1. Clicked \u201cImages\u201d\n\nDone.",
    "errors": []
   },
   {
    "n": 17,
    "task": "click on the first result",
+   "pass": false,
+   "s": 2.52,
+   "answer": "1. Clicked \u201cList of rock types\u201d\n\nDone.",
+   "errors": []
+  },
+  {
+   "n": 18,
+   "task": "in TextEdit, make a new document",
    "pass": true,
-   "s": 82.6,
-   "answer": "1. Clicked \u201ccreate a draft and submit it for review\u201d\n2. Clicked \u201cIgneous rock types\u201d\n3. Clicked \u201cWikipedia The Free Encyclopedia\u201d\n4. Clicked \u201cSearch\u201d\n5. Clicked \u201cEnglish\u201d\n\nI got stuck: I couldn't find a way to do that on this screen. Try saying exactly which button or box to use.",
+   "s": 7.65,
+   "answer": "Made a new document.",
    "errors": []
   },
   {
    "n": 19,
    "task": "type hello from roxxe in the text box",
    "pass": false,
-   "s": 47.26,
-   "answer": "1. Typed \u201chello\u201d\n\nDone.",
+   "s": 2.56,
+   "answer": "1. Typed \u201chello from roxxe\u201d in \u201ctext box\u201d\n\nDone.",
+   "errors": []
+  },
+  {
+   "n": 20,
+   "task": "in Finder, go to the Downloads folder",
+   "pass": true,
+   "s": 0.98,
+   "answer": "Opened your Downloads folder.",
    "errors": []
   }
  ]

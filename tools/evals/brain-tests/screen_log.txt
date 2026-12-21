@@ -1,0 +1,130 @@
+qwen3-vl:2b-instruct 1 38.1 ```json {"x": 665, "y": 242} ```
+qwen3-vl:2b-instruct 2 2.1 ```json {"x": 57, "y": 125} ```
+qwen3-vl:2b-instruct 3 2.6 ```json {"x": 675, "y": 330} ```
+qwen3-vl:2b-instruct 4 1.0 Play sound for alerts, Messages
+qwen3-vl:2b-instruct 5 0.5 Notifications
+qwen3-vl:2b-instruct 6 39.2 ```json {"x": [130, 487], "y": [487]} ```
+qwen3-vl:2b-instruct 7 2.9 ```json {"x": [25, 74], "y": [74]} ```
+qwen3-vl:2b-instruct 8 2.1 ```json {"x": 977, "y": 78} ```
+qwen3-vl:2b-instruct 9 1.1 About 500,000 years.
+qwen3-vl:2b-instruct 10 0.5 An advertisement.
+qwen3-vl:2b-instruct 11 44.0 ```json {"x": 240, "y": 685} ```
+qwen3-vl:2b-instruct 12 2.8 ```json {"x": [54, 757], "y": [737]} ```
+qwen3-vl:2b-instruct 13 3.1 ```json {"x": 155, "y": 514} ```
+qwen3-vl:2b-instruct 14 0.9 4
+qwen3-vl:2b-instruct 15 0.5 33
+qwen3-vl:2b-instruct 16 44.5 ```json {"x": [451, 34], "y": [100]} ```
+qwen3-vl:2b-instruct 17 3.3 ```json {"x": [455, 247], "y": [455, 247]} ```
+qwen3-vl:2b-instruct 18 2.7 ```json {"x": [43, 71], "y": [71]} ```
+qwen3-vl:2b-instruct 19 0.9 5:30, Thursday
+qwen3-vl:2b-instruct 20 0.4 Friday
+qwen3-vl:2b-instruct 21 47.1 ```json {"x": [589, 647], "y": [647]} ```
+qwen3-vl:2b-instruct 22 2.4 ```json {"x": 680, "y": 655} ```
+qwen3-vl:2b-instruct 23 2.8 ```json {"x": [589, 654], "y": [654]} ```
+qwen3-vl:2b-instruct 24 0.6 beach-trip.mov
+qwen3-vl:2b-instruct 25 0.7 essay-final.docx
+qwen3.5:4b 1 59.8 ```json [     {"x": 659, "y": 243},     {"x": 667, "y": 368} ] ```
+qwen3.5:4b 2 57.0 ```json [     {"x": 42, "y": 119},     {"x": 38, "y": 157} ] ```
+qwen3.5:4b 3 57.7 ```json [     {"x": 659, "y": 302},     {"x": 674, "y": 280} ] ```
+qwen3.5:4b 4 46.5 Play sound for alerts, Messages
+qwen3.5:4b 5 49.5 Notifications
+qwen3.5:4b 6 51.9 {"x": 134, "y": 487}
+qwen3.5:4b 7 47.6 {"x": 29, "y": 78}
+qwen3.5:4b 8 48.6 ```json [ 	{"x": 978, "y": 76}] ```
+qwen3.5:4b 9 49.6 About 500,000 years.
+qwen3.5:4b 10 63.5 advertisement
+qwen3.5:4b 11 53.3 {"x": 268, "y": 679}
+qwen3.5:4b 12 50.0 {"x": 82, "y": 734}
+qwen3.5:4b 13 46.1 {"x": 264, "y": 593}
+qwen3.5:4b 14 40.3 4
+qwen3.5:4b 15 40.5 42
+qwen3.5:4b 16 42.8 {"x": 472, "y": 93}
+qwen3.5:4b 17 44.5 ```json [     {"x": 234, "y": 228} ] ```
+qwen3.5:4b 18 43.6 {"x": 52, "y": 83}
+qwen3.5:4b 19 40.8 5:30 on Thursday
+qwen3.5:4b 20 39.8 Friday
+qwen3.5:4b 21 43.7 {"x": 542, 658, "y": 657}
+qwen3.5:4b 22 49.4 To close the entire window in macOS, you typically click on the red traffic light button i
+qwen3.5:4b 23 56.9 ```json [ 	{"x": 623, "y": 657}, {"x": 623, "y": 657}] ```
+qwen3.5:4b 24 44.4 beach-trip.mov
+qwen3.5:4b 25 40.0 essay-final.docx
+qwen3.5:9b 1 77.5 {"x": 672, "y": 243}
+qwen3.5:9b 2 69.6 {"x": 35, "y": 116}
+qwen3.5:9b 3 69.8 {"x": 667, "y": 302}
+qwen3.5:9b 4 64.9 Play sound for alerts, Messages
+qwen3.5:9b 5 64.4 Notifications
+qwen3.5:9b 6 70.0 {"x": 137, "y": 492}
+qwen3.5:9b 7 75.5 {"x": [24, 76], "y": [76]}
+qwen3.5:9b 8 87.0 {"x": 978, "y": 76}
+qwen3.5:9b 9 66.0 500,000 years
+qwen3.5:9b 10 63.3 advertisement
+qwen3.5:9b 11 70.6 {"x": 289, "y": 674}
+qwen3.5:9b 12 71.0 {"x": 286, "y": 754}
+qwen3.5:9b 13 69.8 {"x": 286, "y": 574}
+qwen3.5:9b 14 64.7 4
+qwen3.5:9b 15 64.5 42
+qwen3.5:9b 16 80.4 {"x": 465, "y": 93}
+qwen3.5:9b 17 73.3 {"x": 298, "y": 234}
+qwen3.5:9b 18 69.5 {"x": 53, "y": 84}
+qwen3.5:9b 19 65.0 5:30 Thursday
+qwen3.5:9b 20 64.1 Friday
+qwen3.5:9b 21 70.1 {"x": 542, "y": 659}
+qwen3.5:9b 22 69.5 {"x": 542, "y": 659}
+qwen3.5:9b 23 69.4 {"x": 623, "y": 659}
+qwen3.5:9b 24 64.9 beach-trip.mov
+qwen3.5:9b 25 81.2 essay-final.docx
+hf.co/Hcompany/Holo4-3 1 99.8 {"x":662,"y":238}
+hf.co/Hcompany/Holo4-3 2 50.9 {"x":43,"y":120}
+hf.co/Hcompany/Holo4-3 3 50.3 {"x":663,"y":301}
+hf.co/Hcompany/Holo4-3 4 48.5 Play sound for alerts, Messages
+hf.co/Hcompany/Holo4-3 5 48.5 Notifications
+hf.co/Hcompany/Holo4-3 6 51.6 {"x":138,"y":491}
+hf.co/Hcompany/Holo4-3 7 49.8 {"x":27,"y":78}
+hf.co/Hcompany/Holo4-3 8 50.2 {"x":980,"y":81}
+hf.co/Hcompany/Holo4-3 9 48.9 About 500,000 years
+hf.co/Hcompany/Holo4-3 10 54.5 An advertisement
+hf.co/Hcompany/Holo4-3 11 69.2 {"x":250,"y":681}
+hf.co/Hcompany/Holo4-3 12 50.7 {"x":79,"y":735}
+hf.co/Hcompany/Holo4-3 13 51.8 {"x":250,"y":601}
+hf.co/Hcompany/Holo4-3 14 48.3 4
+hf.co/Hcompany/Holo4-3 15 47.5 42
+hf.co/Hcompany/Holo4-3 16 51.8 {"x":463,"y":95}
+hf.co/Hcompany/Holo4-3 17 49.9 {"x":253,"y":231}
+hf.co/Hcompany/Holo4-3 18 51.4 {"x":55,"y":85}
+hf.co/Hcompany/Holo4-3 19 50.4 5:30, Thursday
+hf.co/Hcompany/Holo4-3 20 47.5 Friday
+hf.co/Hcompany/Holo4-3 21 54.0 {"x":540,"y":659}
+hf.co/Hcompany/Holo4-3 22 65.3 {"x":17,"y":25}
+hf.co/Hcompany/Holo4-3 23 55.2 {"x":615,"y":659}
+hf.co/Hcompany/Holo4-3 24 49.0 beach-trip.mov
+hf.co/Hcompany/Holo4-3 25 47.6 essay-final.docx
+gemma4:12b 1 49.0 {"x": 665, "y": 206}
+gemma4:12b 2 37.2 {"x": 87, "y": 108}
+gemma4:12b 3 38.7 {"x": 665, "y": 261}
+gemma4:12b 4 33.4 The "Play sound for alerts" and "Messages" switches are turned off.
+gemma4:12b 5 31.0 Notifications
+gemma4:12b 6 38.3 {"x": 138, "y": 355}
+gemma4:12b 7 37.7 {"x": 26, "y": 68}
+gemma4:12b 8 37.5 {"x": 974, "y": 68}
+gemma4:12b 9 34.4 Mount Etna has been erupting on and off for about 500,000 years.
+gemma4:12b 10 33.5 The yellow box is an advertisement stating that the user's computer is slow.
+gemma4:12b 11 41.9 {"x": 267, "y": 618}
+gemma4:12b 12 52.4 {"x": 83, "y": 761}
+gemma4:12b 13 48.4 {"x": 267, "y": 541}
+gemma4:12b 14 31.2 4
+gemma4:12b 15 31.3 42
+gemma4:12b 16 37.8 {"x": 465, "y": 83}
+gemma4:12b 17 38.9 ```json {"x": 292, "y": 203} ```
+gemma4:12b 18 37.6 {"x": 64, "y": 78}
+gemma4:12b 19 33.4 Practice is now at 5:30 on Thursday.
+gemma4:12b 20 30.8 Friday
+gemma4:12b 21 38.0 {"x": 538, "y": 594}
+gemma4:12b 22 38.0 {"x": 25, "y": 20}
+gemma4:12b 23 41.5 {"x": 617, "y": 594}
+gemma4:12b 24 32.8 beach-trip.mov
+gemma4:12b 25 34.8 essay-final.docx (Dec 9) is newer than essay-draft.docx (Dec 2).
+qwen3.5:4b                         25/25  clicks 15/15  reading 10/10  answers in 0-1000, typical 47.6s, errors/cut off 0
+hf.co/Hcompany/Holo4-35B-A3B-GGUF: 25/25  clicks 15/15  reading 10/10  answers in 0-1000, typical 50.4s, errors/cut off 0
+qwen3.5:9b                         22/25  clicks 12/15  reading 10/10  answers in 0-1000, typical 69.6s, errors/cut off 0
+qwen3-vl:2b-instruct               19/25  clicks 10/15  reading 9/10  answers in 0-1000, typical 2.4s, errors/cut off 0
+gemma4:12b                         16/25  clicks 6/15  reading 10/10  answers in 0-1000, typical 37.6s, errors/cut off 0

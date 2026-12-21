@@ -80,6 +80,7 @@ DEFAULTS = {
     "cursor": {"color": "#6d5dfc", "style": "arrow", "label": "Roxxe"},
     "ollama_url": "http://127.0.0.1:11434",
     "think": False,
+    "big_brain": False,  # one big model for everything (hardware.BIG_BRAIN), when it's downloaded
 }
 
 

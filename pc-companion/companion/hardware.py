@@ -29,6 +29,12 @@ TIERS = {
 }
 
 
+# The big brain (menu bar > "Use the big brain"): ONE model that chats, plans, writes code and sees the screen, instead
+# of the small ones. Off unless switched on: it needs about 22 GB of memory free, and is slow on Intel Macs.
+BIG_BRAIN = "hf.co/Hcompany/Holo4-35B-A3B-GGUF:Q4_K_M"  # Holo4 35B (Apache 2.0)
+BIG_BRAIN_RAM_GB = 30  # "32 GB" reports a little less
+
+
 def _ram_gb() -> float:
     try:
         import psutil
@@ -99,12 +105,13 @@ def pick_models(info: dict, settings) -> dict:
         enabled = image["enabled"] if image["enabled"] is not None else True
         tier = {**tier, "draft": "stabilityai/sd-turbo", "quality": "stabilityai/sd-turbo"}
     chat = models.get("chat") or tier["chat"]
-    # Smart mode: a bigger model for conversation, explanations and planning lessons. On Intel Macs with
-    # plenty of memory that's a 7B text model (much better at understanding how people talk); the fast small
-    # model still does quick commands and each lesson step. Elsewhere the chat model is already capable.
+    # Smart mode: a bigger model for explanations, writing and puzzles. On Intel Macs with plenty of memory that's
+    # Qwen3.5 9B (Dec 2026 smarts test: 36/41; the 7B used before: 30, the 3B: 25); the fast small models still do
+    # commands, facts and maths. Macs with 16 GB keep the 7B. Elsewhere the chat model is already capable.
     smart = models.get("smart") or (tier.get("smart") or chat)
     if info.get("tier") == "intel_mac" and not models.get("smart"):
-        smart = "qwen2.5:7b" if (info.get("ram_gb") or 0) >= 15 else chat
+        ram = info.get("ram_gb") or 0
+        smart = "qwen3.5:9b" if ram >= 30 else "qwen2.5:7b" if ram >= 15 else chat
     # Medium: a mid-size model (3B) the hub picks for facts and puzzles, where the small one gets things wrong
     # ("Venus is closest to the sun"). It answers short questions in about the same time.
     medium = models.get("medium") or ("qwen2.5:3b" if re.search(r"[:\-](?:0\.5|1\.5)b", chat)

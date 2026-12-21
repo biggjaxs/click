@@ -439,11 +439,28 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
         return [{"skill": "send_message", "to": re.sub(r"^(?:my|the)\s+", "", _value(m.group("to")), flags=re.I),
                  **_content(m.group("x"), now)}]
     # email (a draft you send yourself): "email bob about the meeting", "write an email to sara saying ..."
+    from .steps import drop_send_it
+
     m = re.match(r"^(?:email|e-mail|send\s+(?:an\s+)?e-?mail\s+to|write\s+(?:an\s+)?e-?mail\s+to|draft\s+(?:an\s+)?e-?mail\s+to|"
                  r"compose\s+(?:an\s+)?e-?mail\s+to)\s+(?P<to>[\w.@+' -]+?)(?:\s+(?:about|regarding|re)\s+(?P<subj>.+?))?"
-                 r"(?:\s*[,:]\s*|\s+(?:saying|that says|telling (?:them|him|her)|asking|and (?:tell|ask) (?:them|him|her)(?: that)?)\s+(?P<x>.+))?$", c, re.I)
+                 r"(?:\s*[,:]\s*|\s+(?:saying|that says|telling (?:them|him|her)|asking|and (?:tell|ask) (?:them|him|her)(?: that)?)\s+(?P<x>.+)|"
+                 r"\s+(?:(?:(?:to|and)\s+)?(?:let|tell|letting)\s+(?:them|him|her)(?:\s+know)?(?:\s+that)?|(?:to|and)\s+say(?:\s+that)?|"
+                 r"that)\s+(?P<said>.+))?$", drop_send_it(c), re.I)
+    if m and not (m.group("subj") or m.group("x") or m.group("said")) and len(m.group("to").split()) > 3 and re.search(
+            r"\b(?:i|i'm|im|we|you|that|will|is|are|if|because|send|tell|say|know|it)\b", m.group("to"), re.I):
+        return None  # part of the message got into the name: let the AI work out who it's for
     if m:
-        step = {"skill": "email_draft", "to": _value(m.group("to"))}
+        to = _value(m.group("to"))
+        named = re.match(r"^[Mm]y\s+(?:[a-z]+\s+){1,2}((?:(?i:mr|mrs|ms|miss|dr|prof|professor|coach)\b|[A-Z]).*)$", to)
+        step = {"skill": "email_draft", "to": named.group(1) if named else to}  # "my teacher Mr Lee" -> "Mr Lee"
+        if m.group("said"):  # exactly what to tell them: your own words in a tidy email (the AI added made-up reasons)
+            told = re.search(r"\b(?:let|letting|tell)\s+(?:them|him|her)\b", m.string[m.end("to"):m.start("said")], re.I)
+            said = _spoken(m.group("said")) if told else _value(m.group("said"))  # "tell her she's hired" -> "You're hired"
+            said = re.sub(r"\bi\b(?!\.)", "I", re.sub(r"(^|[.!?]\s+)([a-z])", lambda g: g.group(1) + g.group(2).upper(), said))
+            end = "?" if re.search(r"(?:^|[.!?,]\s+)(?:can|could|will|would|do|did|are|is|may|what|when|where|who|how|why)\s+[^.!?]+$",
+                                   said, re.I) else "."
+            step["subject"] = said[:60]
+            step["text"] = f"{_greeting(step['to'])}\n\n{said}{end}\n\nThank you,\n[Your name]"
         if m.group("subj"):
             step["subject"] = _value(m.group("subj"))
         if m.group("x"):
@@ -727,6 +744,8 @@ def _clause(c: str, ctx: dict, st: DialogState, now) -> list[dict] | None:
     if m and re.search(r"\bnotes?\b", low) and (m.group("rest") or not re.match(r"^open\s+notes?(?:\s+app)?$", low)):
         step = {"skill": "new_note"}
         rest = m.group("rest").strip(" ,:")
+        # "a short note in Notes about my dog": where it goes isn't part of what it says
+        rest = re.sub(r"^(?:in|into|on|using|with)\s+(?:the\s+|my\s+)?(?:apple\s+)?notes(?:\s+app)?\b[\s,:]*", "", rest, flags=re.I)
         t = re.match(rf"^{_TITLE_CUE}\s+(?P<title>.+?)(?:\s*(?:,|;|\.|\s+and\s+|\s+)(?:{_BODY_CUE})\s+(?P<x>.+))?$",
                      rest, re.I)
         if t:
@@ -1147,6 +1166,15 @@ _FLIP = [(r"\b(?:he|she|they)\s+(?:is|are)\b", "you are"), (r"\b(?:he|she|they)'
          (r"\b(?:he|she|they)\s+(\w+?)s\b", r"you \1"), (r"\b(?:he|she|they)\b", "you"),
          (r"\b(?:him|them)\b", "you"), (r"\bher\b(?=\s*[.!?,]|\s*$)", "you"), (r"\b(?:his|her|their)\b", "your"),
          (r"\bhimself|herself|themselves\b", "yourself")]
+
+
+def _greeting(to: str) -> str:
+    """How an email starts: "Mr Lee" -> "Hi Mr Lee,"; "my coach" -> "Hi Coach,"; "my boss" or an address -> "Hi,"."""
+    name = _who(to)
+    if "@" in name or len(name.split()) > 3 or (name != to and not re.match(
+            r"(?:mom|mum|dad|mother|father|grandma|grandpa|coach|teacher|professor|doctor)$", name, re.I)):
+        return "Hi,"
+    return f"Hi {name[:1].upper() + name[1:]},"
 
 
 def _spoken(x: str) -> str:

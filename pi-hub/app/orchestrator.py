@@ -24,9 +24,19 @@ import uuid
 from pathlib import Path
 
 from .extract import is_image
+from . import quiet
 from . import assist, imagine, buddy, crossapp, formatrules, guides, language, quickmath, screenops, think
 from .intents import SCREENISH, is_summon, mentions_clicky, point_target, strip_clicky
 from .llm import BackendUnavailable
+from . import business, team
+from .config import NEW_RULES as _NEW_RULES
+
+try:  # the personality Roxxe ships with: if theirs still matches it, Roxxe for Business uses its work brief instead
+    from pathlib import Path as _P
+    _STOCK_PERSONALITY = (_P(__file__).resolve().parent.parent / "config" / "system_prompt.md").read_text() + "\n" + \
+        "\n".join(r for _k, r in _NEW_RULES)
+except OSError:
+    _STOCK_PERSONALITY = ""
 from .memory import estimate_tokens
 from .pc_link import PcError
 from .tools import ToolContext, execute_tool, select_tools, wrap_untrusted
@@ -358,6 +368,11 @@ def about_them_q(text: str) -> bool:
                           r"said|told\s+you|about\s+me)\b", t, re.I))
 
 
+def _everyone(text: str) -> str:
+    """'why do we have seasons', 'how do our eyes work': 'we' means people in general, not the person asking."""
+    return re.sub(r"\b((?:why|how)\s+(?:do|does|did|can|are|is)\s+)(?:we|our)\b", r"\1people", text or "", flags=re.I)
+
+
 def small_talk(text: str) -> str | None:
     """Greetings, thanks, "ok": answered instantly (no AI needed for these). "Good morning" is left for the
     morning briefing and "hey Roxxe" for bringing Roxxe out."""
@@ -396,6 +411,20 @@ class Orchestrator:
         fast = bool(self.deps.link.connected and self.deps.link.capabilities.get("cpu_only"))
         self.deps.memory.lexical = fast  # no separate memory model to compete for memory (see memory._embed)
         return fast
+
+    @property
+    def smart_on(self) -> bool:
+        """Smart mode is on and its brain is on this (processor-only) Mac: it takes explanations, writing and puzzles."""
+        return self.fast and bool((self.deps.link.capabilities.get("models") or {}).get("smart"))
+
+    def _smart_system(self) -> str:
+        out = think.SMART_SYSTEM.format(name=self.deps.db.get_setting("assistant_name", "") or "Roxxe",
+                                        today=dt.date.today().strftime("%B %-d, %Y"))
+        c = team.info(self.deps.db)
+        if c.get("role") and business.is_on(self.deps.db):  # Roxxe for Business: say who it works for (a few words)
+            out += (f" You are the work assistant for {c.get('company_name') or 'a small business'}. Be practical and "
+                    "specific. Never invent prices, refunds, policies or promises: put unknown details in [brackets].")
+        return out
 
     # ---- conversations -------------------------------------------------------------------
     def _new_conversation(self, first_text: str) -> int:
@@ -484,12 +513,13 @@ class Orchestrator:
         except OSError:
             base = "You are Roxxe, a friendly private AI assistant."
         name = self.deps.db.get_setting("assistant_name", cfg.assistant_name)
-        parts = [base.replace("{name}", name)]
+        work = self._business_prompt(name, base)
+        parts = [work or base.replace("{name}", name)]
         if backend_source == "pi":
             parts.append(FALLBACK_NOTE)
         if has_tools:
             parts.append(TOOL_RULES)
-        if self.fast:
+        if self.fast and not work:
             parts.append("Keep every answer short: one to three sentences, unless the user asks for more detail.")
         style = self.deps.db.get_setting("style", None)
         if style in assist.STYLES:
@@ -497,9 +527,60 @@ class Orchestrator:
         elif isinstance(style, str) and style.startswith("custom:"):
             parts.append(f"Your style (chosen by the user, for fun): talk like {style[7:]}. Keep the facts just as "
                          "accurate and the answers just as useful.")
-        parts.append("Each user message may start with a <context> block (time, memories, screen). "
-                     "Use it when relevant; never repeat it back.")
+        if not work:
+            parts.append("Each user message may start with a <context> block (time, memories, screen). "
+                         "Use it when relevant; never repeat it back.")
         return "\n\n".join(parts)
+
+    def _work_route(self, text: str, route: str, conv_id) -> str:
+        """Roxxe for Business: work writing and business advice get the work brief and room for a whole answer, and a
+        quick "make it friendlier" right after one is about that piece (it gets the piece to change)."""
+        if route not in ("chat", "explain", "fact", "create", "format", "followup", "personal") or \
+                not team.info(self.deps.db).get("role") or not business.is_on(self.deps.db):
+            return route
+        last = getattr(self, "_work_last", {})
+        if think.is_work(text) or (think.WORK_FOLLOW.search(text or "") and last.get(conv_id, 0) > time.time() - 1800):
+            if conv_id is not None:
+                last[conv_id] = time.time()
+                self._work_last = last
+            return "work"
+        return route
+
+    def _personality_text(self) -> str:
+        try:
+            return self.deps.cfg.system_prompt_path.read_text()
+        except OSError:
+            return ""
+
+    def _business_prompt(self, name: str, base: str) -> str:
+        """Roxxe for Business: a short work-assistant brief that knows the company and who's asking. Short on purpose:
+        on a processor-only Mac every word is read before the first word comes out, and it never changes between
+        questions, so it's read once and then remembered (the first words come in about a second). A personality the
+        person wrote themselves in Settings > Personality wins."""
+        db = self.deps.db
+        c = team.info(db)
+        if not c.get("role") or not business.is_on(db):
+            return ""
+        try:
+            default_lines = set(_STOCK_PERSONALITY.splitlines())
+            if _STOCK_PERSONALITY and set(l for l in base.splitlines() if l.strip()) - default_lines:
+                return ""  # they changed it: keep theirs
+        except Exception:  # noqa: BLE001
+            pass
+        company = c.get("company_name") or "the company"
+        who = c.get("your_name") or "a team member"
+        job = c.get("job_role") or ""
+        brief = business.WORK_PROMPT.format(name=name, company=company, who=who,
+                                            job=f" ({job})" if job and job != "Other" else "")
+        try:
+            from . import hub
+
+            rules = hub.company_rules(db)  # the owner's company AI rules: every Roxxe on the team follows them
+        except Exception:  # noqa: BLE001
+            rules = ""
+        if rules:
+            brief += f"\n\nCompany rules from {company} (always follow these):\n{rules[:1500]}"
+        return brief
 
     async def _refresh_live(self, conv_id) -> None:
         """Ask the computer what's going on right now (fast, local). Kept in the conversation's state."""
@@ -707,8 +788,14 @@ class Orchestrator:
                     r"hbu|how\s+you\s+doin|how\s+u\s+doin)\s*[?!.]*$", text, re.I):
             text = "hi, how are you?"  # "yo what's good" is a greeting, not a question about food
         text = dialect.clean_command(text)  # "yo bet lowkey play some drake fr" -> "play some drake"
+        from .steps import drop_send_it
+
+        text = drop_send_it(text)  # "email Mr Lee ... and send it": one job, and you see the email first
         self._turn_text = text
-        if not getattr(state, "nested", False):
+        from . import ailicense
+
+        in_license = not incognito_key and ailicense.active(deps.db)  # an answer to the AI License course: never split
+        if not getattr(state, "nested", False) and not in_license:
             steps = think.split_steps(text)
             # several things, and at least one needs more than a quick command: do them one after another
             from . import agent as _agent
@@ -755,7 +842,7 @@ class Orchestrator:
             text = last_cmd[0]  # a follow-up to the last command ("skip" ... "this one too"): do it again
             self._turn_text = text
         plan_offer = self.__dict__.setdefault("_plan_offer", {}).pop(conversation_id or 0, None)
-        if plan_offer and imagine.YES.match(text) and not getattr(state, "nested", False):
+        if plan_offer and imagine.YES.match(text) and not getattr(state, "nested", False) and not in_license:
             return await self._start_plan(plan_offer, send=send, conversation_id=conversation_id,
                                           incognito_key=incognito_key, state=state)
 
@@ -764,7 +851,31 @@ class Orchestrator:
         quick: Reply | None = None  # "remember X" / "forget X" are answered instantly, without the AI model
         await self._refresh_live(conversation_id)  # what's going on right now (focus timer, music, front app...)
         m_rem, m_forget = REMEMBER_RE.match(text), FORGET_RE.match(text)
-        if m_rem and not incognito:
+        if not incognito:
+            # the AI License course ("start my AI license", its drills and test): their own words, before anything else
+            quick = await ailicense.handle(self, self._orig_text or text, send, conversation_id)
+        if quick is None and not incognito and not in_license:
+            from . import hub  # the Team Hub in words: announce, catch me up, tasks, handbook questions
+
+            try:
+                said = await hub.chat(self, self._orig_text or text)
+            except Exception:  # noqa: BLE001
+                log.warning("team hub chat", exc_info=True)
+                said = None
+            if said:
+                quick = Reply(said)
+                quick.no_rules = True
+        if quick is None and not incognito:
+            from . import business
+
+            gated = business.gate(deps.db, text)  # Roxxe for Business: a hidden personal feature, or a feature switch
+            if gated:
+                quick = Reply(gated[0])
+                if gated[1] and hasattr(deps, "push_settings_to_pc"):
+                    await deps.push_settings_to_pc()
+        if quick is not None:
+            pass
+        elif m_rem and not incognito:
             if perms.enabled("memory_saving"):
                 res = await deps.memory.add_fact(m_rem.group(1).strip().rstrip("."), "other", 1.0, "chat",
                                                  f"conversation:{conversation_id}", explicit=True)
@@ -782,6 +893,20 @@ class Orchestrator:
             await send({"type": "memory_forgotten", "facts": removed})
             quick = Reply(f"Done. I forgot {len(removed)} thing{'s' if len(removed) != 1 else ''}." if removed
                           else "I didn't have anything like that saved.")
+
+        if quick is None and not incognito:
+            from . import extras as _extras
+
+            # "that's wrong, it's 1969", or a question they corrected before: first, in their own words
+            quick = await _extras.correction(self, text, conversation_id)
+
+        hard = think.think_hard(text) if quick is None else None
+        if hard is not None:  # "think hard: ..." or "think harder" about the last question: step by step, then checked
+            hard = hard or ("" if incognito else self._question_before(conversation_id, text))
+            quick = (await self._reason(hard, send, hard=True) if hard else
+                     Reply("Sure. What should I think about? Say \u201cthink hard\u201d and then your question."))
+            if quick is None:
+                quick = Reply("I couldn't work that one out, sorry. Try asking it again with the key details.")
 
         if quick is None:
             sc = self._shortcut(text)  # "when I say 'work setup', open slack, mail and calendar" / "work setup"
@@ -827,6 +952,7 @@ class Orchestrator:
                 log.exception("recall failed")
 
         state.route = think.classify(text, follow_up=bool(typed_in))  # how much thinking this needs (see think.py)
+        state.route = self._work_route(text, state.route, conversation_id)
         from . import intent as _intent
 
         asking = _intent.is_ask(text)  # a question or words for the chat: nothing may act on the screen for it
@@ -1031,7 +1157,7 @@ class Orchestrator:
             if follow:
                 point_note = Reply(follow)
         if not getattr(state, "route", None):
-            state.route = think.classify(text, follow_up=bool(typed_in))
+            state.route = self._work_route(text, think.classify(text, follow_up=bool(typed_in)), conversation_id)
         if point_note is None:
             exact = think.days_until(text) or think.convert_units(text)  # exact, never the AI's guess
             if exact:
@@ -1042,6 +1168,8 @@ class Orchestrator:
             clock = think.time_in(text)  # "what time is it in tokyo": the clock knows, the AI doesn't
             if clock:
                 point_note = Reply(clock)
+        if point_note is None and backend.source == "pc" and self.smart_on and think.is_study(text):
+            point_note = await self._reason(text, send, conversation_id)  # maths, science, logic: the smart brain
         if point_note is None and backend.source == "pc" and state.route == "word_problem":
             point_note = await self._solve_word_problem(text, send)  # the calculator does the arithmetic
         if point_note is None and backend.source == "pc" and state.route == "current":
@@ -1136,13 +1264,14 @@ class Orchestrator:
                 grounded = ground_on_screen(answer, screen["raw"])  # no buttons or boxes that aren't really there
                 if grounded != answer:
                     answer = final_text = grounded
-        rules = formatrules.parse(self._orig_text or text) if answer and not state.cancel.is_set() else {}
+        rules = formatrules.parse(self._orig_text or text) if answer and not state.cancel.is_set() \
+            and not getattr(point_note, "no_rules", False) else {}
         if rules:  # "only yes or no", "exactly 3, one per line", "all capitals": make sure the answer obeys
             fixed = formatrules.fix(answer, rules)
             problems = formatrules.check(fixed, rules)
             if problems and deps.link.connected:
                 try:
-                    again = await asyncio.wait_for(self._small_model(
+                    again = await self._wait_model(self._small_model(
                         formatrules.reask_prompt(self._orig_text or text, fixed, problems), 300, role="medium"), 40)
                     again = formatrules.fix(again, rules)
                     if again and len(formatrules.check(again, rules)) < len(problems):
@@ -1286,7 +1415,7 @@ class Orchestrator:
             await send({"type": "tool", "name": "click", "status": "running", "caption": "Planning the steps"})
             tools = "\n".join(f"- {k}: {v}" for k, v in agent.TOOLS.items())
             try:
-                raw = await asyncio.wait_for(self._small_model(agent.PLAN_PROMPT.format(tools=tools, request=t), 450,
+                raw = await self._wait_model(self._small_model(agent.PLAN_PROMPT.format(tools=tools, request=t), 450,
                                                                fmt=agent.PLAN_SCHEMA), 90)
             except Exception:  # noqa: BLE001
                 raw = ""
@@ -1524,8 +1653,14 @@ class Orchestrator:
             return await self._call_alerts(alert, send)
         if backend.source != "pc":
             return None
+        from . import homework_boxes as _hb
+
+        ready = self.__dict__.get("_hw_ready")
+        if ready and time.time() - ready["at"] < 1800 and _hb.THEM_IN.match(text):  # "fill them in", after seeing them
+            return await self._fill_boxes(ready, send)
         hw = imagine.parse_homework(text)
         if hw:
+            hw["fill"] = _hb.fill_now(text)
             return await self._homework(hw, send)
         if imagine.is_goal(text) and not self._really_a_command(text):
             return await self._make_plan(text, send, conv)
@@ -1635,7 +1770,7 @@ class Orchestrator:
         await send({"type": "tool", "name": "click", "status": "running", "caption": "Designing your bot"})
         spec = bots.guess(text)
         try:
-            raw = await asyncio.wait_for(self._small_model(bots.SPEC_PROMPT.format(text=text[:400]), 220, role="medium",
+            raw = await self._wait_model(self._small_model(bots.SPEC_PROMPT.format(text=text[:400]), 220, role="medium",
                                                            fmt=bots.SPEC_SCHEMA), 60)
             got = json.loads(raw) if raw and raw.strip().startswith("{") else {}
             if isinstance(got, dict) and str(got.get("job") or "").strip():
@@ -1811,7 +1946,7 @@ class Orchestrator:
 
     async def _bot_json(self, prompt: str, schema: dict, tokens: int = 260) -> dict:
         try:
-            raw = await asyncio.wait_for(self._small_model(prompt, tokens, role="medium", fmt=schema), 60)
+            raw = await self._wait_model(self._small_model(prompt, tokens, role="medium", fmt=schema), 60)
             got = json.loads(raw) if raw and raw.strip().startswith("{") else {}
             return got if isinstance(got, dict) else {}
         except Exception:  # noqa: BLE001
@@ -2193,7 +2328,7 @@ class Orchestrator:
         place = (mr.group("p").strip() if mr and mr.group("p") else "")
         if not role or role.lower() in ("me", "jobs", "some jobs"):
             try:
-                d = json.loads(await asyncio.wait_for(self._small_model(jobs.ROLE_PROMPT.format(resume=resume[:3000]), 60,
+                d = json.loads(await self._wait_model(self._small_model(jobs.ROLE_PROMPT.format(resume=resume[:3000]), 60,
                                                                         role="medium", fmt="json"), 40))
                 role, place = str(d.get("role", "")).strip(), place or str(d.get("place", "")).strip()
             except Exception:  # noqa: BLE001
@@ -2489,12 +2624,15 @@ class Orchestrator:
         lang, what, task = coding.details(text)
         web = kind == "web"
         await send({"type": "token", "text": f"*Writing {('a one-page ' + what) if web else ('the ' + lang + ' ' + what)}"
-                                             f"{' (about a minute: I write it, then check every button works)' if web else ''}"
+                                             f"{' (about a minute: I write it, then check the code)' if web else ''}"
                                              "\u2026*\n\n"})
         small = not web and coding.is_small(text)
+        if web and coding.is_tiny_page(text):
+            small, prompt = True, coding.TINY_WEB_PROMPT.format(task=task)
         if small:  # "a program that counts to 10": short, plain code a beginner can read, from the quick model
-            prompt = coding.SIMPLE_PROMPT.format(task=task, lang=lang)
-            reply = await self._small_model(prompt, 600, role="medium", show=send)
+            if not web:
+                prompt = coding.SIMPLE_PROMPT.format(task=task, lang=lang)
+            reply = await self._small_model(prompt, 900 if web else 600, role="medium", show=send)
         else:
             prompt = coding.WRITE_PROMPT.format(what=f"a {what}", task=task, lang=lang,
                                                 extra=coding.WEB_EXTRA if web else "")
@@ -2528,11 +2666,11 @@ class Orchestrator:
             else:
                 note = "\n\n\u2705 Checked: no mistakes in the code."
         elif code and (web or tag in ("html", "js", "javascript")):
-            code = coding.trim_repeats(code)
+            code = coding.fix_consts(coding.trim_repeats(code))
             err = await asyncio.to_thread(coding.js_error, code)
-            if not err and web and not re.search(r"<script(?![^>]*\bid=[\"']roxxe-)[^>]*>\s*\S", code, re.I):
-                err = ("the page has no JavaScript, so nothing works. Add the <script> that makes every button and "
-                       "feature work")
+            if not err and web and not coding.has_script(code):
+                err = ("the page has no JavaScript inside it, so nothing works (a separate .js file doesn't exist). "
+                       "Add the <script> that makes every button and feature work")
             undefined = coding.undefined_handlers(code) if not err else []
             if undefined:
                 err = ("buttons/forms call functions the script never defines: " + ", ".join(undefined)
@@ -2546,15 +2684,21 @@ class Orchestrator:
                 await send({"type": "token", "text": f"\n\n*Found a mistake in the JavaScript ({err}); fixing it\u2026*\n\n"})
                 fixed = await self._small_model(coding.FIX_PROMPT.format(code=code, ask=f"It has this error: {err}. Fix it"),
                                                 1800, role="code", show=send)
-                _, code2 = coding.code_block(fixed)
+                code2 = coding.fix_consts(coding.code_block(fixed)[1])
                 if code2 and not await asyncio.to_thread(coding.js_error, code2) and not coding.missing_ids(code2) \
-                        and not coding.undefined_handlers(code2):
+                        and (not web or coding.has_script(code2)) and not coding.undefined_handlers(code2):
                     code = code2
                     note = "\n\n\u2705 Fixed and checked: no mistakes in the JavaScript."
                 else:
                     note = "\n\n(Heads up: I couldn't fully fix a mistake in it.)"
             else:
                 note = "\n\n\u2705 Checked: the page is complete and its JavaScript has no mistakes."
+        if code and web:
+            was = code
+            code, tried = await self._try_and_fix(code, send)
+            if code != was:  # the chat keeps the version that works: "now make it blue" starts from that one
+                reply = re.sub(r"```[\w+#-]*\s*\n.*?```", lambda m: f"```html\n{code}\n```", reply, count=1, flags=re.S)
+            note = tried or note  # really tried beats "the code looks right"
         if code:
             ext = "html" if web or tag == "html" else {"python": "py", "py": "py", "javascript": "js", "js": "js",
                                                         "bash": "sh", "shell": "sh", "sh": "sh"}.get(tag or lang.lower(), "txt")
@@ -2567,8 +2711,10 @@ class Orchestrator:
             else:
                 step["open"] = False
             try:
-                await self.deps.link.request("skills", "run", {"plan": [step], "summary": f"Save {name}",
-                                                               "preapproved": True}, timeout=30)
+                res = await self.deps.link.request("skills", "run", {"plan": [step], "summary": f"Save {name}",
+                                                                     "preapproved": True}, timeout=30)
+                real = re.search(r"(?:saved|made) (.+?) in Documents/Roxxe", str(((res or {}).get("steps") or [{}])[0]))
+                name = real.group(1) if real else name  # "page (2).html" when there was one already
                 note += (f"\n\nSaved as **Documents/Roxxe/{name}**" +
                          (" and opened it in Safari." if ext == "html" else ". (I didn't run it: you decide.)"))
             except PcError as exc:
@@ -2577,6 +2723,45 @@ class Orchestrator:
         r = Reply(reply + note)
         r.streamed = True
         return r
+
+    async def _try_page(self, code: str) -> dict:
+        """Open the page out of sight on the Mac and press its buttons (pagecheck.py)."""
+        from . import coding
+
+        try:
+            return await self.deps.link.request("mac", "try_page", {"html": coding.add_base(code)}, timeout=45)
+        except Exception:  # noqa: BLE001 - an older Mac app, or no web view: the page was still checked by reading it
+            return {"ok": False}
+
+    async def _try_and_fix(self, code: str, send) -> tuple[str, str]:
+        """(the page, what to tell them). Presses every button; if something's broken in a short page the bigger
+        brain gets a go at fixing it, and a fix is only kept when it really has fewer problems."""
+        from . import coding
+
+        await send({"type": "token", "text": "\n\n*Trying out the page\u2026*"})
+        got = await self._try_page(code)
+        if not got.get("ok"):
+            return code, ""
+        problems, fixed_any = list(got.get("problems") or []), False
+        if problems and len(code) <= coding.FIXABLE:
+            await send({"type": "token", "text": f"\n\n*Found a problem ({problems[0][:120]}); fixing it (this can take "
+                                                  "a few minutes)\u2026*\n\n"})
+            try:
+                out = await self._small_model(coding.PAGE_FIX_PROMPT.format(
+                    code=code, problems="\n".join(f"- {p}" for p in problems)), 2200, role="big", show=send)
+            except (PcError, BackendUnavailable):
+                out = ""
+            new = coding.fix_consts(coding.code_block(out)[1])
+            again = await self._try_page(new) if new and coding.has_script(new) else {}
+            if again.get("ok") and again.get("buttons") and len(again.get("problems") or []) < len(problems):
+                code, problems, fixed_any = new, list(again.get("problems") or []), True
+        if problems:
+            return code, ("\n\n(Heads up: I tried the page and couldn't fix everything: "
+                          + "; ".join(problems[:3])[:300] + ".)")
+        if not got.get("buttons"):
+            return code, "\n\n\u2705 I opened the page and it loads without mistakes."
+        return code, "\n\n\u2705 I tried the page: every button does something" + (
+            ", after I fixed a problem." if fixed_any else " and there are no errors.")
 
     async def _screen_material(self) -> tuple[str, str]:
         """(title, text) of what they're looking at: the document's exact text, else the web page, else what's on
@@ -2624,7 +2809,7 @@ class Orchestrator:
         await send({"type": "token", "text": f"*Making {n} {'flashcards' if kind == 'flashcards' else 'questions'} from "
                                              f"\u201c{title[:60]}\u201d (about half a minute)\u2026*\n\n"})
         try:
-            raw = await asyncio.wait_for(self._small_model(study.CARDS_PROMPT.format(n=n, title=title,
+            raw = await self._wait_model(self._small_model(study.CARDS_PROMPT.format(n=n, title=title,
                                                                                     text=material[:6000]),
                                                            120 * n // 2 + 200, role="medium",
                                                            fmt=study.CARDS_SCHEMA), 180)
@@ -2674,7 +2859,7 @@ class Orchestrator:
             why = ""
             if ok is None:
                 try:
-                    raw = await asyncio.wait_for(self._small_model(study.GRADE_PROMPT.format(q=card["q"], a=card["a"],
+                    raw = await self._wait_model(self._small_model(study.GRADE_PROMPT.format(q=card["q"], a=card["a"],
                                                                                             s=text[:300]), 60,
                                                                    role="medium", fmt=study.GRADE_SCHEMA), 30)
                     d = json.loads(raw)
@@ -2830,6 +3015,9 @@ class Orchestrator:
 
         if not followup.needs_context(text) or _intent.kind(text) == "do":
             return text
+        if think.WORK_FOLLOW.search(text or "") and getattr(self, "_work_last", {}).get(conv, 0) > time.time() - 1800:
+            return text  # "make it friendlier" about a work piece: answered with the piece itself (no rewrite needed, and
+            # rewriting it made the model forget its work brief: ~30 s to re-read it on this Mac)
         hist = self._history(conv, incognito_key)
         if hist and hist[-1].get("role") == "user":
             hist = hist[:-1]  # the message being answered (already saved)
@@ -2837,7 +3025,7 @@ class Orchestrator:
         if not prompt:
             return text
         try:
-            out = await asyncio.wait_for(self._small_model(prompt, 60, role="medium"), 25)
+            out = await self._wait_model(self._small_model(prompt, 60, role="medium"), 25)
         except Exception:  # noqa: BLE001 - keep their words
             return text
         new = followup.clean(out, text)
@@ -2879,7 +3067,7 @@ class Orchestrator:
             if want:
                 subject = pictures.subject_from_ask(question)
             else:
-                raw = await asyncio.wait_for(self._small_model(
+                raw = await self._wait_model(self._small_model(
                     pictures.JUDGE.format(q=question[:300], a=answer[:400].replace("\n", " ")), 60, role="small",
                     fmt=pictures.JUDGE_SCHEMA), 15)
                 subject = pictures.parse_judge(raw)
@@ -2893,6 +3081,10 @@ class Orchestrator:
         except Exception:  # noqa: BLE001  (no picture is fine; the answer is already there)
             log.info("no picture for %r", question[:60], exc_info=True)
             return None
+
+    async def _wait_model(self, answer, seconds: float):
+        """Wait for the AI model, but not forever (longer when the Mac says it's running a big, slow one)."""
+        return await asyncio.wait_for(answer, seconds * float(self.deps.link.capabilities.get("patience") or 1))
 
     async def _small_model(self, prompt: str, n: int = 300, role: str = "medium", fmt=None, show=None) -> str:
         out = []
@@ -2925,7 +3117,7 @@ class Orchestrator:
             for topic in alert.get("topics", []) + [w for w in alert["words"] if len(w.split()) == 1 and w.isalpha()
                                                      and len(alert["words"]) <= 3]:
                 try:  # a topic: also listen for the other words people use for it
-                    more = await asyncio.wait_for(self._small_model(imagine.RELATED_PROMPT.format(t=topic), 30,
+                    more = await self._wait_model(self._small_model(imagine.RELATED_PROMPT.format(t=topic), 30,
                                                                     role="small"), 8)
                     words += [w.strip().lower() for w in more.split(",") if 1 < len(w.strip()) < 25][:4]
                 except Exception:  # noqa: BLE001
@@ -2951,7 +3143,7 @@ class Orchestrator:
         deps = self.deps
         self._hw_items = []
         await send({"type": "tool", "name": "click", "status": "running", "caption": "Reading your homework"})
-        quiz = None if hw.get("only") else await self._quiz(send)  # a quiz page: choices to pick, not lines to write
+        quiz = None if hw.get("only") else await self._quiz(send, hw.get("fill", False))  # a quiz page: choices to pick, not lines to write
         if quiz is not None:
             return quiz
         doc = {}
@@ -3015,7 +3207,7 @@ class Orchestrator:
                     + "Working them out (this takes about half a minute)\u2026\n\n"})
         lines = []
         try:
-            raw = await asyncio.wait_for(self._small_model(imagine.HOMEWORK_JSON_PROMPT.format(text=page[:5000]), 1200,
+            raw = await self._wait_model(self._small_model(imagine.HOMEWORK_JSON_PROMPT.format(text=page[:5000]), 1200,
                                                            role="medium", fmt=imagine.HOMEWORK_SCHEMA), 150)
             lines = imagine.homework_lines(raw)
             # every question on the page gets an answer, even ones the model skipped
@@ -3064,29 +3256,52 @@ class Orchestrator:
             answers = await self._small_model(imagine.HOMEWORK_PROMPT.format(text=page[:5000]), 900, show=send)
         return await self._deliver_homework(hw, doc, answers, send)
 
-    async def _quiz(self, send) -> "Reply | None":
-        """A practice quiz on a web page: read each question and its choices, work out each answer (the math engine
-        for math, a quick web check for facts), show them, then pick/type them on the page after asking. Never
-        submits: the student checks and presses Submit. None = the page in front isn't a quiz."""
+    async def _quiz(self, send, fill: bool = False) -> "Reply | None":
+        """Homework or a quiz on a web page: read each question with its own answer box or choices, work out each answer
+        (the calculator for algebra, a quick web check for some choices), show them, then type/pick them on the page.
+        "Do my homework" (fill) puts them straight in; "help me with it" asks first. Never over what the student wrote,
+        never submits. None = the page in front has nothing like that (a document or PDF: the other ways)."""
+        from . import homework as _hw
+        from . import homework_boxes as _hb
+
         deps = self.deps
         try:
-            res = await deps.link.request("mac", "read_quiz", {}, timeout=30)
+            res = await deps.link.request("mac", "read_quiz", {}, timeout=60)
         except PcError:
             return None
-        qs = [q for q in (res.get("questions") or []) if q.get("question")]
+        title = str(res.get("title") or "")
+        if _hw.is_chat_app("", title):
+            return None
+        qs = [q for q in (res.get("questions") or []) if q.get("question") and (
+            q.get("kind") != "field" or q.get("ask", True))]
+        already = [q for q in qs if q.get("filled")]  # the student wrote something there: leave it alone
+        qs = [q for q in qs if not q.get("filled")]
         choice = [q for q in qs if q.get("kind") in ("single", "multi", "select")]
-        if not choice or (len(qs) < 2 and len(choice[0].get("options") or []) < 2):
-            return None  # no real choices to pick: a worksheet (the normal homework way)
+        if already and not qs:
+            await send({"type": "tool", "name": "click", "status": "done"})
+            return Reply(f"Every answer box on this page already has something in it ({len(already)}), so I didn't change "
+                         "anything. Clear a box and ask again if you want me to redo it.")
+        boxes = [q for q in qs if q.get("kind") == "field"]
+        if not choice and (not boxes or (len(boxes) == 1 and int(res.get("loose") or 0) >= 2)):
+            return None  # nothing to fill in, or one big box under a whole list of questions: the worksheet way
+        if choice and not boxes and len(choice) < 2 and len(choice[0].get("options") or []) < 2:
+            return None
         from .websearch import web_search
 
-        await send({"type": "tool", "name": "click", "status": "running", "caption": "Working out the quiz"})
-        await send({"type": "token", "text": f"This is a quiz with {len(qs)} question{'s' if len(qs) != 1 else ''}. "
-                    "Working through them one at a time…\n\n"})
+        await send({"type": "tool", "name": "click", "status": "running", "caption": "Working out the answers"})
+        await send({"type": "token", "text": f"I found {len(qs)} question{'s' if len(qs) != 1 else ''} to answer"
+                    + (f" ({len(already)} already done)" if already else "") + ". Working through them one at a time…\n\n"})
         web_ok = deps.permissions.enabled("web_search")
         answers, shown = [], []
+        passage = str(res.get("passage") or "")
+        unsure: list[str] = []
         for q in qs:
+            if self._cancelled():
+                return Reply("Stopped. I didn't type anything.")
             n, text, kind = q["n"], q["question"], q.get("kind")
+            await send({"type": "tool", "name": "click", "status": "running", "caption": f"Question {len(shown) + 1} of {len(qs)}"})
             hint = ""
+            have = len(answers)
             if kind == "select" and q.get("options"):
                 kind = "single"  # a drop-down whose choices I could read: same as picking one choice
             if kind in ("single", "multi") and q.get("options"):
@@ -3113,8 +3328,8 @@ class Orchestrator:
                     choices="\n".join(f"- {o}" for o in q["options"]), hint=hint)
                 pick, why = [], ""
                 try:
-                    raw = await asyncio.wait_for(self._small_model(prompt, 160, role="medium",
-                                                                   fmt=imagine.QUIZ_CHOICE_SCHEMA), 60)
+                    raw = await self._wait_model(self._small_model(prompt, 160, role="big",
+                                                                   fmt=imagine.QUIZ_CHOICE_SCHEMA), 90)
                     data = json.loads(raw)
                     pick = [str(x) for x in (data.get("choose") or []) if str(x).strip()]
                     why = str(data.get("why") or "").strip()
@@ -3124,6 +3339,14 @@ class Orchestrator:
                                                for o in q["options"])] or pick
                 if not many:
                     pick = pick[:1]
+                if pick and not many and not (exact and exact.get("answer")):
+                    best, sure = await self._second_opinion(text + "\nChoices: " + " / ".join(o[:120] for o in q["options"]),
+                                                            title, "Pick one of the choices", passage, pick[0])
+                    if not sure:
+                        unsure.append(str(n))
+                    real = [o for o in q["options"] if _hb.same(best, o)] if best != pick[0] else []
+                    if len(real) == 1:
+                        pick, why = real, ""
                 if pick:
                     answers.append({"n": n, "choose": pick})  # (a drop-down too: the Mac picks it by its text)
                     shown.append(f"{n}. {text[:110]}\n   → **{', '.join(pick)}**" + (f"  ({why[:120]})" if why else ""))
@@ -3136,56 +3359,90 @@ class Orchestrator:
                     answers.append({"n": n, "choose": [ans]})
                     shown.append(f"{n}. {text[:110]}\n   → **{ans}** (from the drop-down)")
             else:
-                if q.get("big"):
-                    length = "one or two sentences" if re.search(r"\b(?:one|two|1|2)\s+sentences?\b", text, re.I) \
-                        else "three or four sentences"
+                big = bool(q.get("big")) and not re.search(r"^(?:which|who|when|where|what\s+(?:is|was|year))\b.{0,60}\?$", text, re.I)
+                ans = "" if big else _hb.calculator(text)  # algebra: the calculator, not a guess
+                if not ans:
                     try:
-                        ans = (await asyncio.wait_for(self._small_model(
-                            imagine.QUIZ_ESSAY_PROMPT.format(q=text[:600], length=length), 220, role="medium"), 60)).strip()
-                    except Exception:  # noqa: BLE001
-                        ans = ""
-                else:
-                    ans = ""
-                    try:  # math first: the calculator, not a guess
-                        from . import mathsolve
-
-                        exact = mathsolve.solve(text)
-                        ans = str(exact["answer"]) if exact and exact.get("answer") else ""
-                    except Exception:  # noqa: BLE001
-                        ans = ""
-                    ans = ans or await self._fact_check_answer(text)
+                        asked = _hb.in_sentence(text, [(x.get("q", ""), x.get("text", "")) for x in answers])
+                        raw = await self._wait_model(self._small_model(_hb.prompt(asked, title, str(q.get("told") or ""), passage, big),
+                                                                       220 if big else 60, role="big"), 120)
+                        ans = _hb.tidy(raw, asked, big)
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning("homework box failed: %s", exc)
+                    if ans and not big:
+                        ans, sure = await self._second_opinion(asked, title, str(q.get("told") or ""), passage, ans)
+                        if not sure:
+                            unsure.append(str(n))
+                if big:
+                    ans = _hw.whole_sentences(ans)
                 if ans:
-                    answers.append({"n": n, "text": ans})
-                    shown.append(f"{n}. {text[:110]}\n   → **{ans}**")
-            if shown:
+                    answers.append({"n": n, "text": ans, "q": text})
+                    shown.append(f"{n}. {text[:160]}\n   → **{ans}**")
+            if len(answers) > have:
                 await send({"type": "token", "text": shown[-1] + "\n\n"})
         await send({"type": "tool", "name": "click", "status": "done"})
         if not answers:
-            return Reply("I could read the quiz but couldn't work out the answers, sorry.")
-        decision = await deps.broker.ask(send, "Fill in these answers on the quiz?",
-                                         f"{len(answers)} answers: I pick the choices and type the short answers. "
-                                         "I won't press Submit.", allow_task=False)
-        if decision not in ("once", "task"):
-            r = Reply("Okay, I didn't touch the quiz. The answers are above.")
-            await send({"type": "token", "text": str(r)})
-            r.streamed = True
-            return r
-        await send({"type": "tool", "name": "click", "status": "running", "caption": "Filling in the quiz"})
+            return Reply("I could read the questions but couldn't work out the answers, sorry.")
+        ready = {"at": time.time(), "pid": res.get("pid") or 0, "answers": answers, "shown": shown, "total": len(qs),
+                 "unsure": unsure, "title": title}
+        self._hw_ready = ready
+        if not fill:
+            decision = await deps.broker.ask(send, "Fill in these answers?",
+                                             f"{len(answers)} answers: I pick the choices and type the rest in their boxes. "
+                                             "I won't press Submit.", allow_task=False)
+            if decision not in ("once", "task"):
+                msg = ("Okay, I didn't type anything. The answers are above. If you want them in their boxes, say "
+                       "\u201cfill them in\u201d.")
+                await send({"type": "token", "text": msg})
+                r = Reply("\n\n".join(shown) + "\n\n" + msg)
+                r.streamed = True
+                return r
+        return await self._fill_boxes(ready, send)
+
+    async def _second_opinion(self, q: str, title: str, told: str, passage: str, ans: str) -> tuple[str, bool]:
+        """(the answer, were both brains sure). The smart brain answers too; if they differ, it's worked out in steps."""
+        from . import homework_boxes as _hb
+
+        if not self.smart_on:
+            return ans, True
         try:
-            done = await deps.link.request("mac", "answer_quiz", {"pid": res.get("pid") or 0, "answers": answers},
-                                           timeout=240)
+            raw = await self._wait_model(self._small_model(_hb.prompt(q, title, told, passage, False), 60, role="smart"), 120)
+            other = _hb.tidy(raw, q, False)
+            if not other or _hb.same(ans, other):
+                return ans, True
+            raw = await self._wait_model(self._small_model(_hb.decide_prompt(q, title, told, ans, other), 260, role="smart"), 180)
+            if not re.search(r"answer\W*:", raw, re.I):
+                return ans, False
+            return _hb.tidy(think.final_answer(raw), q, False) or ans, False
+        except Exception as exc:  # noqa: BLE001 - only a double-check
+            log.info("second opinion failed: %s", exc)
+            return ans, True
+
+    async def _fill_boxes(self, ready: dict, send) -> "Reply":
+        """Type/pick the worked-out answers on the page, each in its own box. Never presses Submit."""
+        self._hw_ready = None
+        await send({"type": "tool", "name": "click", "status": "running", "caption": "Typing each answer in its box"})
+        try:
+            done = await self.deps.link.request("mac", "answer_quiz", {"pid": ready["pid"], "title": ready.get("title", ""),
+                                                                        "answers": ready["answers"]},
+                                                timeout=240)
         except PcError as exc:
             done = {"answered": 0, "why": str(exc)}
         await send({"type": "tool", "name": "click", "status": "done"})
-        n = int(done.get("answered") or 0)
-        missed = done.get("missed") or []
-        msg = (f"Done: I filled in {n} of {len(qs)} answer{'s' if len(qs) != 1 else ''} on the quiz."
+        n, missed = int(done.get("answered") or 0), done.get("missed") or []
+        why = str(done.get("why") or "")
+        msg = (f"Done: I filled in {n} of {ready['total']} answer{'s' if ready['total'] != 1 else ''}, each in its own spot."
                + (f" I couldn't fill in question{'s' if len(missed) != 1 else ''} {', '.join(missed[:8])}: "
-                  "those answers are above." if missed else "")
+                  "those answers are above." if missed else "") + (f" ({why[0].upper() + why[1:]}. Say \u201cfill them in\u201d and I'll do the rest.)" if why else "")
+               + (f" I wasn't sure about number{'s' if len(ready['unsure']) != 1 else ''} {', '.join(ready['unsure'])}, so "
+                  "check that first." if ready.get("unsure") else "")
                + " I didn't press Submit. Read them over, change anything you think is wrong, and submit it yourself."
-               if n else f"I worked out the answers (above) but couldn't fill them in ({done.get('why') or 'the page didn\'t let me'}).")
+               if n else f"I worked out the answers (above) but couldn't fill them in ({done.get('why') or 'the page didn\'t let me'}). "
+               "Open the homework page again and say \u201cfill them in\u201d.")
+        if not n or (missed and why):
+            self._hw_ready = ready  # (boxes already filled are left alone) still worked out: no need to do it all again
         await send({"type": "token", "text": msg})
-        r = Reply("\n\n".join(shown) + "\n\n" + msg)
+        r = Reply("\n\n".join(ready["shown"]) + "\n\n" + msg)
         r.streamed = True
         return r
 
@@ -3270,11 +3527,11 @@ class Orchestrator:
                                               how=_hw.HOW.get(kind, _hw.HOW["explain"]))
             role = "medium" if kind == "short" else "big"
             try:
-                out = await asyncio.wait_for(self._small_model(prompt, 60 if kind == "short" else 220, role=role), 150)
+                out = await self._wait_model(self._small_model(prompt, 60 if kind == "short" else 220, role=role), 150)
             except Exception as exc:  # noqa: BLE001
                 log.warning("homework part failed: %s", exc)
                 try:
-                    out = await asyncio.wait_for(self._small_model(prompt, 200, role="medium"), 90)
+                    out = await self._wait_model(self._small_model(prompt, 200, role="medium"), 90)
                 except Exception:  # noqa: BLE001
                     out = ""
             out = _hw.tidy(out)
@@ -3290,7 +3547,7 @@ class Orchestrator:
         tables = sheet.get("tables") or []
 
         async def big(prompt: str, n: int, fmt) -> str:
-            return await asyncio.wait_for(self._small_model(prompt, n, role="big", fmt=fmt), 240)
+            return await self._wait_model(self._small_model(prompt, n, role="big", fmt=fmt), 240)
 
         by_table = worktables.TableAnswers(tables, sheet["title"], sheet.get("intro", ""), big)
 
@@ -3549,7 +3806,7 @@ class Orchestrator:
         prompt = (imagine.SHORT_ANSWER_WEB_PROMPT.format(q=question, sources=sources) if sources
                   else imagine.SHORT_ANSWER_PROMPT.format(q=question))
         try:
-            ans = await asyncio.wait_for(self._small_model(prompt, 40, role="medium"), 30)
+            ans = await self._wait_model(self._small_model(prompt, 40, role="medium"), 30)
         except Exception:  # noqa: BLE001
             return ""
         return ans.strip().strip('"').rstrip(".")
@@ -3909,7 +4166,7 @@ class Orchestrator:
                 await send({"type": "tool", "name": "click", "status": "running", "caption": f"Writing {what[:60]}…"})
                 await deps.narrate(f"Writing {what[:60]}")
                 await send({"type": "token", "text": ("\n\n" if streamed else "") + f"*Writing {what}:*\n\n"})
-                step["text"] = await self._compose(what, send)  # you watch it being written
+                step["text"] = await self._compose(what, send, email=step["skill"] == "email_draft")  # you watch it being written
                 streamed = True
                 written.append(step["text"])
         await send({"type": "tool", "name": "click", "status": "running", "caption": f"{task['summary']}"})
@@ -4120,7 +4377,7 @@ class Orchestrator:
                 step = None
                 for attempt_role in ([role, "big"] if role != "big" else ["big"]):
                     try:
-                        raw = await asyncio.wait_for(self._small_model(prompt, 80, role=attempt_role,
+                        raw = await self._wait_model(self._small_model(prompt, 80, role=attempt_role,
                                                                        fmt=screenops.STEP_SCHEMA), 120)
                     except Exception as exc:  # noqa: BLE001
                         log.warning("screen step failed (%s): %s", attempt_role, exc)
@@ -4282,8 +4539,12 @@ class Orchestrator:
         self.lesson_active = True
         backend = deps.pc_backend
 
-        def smart_chat(msgs, tools=None, **kw):  # the bigger model (if this computer has it) plans the lesson
-            return backend.chat_stream(msgs, tools, role="smart", **kw)
+        # the bigger model (if this computer has it) plans the lesson; not on processor-only Macs, where reading the
+        # whole screen would take it a minute or more
+        plan_role = "chat" if self.smart_on else "smart"
+
+        def smart_chat(msgs, tools=None, **kw):
+            return backend.chat_stream(msgs, tools, role=plan_role, **kw)
 
         lesson = Lesson(title, goal, steps, deps.link, backend.chat_stream, send,
                         installed=deps.db.get_setting("installed_apps", []) or [], reference_task=reference,
@@ -4702,14 +4963,16 @@ class Orchestrator:
             log.exception("lesson reference failed")
             return ""
 
-    async def _compose(self, what: str, send=None) -> str:
-        """Have the AI write something for a note or to type ("a paragraph on why global warming is bad")."""
+    async def _compose(self, what: str, send=None, email: bool = False) -> str:
+        """Have the AI write something for a note or to type ("a paragraph on why global warming is bad"). An email goes
+        out in your name, so the more careful model writes it, sticking to what you said (the quick one made up excuses)."""
         msgs = [{"role": "system", "content": "You write text that will be put straight into the user's document. "
                  "Output only the text itself: no title, no intro like 'Sure', no quotes, no markdown."},
                 {"role": "user", "content": f"Write {what}."}]
         out = []
         try:
-            async for ev in self.deps.pc_backend.chat_stream(msgs, None, options={"num_predict": 450, "temperature": 0.7}):
+            async for ev in self.deps.pc_backend.chat_stream(msgs, None, role="medium" if email else "chat",
+                                                             options={"num_predict": 450, "temperature": 0.2 if email else 0.7}):
                 if ev["type"] == "token":
                     out.append(ev["text"])
                     if send:
@@ -4718,6 +4981,9 @@ class Orchestrator:
             raise PcError(f"the AI couldn't write it: {exc}") from exc
         text = "".join(out).strip().strip('"').strip()
         text = re.sub(r"^(?:sure|okay|ok|here(?:'s| is)[^:\n]*)[:!,.]\s*", "", text, flags=re.I).strip()
+        if email:  # no letterhead or subject line above "Dear ..." (the subject has its own box in Mail)
+            text = re.sub(r"^subject:[^\n]*\n+", "", text, flags=re.I)
+            text = re.sub(r"\A.*?\n(?=(?:dear|hi|hello|hey|good\s+(?:morning|afternoon|evening))\b)", "", text, flags=re.I | re.S)
         return re.sub(r"[*#`]+", "", text)
 
     async def _llm_plan(self, text: str, st, send, conv=None) -> dict | None:
@@ -5292,17 +5558,33 @@ class Orchestrator:
         answer = think.pal_answer("".join(out), text)
         return Reply(answer) if answer else None
 
-    async def _reason(self, text: str, send, conv=None) -> "Reply | None":
-        """Puzzles and trick questions: the mid-size model thinks in a few hidden lines, then answers."""
-        await send({"type": "tool", "name": "think", "status": "running", "caption": "Thinking it through…"})
+    def _question_before(self, conv_id, now: str) -> str:
+        rows = self.deps.db.query("SELECT content FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY id "
+                                  "DESC LIMIT 6", (conv_id,)) if conv_id else []
+        for r in rows:
+            q = think.think_hard(r["content"])
+            if r["content"].strip() != now.strip() and q != "":
+                return q or r["content"]
+        return ""
+
+    async def _reason(self, text: str, send, conv=None, hard: bool = False) -> "Reply | None":
+        """Puzzles and trick questions: the mid-size model (or the smart one, if it's on) thinks in a few hidden lines,
+        then answers."""
+        smart = self.smart_on
+        sp = getattr(self, "_spec", None)
+        if sp and not sp["task"].done():
+            sp["task"].cancel()  # a guess made while they typed isn't used for puzzles: don't wait in line behind it
+        await send({"type": "tool", "name": "think", "status": "running", "caption": (
+            "Thinking hard: this can take a few minutes…" if hard else "Thinking it through…")})
         recent = [m for m in self._history(conv, None)[-5:-1] if m["role"] in ("user", "assistant")] if conv else []
-        msgs = [{"role": "system", "content": think.REASON_PROMPT}] + \
+        msgs = [{"role": "system", "content": think.HARD_PROMPT if hard else
+                 think.SMART_REASON_PROMPT if smart else think.REASON_PROMPT}] + \
                [{"role": m["role"], "content": str(m["content"])[:400]} for m in recent] + \
                [{"role": "user", "content": text}]
         out = []
         try:
-            async for ev in self.deps.pc_backend.chat_stream(msgs, None, role="reason",
-                                                             options={"num_predict": 180, "temperature": 0}):
+            async for ev in self.deps.pc_backend.chat_stream(msgs, None, role="smart" if smart else "reason",
+                                                             options={"num_predict": 900 if hard else 180, "temperature": 0}):
                 if ev["type"] == "token":
                     out.append(ev["text"])
         except Exception:  # noqa: BLE001
@@ -5310,6 +5592,8 @@ class Orchestrator:
         finally:
             await send({"type": "tool", "name": "think", "status": "done"})
         answer = think.final_answer("".join(out))
+        if hard and not re.search(r"answer\W*:", "".join(out), re.I):
+            return None  # ran out of room before finishing: half a thought isn't an answer
         return Reply(answer) if answer else None
 
     async def _direct_point(self, text: str, send) -> str | None:
@@ -5385,9 +5669,17 @@ class Orchestrator:
         t = re.sub(r"(?:[\s,]+(?:please|pls|plz|thanks|thank\s+you|thx|now|for\s+me|real\s+quick))+[\s?.!]*$", "", t)
         return (conv or 0, re.sub(r"[\s?.!,]+$", "", t))
 
+    def _long_role(self, text: str) -> str:
+        """Who answers when the whole conversation and the screen are in the message: never the smart brain on a
+        processor-only Mac (it would read for a minute before the first word)."""
+        role = model_role(text)
+        return "medium" if role == "smart" and self.smart_on else role
+
     def _speculable(self, text: str) -> bool:
         deps = self.deps
         t = text.strip()
+        if self.smart_on and (think.classify(t) in ("reasoning", "create", "long") or think.is_study(t)):
+            return False  # puzzles have their own way; a whole story isn't worth starting before they press Enter
         if not deps.link.connected or len(t) < 2 or len(t) > 300 or len(t.split()) < 2 and not t.endswith("?"):
             return False
         if (quickmath.solve(t) or small_talk(t) or REMEMBER_RE.match(t) or FORGET_RE.match(t) or mentions_clicky(t) or BRIEFING_RE.match(t)
@@ -5409,6 +5701,8 @@ class Orchestrator:
         """Think ahead while they type, quietly (nothing shows in the chat): questions get answered in the background,
         commands get ready (Music opened and the song looked up, the weather fetched, web searches done), so
         pressing Enter is instant. Finished guesses are kept, so typing on and then back doesn't redo the work."""
+        if quiet.light():
+            return  # a call is on or the Mac is hot: only do what they really ask for
         sp = getattr(self, "_spec", None)
         key = self._spec_key(conversation_id, partial) + (brief,)
         self._spawn(self._prepare(partial))
@@ -5454,15 +5748,16 @@ class Orchestrator:
         from . import dialect
 
         slang = dialect.notes(text)
-        if not about_them_q(text) and not re.search(r"\bi\b", text, re.I):
+        if not about_them_q(_everyone(text) if self.smart_on else text) and not re.search(r"\bi\b", text, re.I):
             # the same fast lane as a typed question (short fixed instructions the model already knows): the answer is
             # usually ready before they finish typing
             kind = think.classify(text)
             style = think.style_for(kind)[0] if kind else ""
-            messages = [{"role": "system", "content": self._lean_system()},
+            smart = self.smart_on and kind in think.SMART_KINDS and not web
+            messages = [{"role": "system", "content": self._smart_system() if smart else self._lean_system()},
                         {"role": "user", "content": f"{text}{web}" + (f"\n\n{slang}" if slang else "")
                          + (f"\n\n{style}" if style else "") + brief}]
-            sp["role"] = "medium"
+            sp["role"] = "smart" if smart else "medium"
         else:
             messages = [{"role": "system", "content": self._system_prompt("pc", False)}]
             messages += self._history(conv, None) if conv else []
@@ -5471,7 +5766,7 @@ class Orchestrator:
                                         + (f"\n\n{slang}" if slang else "")})
         out: list[str] = []
         opts = {"num_predict": room if sp.get("brief") else 220} if self.fast else ({"num_predict": room} if sp.get("brief") else {})
-        async for ev in deps.pc_backend.chat_stream(messages, None, options=opts, role=sp.get("role") or model_role(text)):
+        async for ev in deps.pc_backend.chat_stream(messages, None, options=opts, role=sp.get("role") or self._long_role(text)):
             if ev["type"] == "token":
                 out.append(ev["text"])
                 sp["answer"] = "".join(out)
@@ -5572,6 +5867,8 @@ class Orchestrator:
         question doesn't wait for that (it's the slow part on processor-only Macs)."""
         if getattr(self, "_warmed_at", 0) and time.time() - self._warmed_at < 600:
             return
+        if quiet.light():
+            return
         self._warmed_at = time.time()
         await asyncio.sleep(3)  # let start-up finish first
         chat = [{"role": "system", "content": self._system_prompt("pc", False)}, {"role": "user", "content": "hi"}]
@@ -5643,8 +5940,17 @@ class Orchestrator:
         from . import macfacts
 
         today = dt.date.today()
+        name = self.deps.db.get_setting("assistant_name", "") or "Roxxe"
+        work = self._business_prompt(name, self._personality_text())
+        if work:  # Roxxe for Business: the work brief (also the same all day, so it's read once and remembered)
+            if getattr(self, "_work_key", None) != (today, work):
+                self._work_text = (work.replace("\n\nEach message may begin with a <context> block (time, memories, "
+                                                "screen). Use it when it helps; never repeat it.", "")
+                                   + f"\n\nToday is {today.strftime('%A, %B %-d, %Y')}. If something may have changed "
+                                   "after 2024, say you can look it up. " + macfacts.SYSTEM_NOTE)
+                self._work_key = (today, work)
+            return self._work_text
         if getattr(self, "_lean_day", None) != today:
-            name = self.deps.db.get_setting("assistant_name", "") or "Roxxe"
             self._lean_text = (
                 f"You are {name}, a friendly, private AI assistant that runs on the user's Mac. Today is "
                 f"{today.strftime('%A, %B %-d, %Y')}. Answer the user's message directly and correctly in 1-3 short "
@@ -5674,6 +5980,8 @@ class Orchestrator:
             memory_note = (memory_note + "\n" if memory_note else "") + level
         if kind and not getattr(state, "brief", False):
             note, route_role, cap = think.style_for(kind)
+            if kind == "work":
+                note = business.work_note(text)
             if note:  # said right after the question: small models follow that best
                 memory_note = (memory_note + "\n" if memory_note else "") + note
             if cap:
@@ -5698,11 +6006,24 @@ class Orchestrator:
         _slang = _dialect.notes(getattr(self, "_orig_text", text) or text)
         if _slang:  # the full route gets the slang glossary too
             memory_note = (memory_note + "\n" if memory_note else "") + _slang
-        lean = (source == "pc" and not tools and not screen and not images and not getattr(state, "brief", False)
+        if kind == "work" and tools and not re.search(r"\b(?:send|gmail|outlook|mail\s+app|slack|discord|remind|"
+                                                     r"schedule|calendar|open|save|note|notes|file|folder)\b|@", text, re.I):
+            tools = []  # writing it here in the chat: nothing to do on the Mac (keeps it on the fast lane)
+        work_lane = (kind == "work" and source == "pc" and not tools and not screen and not images
+                     and not getattr(state, "brief", False))
+        lean = work_lane or (source == "pc" and not tools and not screen and not images and not getattr(state, "brief", False)
                 and kind not in ("long", "format", "reasoning", "notes", "word_problem", "current", "personal", "create")
                 and not about_them_q(text) and not re.search(r"\bi\b", re.sub(r"\b(?:tell|give|show|help|teach)\s+me\b",
                                                                               "", text, flags=re.I), re.I))
-        if lean:
+        # explanations and writing: the smart brain, with short instructions (it reads slowly). Not when the answer
+        # needs the screen, their own things, or tools: that's a lot to read, so the quicker brain does it.
+        smart = (self.smart_on and source == "pc" and kind in think.SMART_KINDS and not tools and not screen
+                 and not images and not about_them_q(_everyone(text))
+                 and not re.search(r"\b(?:i|my|mine)\b", text, re.I))
+        if smart and kind == "explain" and getattr(state, "brief", False):  # the small chat: short, or it takes a minute
+            enote, _, options["num_predict"] = think.style_for("explain")
+            memory_note = (memory_note + "\n" if memory_note else "") + enote
+        if lean or smart:
             # The fast lane for everyday questions: short standing instructions the model already knows by heart (they
             # never change, so it doesn't re-read them), the last two exchanges, and memories only if it's about them.
             # On this Mac that's ~0.3 s to the first word instead of 3-6 s.
@@ -5710,28 +6031,35 @@ class Orchestrator:
             follow = re.match(
                 r"^\s*(?:and|but|so|also|what\s+about|how\s+about|why|how\s+come|really|wait|it|that|this|they|he|she|"
                 r"them|those|more|another|again|explain|elaborate|tell\s+me\s+more|what\s+do\s+you\s+mean)\b", text, re.I)
-            prev = [{"role": m["role"], "content": str(m["content"])[:300]} for m in hist[:-1][-2:]] if follow else []
+            follow = follow or (smart and kind == "long")  # "explain that in more detail"
+            if kind == "work" and think.WORK_FOLLOW.search(text):  # "make it friendlier": the whole piece, to change it
+                follow, smart = True, False
+            prev = [{"role": m["role"], "content": str(m["content"])[:1400 if kind == "work" else 700 if smart else 300]}
+                    for m in hist[:-1][-2:]] if follow else []
             core = [str(i.get("text") if isinstance(i, dict) else i) for i in recalled.get("core", [])][:4]
             more = [str(i.get("text") if isinstance(i, dict) else i) for i in recalled.get("relevant", [])
                     if not isinstance(i, dict) or i.get("kind", "fact") == "fact"] if about_them_q(text) else []
-            facts = list(dict.fromkeys(core + more))[:6]  # who they are, plus saved facts when it's about them
+            facts = [] if smart else list(dict.fromkeys(core + more))[:6]  # who they are, plus saved facts when it's about them
             # (never old chats on other topics: those made the small model drift back to them)
             from . import dialect
 
             extra = ""  # (the slang glossary is already in memory_note)
             user = text + (("\n\n(What you know about the user: " + "; ".join(facts) + ")") if facts else "") \
                 + (f"\n\n{extra}" if extra else "") + (f"\n\n{memory_note}" if memory_note else "")
-            messages = [{"role": "system", "content": self._lean_system()}] + prev + [{"role": "user", "content": user}]
+            messages = [{"role": "system", "content": self._smart_system() if smart else self._lean_system()}] + prev \
+                + [{"role": "user", "content": user}]
             if conversation_id and not incognito:
                 self._remember_sent(conversation_id, user)  # the history matches what the model read
             options.setdefault("num_predict", 220)
-            route_role = "medium"
+            if not smart and team.info(deps.db).get("role") and options.get("num_predict", 0) < 320:
+                options["num_predict"] = 320  # Roxxe for Business: a whole email or plan, not one cut off half-way
+            route_role = "smart" if smart else "medium"
             t_start = t_start or time.perf_counter()
             ctx = ToolContext(deps=deps, send=send, conversation_id=conversation_id, task_id=task_id,
                               user_text=text, incognito=incognito)
             out: list[str] = []
             try:
-                async for ev in backend.chat_stream(messages, None, options=options, role="medium"):
+                async for ev in backend.chat_stream(messages, None, options=options, role=route_role):
                     if state.cancel.is_set():
                         break
                     if ev["type"] == "token":
@@ -5743,7 +6071,7 @@ class Orchestrator:
                         model = ev.get("model", model)
                 return "".join(out).strip(), source, model, tool_log
             except (PcError, BackendUnavailable):
-                out = []  # fall through to the normal way below
+                out, route_role = [], "medium"  # fall through to the normal way below
         messages = [{"role": "system", "content": self._system_prompt(source, bool(tools))}]
         messages += self._history(conversation_id, incognito_key)
         if kind in ("explain", "fact") and not tools and not screen and not recalled.get("relevant") \
@@ -5769,7 +6097,7 @@ class Orchestrator:
             try:
                 # tool questions always use the fast model: the tool list makes the prompt long, and reading a long
                 # prompt is where the big model is slowest
-                role = "chat" if tools else (route_role or model_role(text))
+                role = "chat" if tools else (route_role or self._long_role(text))
                 async for ev in backend.chat_stream(messages, tools or None, options=options, role=role):
                     if state.cancel.is_set():
                         break

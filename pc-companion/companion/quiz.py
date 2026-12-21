@@ -10,7 +10,7 @@ import logging
 import re
 import time
 
-from . import placeanswers as pa
+from . import placeanswers as pa, spots
 
 log = logging.getLogger("click.quiz")
 
@@ -59,16 +59,27 @@ def _flatten(pid: int) -> list[dict]:
     if root is None:
         return []
     out: list[dict] = []
-    stack, seen = [(root, 0)], 0
+    stack, seen = [(root, 0, 0, None)], 0  # (element, depth, the paragraph it's in, its table cell)
     while stack and seen < 12000:
-        e, d = stack.pop()
+        e, d, block, cell = stack.pop()
         seen += 1
         role = str(attr(e, "AXRole") or "")
         if role == "AXStaticText":
             v = re.sub(r"\s+", " ", str(attr(e, "AXValue") or "")).strip()
             if v:
-                out.append({"kind": "text", "text": v})
+                r = rect(e)
+                out.append({"kind": "text", "text": v, "block": block, "cell": cell,
+                            **(dict(zip("xywh", r)) if r else {})})
             continue
+        if role == "AXTable" and d < 60:  # row by row (a table also lists itself by column: that would read it twice)
+            rows = list(attr(e, "AXRows") or [])
+            if rows:
+                todo = []
+                for ri, row in enumerate(rows):
+                    for ci, c in enumerate(attr(row, "AXChildren") or []):
+                        todo.append((c, d + 2, (seen, ri, ci), (seen, ri, ci)))
+                stack.extend(reversed(todo))
+                continue
         if role in _CHOICE:
             out.append({"kind": _CHOICE[role], "el": e, "label": _label(attr, e),
                         "on": str(attr(e, "AXValue") or "0") in ("1", "True", "true")})
@@ -78,7 +89,8 @@ def _flatten(pid: int) -> list[dict]:
             lab = _label(attr, e)
             r = rect(e)
             if sub != "AXSecureTextField" and not pa._SKIP_FIELD.search(lab) and r and r[2] > 30:
-                out.append({"kind": "field", "el": e, "label": lab, "big": role == "AXTextArea",
+                out.append({"kind": "field", "el": e, "label": lab, "big": role == "AXTextArea", "block": block,
+                            "cell": cell, "value": str(attr(e, "AXValue") or "").strip()[:200],
                             "x": r[0], "y": r[1], "w": r[2], "h": r[3],
                             "empty": not str(attr(e, "AXValue") or "").strip()})
             continue
@@ -89,7 +101,8 @@ def _flatten(pid: int) -> list[dict]:
             out.append({"kind": "end"})  # the end of the quiz (never pressed)
             continue
         if d < 60:
-            stack.extend((c, d + 1) for c in reversed(list(attr(e, "AXChildren") or [])))
+            here = seen if role not in ("AXLink", "AXStaticText") else block
+            stack.extend((c, d + 1, here, cell) for c in reversed(list(attr(e, "AXChildren") or [])))
     return out
 
 
@@ -99,10 +112,19 @@ def group(flat: list[dict]) -> list[dict]:
     qs: list[dict] = []
     words: list[str] = []
     cur: dict | None = None
-    for it in flat:
+    for it in spots.ask_each_box(flat):
         k = it["kind"]
         if k == "end":
             break
+        if k == "field":  # one box, one question
+            if cur is not None:
+                qs.append(cur)
+                cur = None
+            qs.append({"question": it.get("q") or "", "kind": k, "options": [], "fields": [it], "told": it.get("told", "")})
+            words = []
+            continue
+        if it.get("used"):
+            continue
         if k == "text":
             t = it["text"]
             if cur is not None and cur["options"] and cur["kind"] in ("single", "multi"):
@@ -120,7 +142,7 @@ def group(flat: list[dict]) -> list[dict]:
             elif not _NOISE.match(t):
                 words.append(t)
             continue
-        if cur is None or (cur["kind"] != k and not (k == "field" and cur["kind"] == "field")):
+        if cur is None or cur["kind"] != k:
             if cur is not None:
                 qs.append(cur)
             segs = [x.strip() for x in " \x01 ".join(words).split("\x00")]
@@ -132,13 +154,15 @@ def group(flat: list[dict]) -> list[dict]:
                 text = plain[-1] if plain else ""
                 if plain and len(plain) > 1 and len(text) < 25 and not re.search(r"[?:=\d_]", text):
                     text = plain[-2] + " " + text  # a short line ("Choose one.") under the real question
+            text = re.sub(r"\s*\bGroup of answer choices$", "", text)  # Canvas says this to screen readers
+            if k == "select" and len(text.split()) >= 4 and re.search(
+                    r"\b(?:is|are|was|were|the|an?|of|in|by|to|with|called|named|from|at|and|than|as)$", text, re.I):
+                text += " ____"  # "The supercontinent was [ Select ]": a blank in a sentence (not a setting's name)
             cur = {"question": text, "kind": k, "options": [], "fields": []}
             words = []
         if k in ("single", "multi"):
             cur["options"].append({"label": it["label"], "el": it["el"], "on": it["on"],
                                    "filled": bool(it["label"])})
-        elif k == "field":
-            cur["fields"].append(it)
         else:
             cur["options"].append({"label": it.get("value", ""), "el": it["el"]})
     if cur is not None:
@@ -177,6 +201,8 @@ def _popup_step(el, k: int, pid: int = 0) -> str | None:
         _ensure_front(pid)
     AXUIElementPerformAction(el, "AXScrollToVisible")
     opened = False
+    if pid and not pa.in_front(pid):
+        return None
     for _ in range(3):  # open it, and make sure it really opened (a key right after switching apps can get lost)
         set_attr(el, "AXFocused", True)
         time.sleep(0.25)
@@ -255,6 +281,8 @@ def menu_choices(el, pid: int) -> list[str]:
     _ensure_front(pid)
     AXUIElementPerformAction(el, "AXScrollToVisible")
     time.sleep(0.15)
+    if not pa.in_front(pid):
+        return []
     before = set(_layer_windows(pid))
     for _ in range(3):
         set_attr(el, "AXFocused", True)
@@ -319,14 +347,38 @@ def popup_options(el, pid: int = 0, limit: int = 15) -> list[str]:
     return seen
 
 
-def read_quiz(pid: int) -> dict:
+def is_homework(qs: list[dict]) -> bool:
+    """Mostly real questions, not a settings page or a sign-up form ("Theme", "Default access")."""
+    real = [q for q in qs if spots.is_question(q["question"])]
+    return bool(real) and len(real) * 2 >= len(qs)
+
+
+def homework_count(pid: int) -> int:
+    """How many questions on this page still need an answer (0 = not homework). Only looks: opens no menus, types nothing."""
     qs = group(_flatten(pid))
+    if not is_homework(qs):
+        return 0
+    return sum(1 for q in qs if (spots.is_question(q["question"]) or len(q["options"]) >= 2) and not (
+        any(not f["empty"] for f in q["fields"]) or any(o.get("on") for o in q["options"])))
+
+
+def read_quiz(pid: int) -> dict:
+    flat = _flatten(pid)
+    qs = group(flat)
+    if not is_homework(qs):
+        return {"title": "", "passage": "", "loose": 0, "questions": []}  # and don't open any of its menus
     if any(q["kind"] == "select" for q in qs):
         pa._activate(pid)  # stepping through drop-downs needs the page in front
         for q in qs:
             if q["kind"] == "select":
                 q["choices"] = [menu_choices(o["el"], pid) or popup_options(o["el"], pid) for o in q["options"]]
-    return {"questions": [{"n": q["n"], "question": q["question"][:600], "kind": q["kind"],
+    win, attr, _ = pa._window(pid)
+    free = [f for f in flat if f["kind"] == "text" and not f.get("used")]
+    return {"title": str(attr(win, "AXTitle") or "")[:150] if win is not None else "",
+            "passage": " ".join(f["text"] for f in free)[:12000],  # what the page says around the questions
+            "loose": sum(1 for f in free if re.match(r"^\s*\d{1,2}\s*[.)]\s*\S", f["text"])),  # questions with no box
+            "questions": [{"n": q["n"], "ask": spots.is_question(q["question"]), "told": q.get("told", ""),
+                           "filled": bool(q["fields"]) and not any(f["empty"] for f in q["fields"]), "question": q["question"][:600], "kind": q["kind"],
                            "options": ([c for c in (q.get("choices") or [[]])[0] if not _PLACEHOLDER.match(c)]
                                        if q["kind"] == "select" else
                                        [o["label"][:200] for o in q["options"]] if q["kind"] != "field" else []),
@@ -378,6 +430,8 @@ def _choose_in_popup(el, want: str) -> bool:
             continue
         set_attr(el, "AXFocused", True)
         time.sleep(1.1)  # the browser forgets earlier typing after a moment
+        if not pa.in_front(pa._pid_of(el)) or not attr(el, "AXFocused"):
+            return False  # they switched windows: never type into another one
         macinput.type_unicode(typed)
         time.sleep(0.35)
         got = str(attr(el, "AXValue") or "")
@@ -387,14 +441,64 @@ def _choose_in_popup(el, want: str) -> bool:
     return False
 
 
-def answer_quiz(pid: int, answers: list[dict]) -> dict:
-    """answers: [{"n", "choose": [labels], "text": "..."}]. Picks/types each one; never submits."""
+def _back_to(pid: int, title: str) -> None:
+    """The homework window may be behind another window (or tab) by the time the answers are ready: bring it back."""
+    from ApplicationServices import AXUIElementPerformAction
+
+    from .brain import idle_seconds
+
+    for _ in range(40):  # not in the middle of something they're typing somewhere else
+        if idle_seconds() >= 2:
+            break
+        time.sleep(0.5)
+    attr, _, create, set_attr = pa._ax()
+    app = create(pid)
+    if title and str(attr(attr(app, "AXFocusedWindow"), "AXTitle") or "") != title:
+        for w in attr(app, "AXWindows") or []:
+            if str(attr(w, "AXTitle") or "") == title:
+                AXUIElementPerformAction(w, "AXRaise")
+                set_attr(w, "AXMain", True)
+                break
+        else:
+            _show_tab(title)
     pa._activate(pid)
-    qs = {q["n"]: q for q in group(_flatten(pid))}
+
+
+def _show_tab(title: str) -> None:
+    """Safari: go back to the tab with this name, if it's still open."""
+    import subprocess
+
+    script = ('on run argv\ntell application "Safari"\nrepeat with w in windows\nrepeat with t in tabs of w\n'
+              'if (name of t) is (item 1 of argv) then\nset current tab of w to t\nset index of w to 1\nreturn "ok"\nend if\n'
+              'end repeat\nend repeat\nend tell\nend run')
+    try:
+        if subprocess.run(["pgrep", "-x", "Safari"], capture_output=True).returncode == 0:
+            subprocess.run(["osascript", "-e", script, title], capture_output=True, timeout=10)
+            time.sleep(0.8)
+    except Exception as exc:  # noqa: BLE001
+        log.info("couldn't go back to the homework tab: %s", exc)
+
+
+def answer_quiz(pid: int, answers: list[dict], title: str = "") -> dict:
+    """answers: [{"n", "choose": [labels], "text": "..."}]. Picks/types each one; never submits."""
+    _back_to(pid, title)
+    now = group(_flatten(pid))
+    if not is_homework(now):
+        return {"answered": 0, "missed": [], "why": "the homework page isn't in front any more"}
+    qs = {q["n"]: q for q in now}
     attr, _, _, _ = pa._ax()
-    done, missed = 0, []
+    done, missed, tries = 0, [], 0
     for a in answers:
+        if not pa.in_front(pid) and tries < 2:  # something popped up in front: go back once they're not typing, then carry on
+            tries += 1
+            time.sleep(1.5)
+            _back_to(pid, title)
+        if not pa.in_front(pid):
+            return {"answered": done, "missed": missed + [str(x.get("n")) for x in answers[answers.index(a):]],
+                    "why": "you switched to another window, so I stopped"}
         q = qs.get(int(a.get("n") or 0))
+        if a.get("q") and (q is None or q["question"][:600] != a["q"]):  # the page changed since it was read: find it again
+            q = next((x for x in now if x["question"][:600] == a["q"]), None)
         if q is None:
             missed.append(str(a.get("n")))
             continue
@@ -419,11 +523,9 @@ def answer_quiz(pid: int, answers: list[dict]) -> dict:
                         _press(o["el"])
             ok = hits > 0
         elif q["kind"] == "field":
-            text = str(a.get("text") or "").strip()
-            parts = [p.strip() for p in re.split(r"\s*;\s*|\n", text)] if len(q["fields"]) > 1 else [text]
-            for f, t in zip(q["fields"], parts):
-                if t:
-                    ok = pa._fill_box(f, pa.fit_answer(t, q["question"], f["w"], f["h"], one_line=not f["big"])) or ok
+            text, f = str(a.get("text") or "").strip(), q["fields"][0]
+            if text and f["empty"]:  # never over something the student wrote
+                ok = pa._fill_box(f, pa.fit_answer(text, q["question"], f["w"], f["h"], one_line=not f["big"]))
         elif q["kind"] == "select":
             wants = [str(w) for w in (a.get("choose") or [])]
             for o, w in zip(q["options"], wants):

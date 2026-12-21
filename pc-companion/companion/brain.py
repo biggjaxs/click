@@ -27,6 +27,8 @@ import sys
 import threading
 import time
 
+from . import callmode
+
 log = logging.getLogger("click.brain")
 
 BROWSERS = ("Safari", "Google Chrome", "Arc", "Brave Browser", "Microsoft Edge", "Firefox", "Opera", "Chromium", "Vivaldi")
@@ -181,7 +183,7 @@ class Brain:
     GAP = 10 * 60      # at most one suggestion every 10 minutes (only when there's something worth saying)
     DAILY_MAX = 40
     URGENT = {"battery", "meeting"}
-    TIMELY = {"video_do"}  # right after the moment, or it's pointless: skips the gap between offers
+    TIMELY = {"video_do", "homework"}  # right after the moment, or it's pointless: skips the gap between offers
 
     def __init__(self, app, tick: float = 4.0):
         self.app = app
@@ -353,7 +355,7 @@ class Brain:
             return None
         focus = getattr(self.app, "focus", None)
         calls = getattr(self.app, "calls", None)
-        if (focus is not None and focus.active) or (calls is not None and calls.call):
+        if (focus is not None and focus.active) or (calls is not None and calls.call) or callmode.calm():
             # focus time or a call: nothing interrupts; non-urgent ideas wait and come together afterwards
             for c in self._candidates(now, name, title):
                 if c[0] in self.URGENT and not self.muted(c[0]) and now - self.cooldown.get(c[0], float("-inf")) >= self._cool(c[0]):
@@ -428,6 +430,11 @@ class Brain:
             cands.append(("battery_care", "Show me", "show me how to turn on battery health management",
                           "Your Mac has been plugged in at 100% for hours. Keeping it full wears the battery out "
                           "faster. Want me to show you the setting that stops charging early (or unplug for a bit)?"))
+        n = self._homework(now, name, title, dwell)
+        if n:
+            cands.append(("homework", "Do it", "do my homework",
+                          f"Looks like homework: \u201c{title[:50]}\u201d" + (f" has {n} questions to answer" if n > 1 else "")
+                          + ". Want me to fill in the answers? You check them before you hand it in."))
         kind = judge_content(name, title)
         if kind and title not in self.offered_titles and dwell >= (90 if kind == "video" else 150):
             what = "video" if kind == "video" else "article"
@@ -520,7 +527,32 @@ class Brain:
             log.debug("ideas failed", exc_info=True)
         if name:
             self.known_apps.add(name)
-        return cands
+        return [c for c in cands if not hidden_request(self.app, c[2])]
+
+    def _homework(self, now: float, name: str, title: str, dwell: float) -> int:
+        """Homework in front: how many questions are waiting (0 = none). Each page is looked at twice at most (once more
+        in case it was still loading); a worksheet in another app goes by its name."""
+        seen = self.__dict__.setdefault("_hw_seen", {})
+        if not title or dwell < 5:
+            return 0
+        if name not in BROWSERS:
+            return 1 if name in ("Preview", "Pages", "TextEdit", "Notes", "Microsoft Word") and re.search(
+                r"\b(?:homework|worksheet|hw\s*\d|quiz|assignment|study\s+guide)\b", title, re.I) else 0
+        looks, n = seen.get(title, (0, 0))
+        if n or looks >= 2 or (looks == 1 and dwell < 20):
+            return n
+        try:
+            from . import docs, quiz
+
+            owner = docs.front_window_owner()
+            n = quiz.homework_count(owner[0]) if owner and owner[1] == name else 0
+        except Exception:  # noqa: BLE001
+            log.debug("homework look failed", exc_info=True)
+            n = 0
+        if len(seen) > 300:
+            seen.clear()
+        seen[title] = (looks + 1, n if n >= 2 else 0)
+        return seen[title][1]
 
     def release_held(self) -> None:
         """After focus (or a call): the ideas it kept quiet about, together in one card."""
@@ -612,7 +644,7 @@ class Brain:
         return {"summary": 600, "break": 3600, "battery": 1800, "focus": 3600, "briefing": 20 * 3600,
                 "disk": 24 * 3600, "meeting": 900, "battery_care": 3 * 86400, "trash": 2 * 86400,
                 "tidy_downloads": 7 * 86400, "tidy_desktop": 7 * 86400, "apps": 6 * 3600,
-                "habit": 86400, "backup": 3 * 86400, "coupon": 4 * 3600}.get(kind, 1800)
+                "habit": 86400, "backup": 3 * 86400, "coupon": 4 * 3600, "homework": 120}.get(kind, 1800)
 
     def _meeting_soon(self) -> str | None:
         """A calendar event starting in 5-15 minutes (only if Calendar is already running)."""
@@ -634,3 +666,20 @@ return \"\""""
             return r.stdout.strip() or None
         except Exception:  # noqa: BLE001
             return None
+
+
+def hidden_request(app, request: str) -> bool:
+    """Roxxe for Business hides personal features (music, homework, fortune cookie...): don't suggest those."""
+    import re as _re
+
+    try:
+        pats = app.settings.get("hidden_requests", []) or []
+    except Exception:  # noqa: BLE001
+        return False
+    for p in pats:
+        try:
+            if _re.search(p, request or "", _re.I):
+                return True
+        except _re.error:
+            continue
+    return False

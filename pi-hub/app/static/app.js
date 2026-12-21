@@ -28,7 +28,7 @@ if (_qs.has("tile")) {
   // the menu slides out over everything here: it lives at the top level, not inside the chat layer, so an open
   // page (or the new-helper form) can never show through it
   document.body.append($("#sidebar"));
-  startCalm();   // a simple, still background (the moving water was busy, and redrawing it made the cursor flicker)
+  // (the old "water" background is gone: Roxxe for Business uses plain, solid surfaces)
   document.documentElement.dataset.theme = "dark";   // the floating window is always dark glass, like the orb
 }
 hydrateIcons();
@@ -85,7 +85,8 @@ function renderMarkdown(target, text) {
 function applySettings(s) {
   state.settings = s;
   const root = document.documentElement;
-  root.style.setProperty("--accent", s.accent_color || "#7c3aed");
+  const legacy = ["#7c3aed", "#6d5dfc"];  // the old violet default becomes the business blue
+  root.style.setProperty("--accent", !s.accent_color || legacy.includes(s.accent_color) || ["#2f6bff", "#5b6cff"].includes(s.accent_color) ? "#4c8dff" : s.accent_color);
   if (document.body.classList.contains("tile")) root.dataset.theme = "dark";
   else if (s.theme === "light" || s.theme === "dark") root.dataset.theme = s.theme; else delete root.dataset.theme;
   root.dataset.font = s.font_size || "medium";
@@ -96,7 +97,7 @@ function applySettings(s) {
   const name = s.assistant_name || "Roxxe";
   $("#brand-name").textContent = name;
   document.querySelectorAll(".assistant-name").forEach(n => (n.textContent = name));
-  $("#input").placeholder = document.body.classList.contains("tile") ? `Message ${name}…` : "Ask me anything...";
+  $("#input").placeholder = document.body.classList.contains("tile") ? `Message ${name}…` : state.businessPlaceholder || "Ask me anything...";
   document.title = name;
 }
 
@@ -409,6 +410,7 @@ function handleEvent(ev) {
 
 function finishTurn(ev = {}) {
   const msg = state.current;
+  if (msg && /You passed|you passed the test|\u2705 \*\*(Right|Perfect|All three)/.test(msg.text || "")) confetti(/You passed/.test(msg.text) ? 160 : 60);
   if (msg && ev.final_text) msg.text = ev.final_text;  // the answer was tidied at the end (a cut-off sentence removed)
   if (msg) {
     clearTimeout(msg._timer); msg._timer = null;
@@ -558,21 +560,38 @@ function setIncognito(on) {
 
 // ---------- Panels ----------
 let panelOpen = null;
-const WIDE_PANELS = new Set(["home", "try", "features", "bots", "gallery", "plugins", "activity"]);
+const WIDE_PANELS = new Set(["team", "academy", "control", "home", "try", "features", "bots", "gallery", "plugins", "activity"]);
+let panelGen = 0;
 function openPanel(name) {
+  // Each screen draws into its own fresh box. If you switch screens before a slow one finishes loading, the old one
+  // can't draw over the new one any more (that was the "glitch"). Refreshing the screen you're on swaps in place,
+  // without flashing "Loading".
+  const panel = $("#panel"), same = panelOpen === name && !panel.classList.contains("hidden");
+  const gen = ++panelGen;
   panelOpen = name;
+  document.body.dataset.page = name;
   closeSidebar();
-  $("#panel").classList.remove("hidden");
-  $("#panel").classList.toggle("wide", WIDE_PANELS.has(name));
+  panel.classList.remove("hidden");
+  panel.classList.toggle("wide", WIDE_PANELS.has(name));
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.panel === name));
-  const titles = { home: "Home", try: "Things to try", gallery: "Gallery", memory: "Memory", permissions: "Permissions", plugins: "Plugins", features: "All features", bots: "AI helpers", activity: "Activity log", settings: "Settings" };
+  const titles = { team: "Team", academy: "Academy", control: "Control Center", home: "Home", try: "Things to try", gallery: "Gallery", memory: "Memory", permissions: "Permissions", plugins: "Plugins", features: "All features", bots: "AI helpers", activity: "Activity log", settings: "Settings" };
+  titles.academy = state.business?.role === "owner" ? "My Company" : state.business?.role === "employee" ? "My Training" : "Welcome";
   $("#panel-title").textContent = titles[name] || name;
   const content = $("#panel-content");
-  content.replaceChildren(el("div", { class: "notice", text: "Loading" }));
-  ({ home: renderHome, try: renderTry, gallery: renderGallery, memory: renderMemory, permissions: renderPermissions, plugins: renderPlugins, features: renderFeatures, bots: renderBots, activity: renderActivity, settings: renderSettings }[name])(content)
-    .catch(e => content.replaceChildren(el("div", { class: "notice" }, icon("alert"), e.message)));
+  const host = el("div", { class: "panel-host" + (same ? "" : " entering") });
+  if (!same) content.replaceChildren(el("div", { class: "skeleton" }, el("i"), el("i"), el("i", { class: "short" })));
+  clearInterval(controlTimer); clearInterval(hubTimer);
+  const render = { team: renderTeam, academy: renderAcademy, control: renderControl, home: renderHome, try: renderTry, gallery: renderGallery, memory: renderMemory, permissions: renderPermissions, plugins: renderPlugins, features: renderFeatures, bots: renderBots, activity: renderActivity, settings: renderSettings }[name];
+  const keep = same ? content.scrollTop : 0;
+  Promise.resolve().then(() => render(host)).then(() => {
+    if (gen !== panelGen) return;  // you've already opened something else
+    content.replaceChildren(host);
+    if (same) content.scrollTop = keep;
+    requestAnimationFrame(() => host.classList.remove("entering"));
+    if (!same) countUp(host);
+  }, e => { if (gen === panelGen) content.replaceChildren(el("div", { class: "notice" }, icon("alert"), e.message)); });
 }
-function closePanel() { $("#panel").classList.add("hidden"); panelOpen = null;
+function closePanel() { $("#panel").classList.add("hidden"); panelOpen = null; delete document.body.dataset.page;
   document.querySelectorAll(".nav-btn.active").forEach(b => b.classList.remove("active")); }
 const section = (title, help, ...children) => el("div", { class: "section" }, el("h3", { text: title }), help ? el("p", { class: "help", text: help }) : null, ...children);
 const switchRow = (label, checked, onchange) => {
@@ -754,16 +773,27 @@ const KIND_SVG = {
 const kindMark = k => { const m = el("span", { class: "kind-mark" }); m.innerHTML = KIND_SVG[k]; return m; };
 const KIND_TIP = { try: "Tap to try", open: "Tap to open", auto: "Works by itself, nothing to tap" };
 
+// Roxxe for Business: features hidden in business mode (Settings > Extra features turns them back on)
+const BUSINESS_HIDDEN = {
+  "Play anything": "music", "Whole-artist shuffle": "music", "Apple Music mixes": "music", "Controls": "music",
+  "Spotify": "music", "Spotify, Reminders & Notes": "", "Homework help": "homework", "College-level math": "homework",
+  "Coupons": "shopping", "Cheaper prices": "shopping", "Job applications": "jobs", "Fortune cookie": "fortune",
+  "Images": "images", "Image gallery": "images", "YouTuber finder": "youtubers", "Clipboard history": "history",
+  "Browser history": "history",
+};
 async function renderFeatures(content) {
   const search = el("input", { class: "input", placeholder: "Search features…", autocomplete: "off" });
   const list = el("div");
-  const total = FEATURES.reduce((n, [, items]) => n + items.length, 0);
+  let hiddenKeys = new Set();
+  try { const b = await api("/api/business"); if (b.business_mode) hiddenKeys = new Set(b.extras.filter(x => !x.on).map(x => x.key)); } catch (e) { /* show everything */ }
+  const isHidden = name => hiddenKeys.has(BUSINESS_HIDDEN[name]);
+  const total = FEATURES.reduce((n, [, items]) => n + items.filter(([n]) => !isHidden(n)).length, 0);
   const tryInBox = text => { closePanel(); const box = $("#input") || document.querySelector("textarea");
     if (box) { box.value = text; box.focus(); box.dispatchEvent(new Event("input")); } };
   const draw = () => {
     const q = search.value.trim().toLowerCase();
     list.replaceChildren(...FEATURES.map(([cat, items]) => {
-      const shown = items.filter(([n, d]) => !q || (n + " " + d).toLowerCase().includes(q));
+      const shown = items.filter(([n, d]) => !isHidden(n) && (!q || (n + " " + d).toLowerCase().includes(q)));
       if (!shown.length) return null;
       return section(cat, "", el("div", { class: "feature-grid" }, ...shown.map(([name, desc, given]) => {
         const kind = featureKind(name, given), tryIt = given || FEATURE_TRY[name];
@@ -971,10 +1001,10 @@ async function renderHome(content) {
       "I'll show where your time goes once I've watched a little."),
     card("Projects & files", d.projects.map(f => chip(f, `what do you know about ${f.replace(/\.[a-z0-9]+$/i, "")}`)),
       "Files you work on show up here (with \u201cRemember what I see\u201d on)."),
-    card("Websites", d.sites.map(x => chip(x, `find that website on ${x} i visited`)), "Sites you visit show up here."),
+    state.business?.off?.has("history") ? null : card("Websites", d.sites.map(x => chip(x, `find that website on ${x} i visited`)), "Sites you visit show up here."),
     card("Saved & summaries", d.saved.map(x => chip(x.title, `what was in ${x.title.replace(/^Saved: /, "")}`, x.when)),
       "Say \u201csave this page\u201d on anything you want to keep."),
-    card("Clipboard", d.clipboard.map(c => chip(c.text, `copy ${c.kind === "link" ? "the link" : "the text"} i copied ${c.when} again`, c.when)),
+    state.business?.off?.has("history") ? null : card("Clipboard", d.clipboard.map(c => chip(c.text, `copy ${c.kind === "link" ? "the link" : "the text"} i copied ${c.when} again`, c.when)),
       "Things you copy show up here (never passwords)."),
     card("Shortcuts", (d.routines || []).map(r => chip(`\u201c${r.name}\u201d`, r.name, r.text)),
       "Try \u201cwhen I say work setup, open Slack, Mail and Calendar\u201d."),
@@ -1200,7 +1230,7 @@ async function renderActivity(content, category = "") {
   entries.forEach(e => renderActivityRow(e));
 }
 
-const ACCENTS = ["#7c3aed", "#2563eb", "#0891b2", "#059669", "#ca8a04", "#ea580c", "#e11d48", "#db2777", "#475569"];
+const ACCENTS = ["#4c8dff", "#7c3aed", "#0891b2", "#059669", "#ca8a04", "#ea580c", "#e11d48", "#db2777", "#475569"];
 async function renderSettings(content) {
   const [s, sp, st] = await Promise.all([api("/api/settings"), api("/api/system-prompt"), api("/api/status")]);
   const save = async patch => { try { applySettings(await api("/api/settings", { method: "PUT", body: patch })); } catch (e) { toast(e.message); } };
@@ -1276,7 +1306,24 @@ async function renderSettings(content) {
   };
   permBox.replaceChildren(el("button", { class: "btn primary", text: "Check permissions", onclick: () => checkPerms() }));
 
+  // Roxxe for Business: business mode, and the personal features it hides (turn any back on here)
+  const bizBox = el("div");
+  const drawBiz = (b) => {
+    const putBiz = async (patch) => { try { drawBiz(await api("/api/business", { method: "PUT", body: patch })); businessStart(); } catch (e) { toast(e.message); } };
+    bizBox.replaceChildren(
+      switchRow("Business mode: show work features only", b.business_mode, on => putBiz({ business_mode: on })),
+      b.business_mode ? el("p", { class: "help", text: "Extra features (personal ones hidden in business mode). Turn any of them back on:" }) : null,
+      ...(b.business_mode ? b.extras.map(x => el("div", { class: "extra-feature" },
+        switchRow(x.name, x.on, on => putBiz({ extras: { [x.key]: on } })),
+        el("p", { class: "help", text: x.desc }))) : []),
+      el("button", { class: "btn danger", text: "Leave company", title: "Set Roxxe up for a different company (your AI License stays)", onclick: async () => {
+        if (confirm("Leave your company on this Roxxe? Your AI License stays; you'll set up the company again next.")) {
+          await api("/api/company/leave", { method: "POST" }); await businessStart(); openPanel("academy"); } } }));
+  };
+  api("/api/business").then(drawBiz).catch(() => bizBox.replaceChildren(el("p", { class: "help", text: "Couldn't load business settings." })));
+
   content.replaceChildren(
+    section("Roxxe for Business", "Roxxe shows work features only. Personal features stay here, switched off, so nothing is lost.", bizBox),
     section("Mac permissions", "Check that macOS lets Roxxe see your screen, read apps, use its shortcuts and hear you.", permBox),
     section("Look", "Make Roxxe yours.",
       el("div", { class: "row" }, el("span", { text: "Theme" }), select("theme", { system: "Match my device", light: "Light", dark: "Dark" }),
@@ -1298,6 +1345,539 @@ async function renderSettings(content) {
         select("watch_interval_s", { 15: "15 s", 30: "30 s", 60: "1 min", 120: "2 min", 300: "5 min" }))),
     section("Account", null, el("button", { class: "btn", text: "Log out", onclick: async () => { await api("/api/logout", { method: "POST" }); location.href = "/login"; } })));
 }
+
+// ---------- Roxxe for Business: Academy (company setup + the AI License) and the owner's Control Center ----------
+let controlTimer = null;
+const sendNow = (text) => { closePanel(); $("#input").value = text; submit(text); };
+const fmtDate = (t) => new Date(t * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+const ago = (t) => { if (!t) return "never"; const m = Math.round((Date.now() / 1000 - t) / 60);
+  return m < 2 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+
+// Work help for each job, shown once someone is set up (and as the chat's quick buttons)
+const ROLE_PROMPTS = {
+  "Owner or manager": [["Write a job post", "write a job post for a part-time team member at my business"],
+    ["Plan next week", "help me plan next week for my business: ask me what's coming up"],
+    ["Summarize this", "summarize what's on my screen in 5 bullet points"],
+    ["Draft a team update", "write a short, friendly update to my team about this week's priorities"]],
+  "Sales": [["Follow-up email", "write a follow-up email to the client on my screen after our call"],
+    ["Handle an objection", "a customer says our price is too high: give me 3 honest ways to respond"],
+    ["Summarize call notes", "summarize my call notes on screen into next steps"], ["Reply to this", "write a reply to the email on my screen"]],
+  "Admin and office": [["Email to to-dos", "turn the email on my screen into a to-do list"],
+    ["Payment reminder", "write a polite payment reminder for an overdue invoice"],
+    ["Make a checklist", "make a checklist from what's on my screen"], ["Fix the tone", "rewrite what's on my screen to sound clear and professional"]],
+  "Customer service": [["Reply kindly", "write a kind, helpful reply to the customer message on my screen"],
+    ["Calm an upset customer", "help me reply to an upset customer: they waited too long for their order"],
+    ["Make it friendlier", "rewrite what's on my screen to sound friendlier"], ["Summarize the issue", "summarize the customer's problem on my screen in two sentences"]],
+  "Marketing": [["Post ideas", "give me 5 social post ideas for my business this week"],
+    ["Write a caption", "write an upbeat caption for a photo of our new product, under 40 words"],
+    ["Newsletter", "turn what's on my screen into a short newsletter"], ["Headline options", "give me 5 headline options for what's on my screen"]],
+  "Operations": [["Notes to steps", "turn my notes on screen into a step-by-step procedure"],
+    ["Shift plan", "help me plan staff shifts for next week: ask me who's available"],
+    ["Summarize a report", "summarize the report on my screen: the 3 things that matter"], ["Make a checklist", "make a checklist from what's on my screen"]],
+  "Other": [["Reply to this", "write a reply to the email on my screen"], ["Summarize this", "summarize what's on my screen"],
+    ["Make a checklist", "make a checklist from what's on my screen"], ["Explain this", "what does this button do"]],
+};
+const rolePrompts = (role) => ROLE_PROMPTS[role] || ROLE_PROMPTS.Other;
+const fillChat = (q) => { closePanel(); $("#input").value = q; $("#input").focus(); autosize?.call?.($("#input")); };
+
+async function renderAcademy(content) {
+  const c = await api("/api/company");
+  if (!c.role) return renderSetup(content, c);
+  const p = c.progress, lic = p.license;
+  const pct = lic && !["quiz", "practical"].includes(p.stage) ? 100 : Math.round(100 * (p.lessons_done || 0) / (p.lessons_total || 6));
+  const action = c.status === "not_started" ? ["Start my AI license", "start my AI license"]
+    : ["expired", "expiring"].includes(c.status) ? ["Renew my license", "renew my AI license"]
+    : c.status === "licensed" ? null : ["Continue", "continue my AI license"];
+  const licenseCard = el("div", { class: "home-card academy-card" },
+    el("div", { class: "academy-top" }, icon("badge"), el("div", {},
+      el("h3", { text: c.role === "owner" ? "Your AI License" : "Your AI License \u00b7 Learner's Permit" }),
+      el("span", { class: `status-pill s-${c.status}`, text: c.status_words }))),
+    el("div", { class: "progress" }, el("i", { style: `width:${pct}%` })),
+    el("p", { class: "help", text: lic ? `License ${lic.number} \u00b7 valid until ${fmtDate(lic.expires)} \u00b7 test ${lic.quiz}/10, practical ${lic.practical}/12`
+      : `${p.lessons_done || 0} of ${p.lessons_total || 6} lessons done. 6 short lessons on using Roxxe safely, a 10-question test and one practical task (about 15 minutes).` }),
+    lic ? null : el("ol", { class: "lesson-steps" }, ...(p.lesson_titles || []).map((t, i) => {
+      const done = (p.done || []).includes(i), now = !done && p.lesson === i + 1;
+      return el("li", { class: done ? "done" : now ? "now" : "" }, el("span", { class: "tick", text: done ? "\u2713" : String(i + 1) }), el("span", { text: t }));
+    }), el("li", { class: ["quiz", "practical"].includes(p.stage) ? "now" : "" }, el("span", { class: "tick", text: "\u2605" }), el("span", { text: "Test + practical task" }))),
+    el("div", { class: "row" },
+      action ? el("button", { class: "btn primary", text: action[0], onclick: () => sendNow(action[1]) }) : null,
+      lic ? el("button", { class: "btn", text: "Show my license", onclick: () => sendNow("my AI license") }) : null,
+      c.has_license_file && c.role === "employee" ? el("a", { class: "btn", href: "/api/company/license-file", text: "Download license file" }) : null));
+  const toolkit = el("div", { class: "home-card" }, el("h3", { text: `Your AI toolkit \u00b7 ${c.job_role || "work"}` }),
+    el("p", { class: "help", text: lic ? "Ready-made requests for your job. Tap one, check it, send it." : "Unlocks the full value once you're licensed, but you can try these now." }),
+    el("div", { class: "home-items" }, ...rolePrompts(c.job_role).map(([t, q]) =>
+      el("button", { class: "home-item", type: "button", title: q, onclick: () => fillChat(q) }, el("span", { text: t })))));
+
+  if (c.role === "owner") {
+    const j = c.journey;
+    const codeIn = el("input", { class: "input", placeholder: "Call code", maxlength: "8", style: "max-width:140px" });
+    const callBox = j.steps.find(x => x.key === "call").done ? null : el("div", { class: "row" },
+      el("button", { class: "btn primary", text: "Book your call", onclick: async () => {
+        const r = await api("/api/company/book", { method: "POST" });
+        if (!r.ok) return toast(r.message, 6000);
+        if (!r.opened) window.open(r.url, "_blank");
+        toast("Booking page opened. Pick a time that works for you.", 5000, "check"); openPanel("academy"); } }),
+      codeIn, el("button", { class: "btn", text: "Enter call code", onclick: async () => {
+        try { const r = await api("/api/company/call", { method: "POST", body: { code: codeIn.value } }); toast(r.message, 4000, "check"); openPanel("academy"); }
+        catch (e) { toast(e.message, 6000); } } }));
+    const steps = el("ol", { class: "journey" }, ...j.steps.map(st => el("li", { class: st.done ? "done" : "" },
+      el("span", { class: "tick", text: st.done ? "\u2713" : "" }), el("div", {}, el("b", { text: st.title }),
+        st.note ? el("div", { class: "help", text: st.note }) : null, st.key === "call" ? callBox : null,
+        st.key === "owner" && !st.done && action ? el("button", { class: "btn", text: action[0], onclick: () => sendNow(action[1]) }) : null,
+        st.key === "invite" ? el("div", { class: "code-box small", text: c.join_code }) : null))));
+    const road = el("div", { class: "home-card journey-card" + (j.certified ? " certified" : "") },
+      el("h3", { text: j.certified ? `${c.company_name} is an AI-Certified Business` : `${c.company_name}: your road to AI-Certified Business` }),
+      el("p", { class: "help", text: j.certified ? `Certificate No. ${j.certified_number}. It stays current while everyone's license is current.`
+        : `Every step below, and your whole team holds a current AI License. ${j.licensed} of ${j.people} licensed so far.` }),
+      steps,
+      el("div", { class: "row" },
+        el("button", { class: "btn", text: "Open the Control Center", onclick: () => openPanel("control") }),
+        j.certified ? el("button", { class: "btn primary", text: "Get your certificate", onclick: async () => {
+          try { toast((await api("/api/company/certificate", { method: "POST" })).message, 4000, "check"); } catch (e) { toast(e.message, 6000); } } }) : null));
+    content.replaceChildren(road, el("div", { class: "home-grid" }, licenseCard, toolkit));
+    return;
+  }
+  const team = el("div", { class: "home-card" }, el("h3", { text: c.company_name || "Your company" }),
+    el("p", { class: "help", text: c.joined ? `You're on the team as ${c.your_name} (${c.job_role}). Your training results go to your manager${c.last_report ? `, last sent ${ago(c.last_report)}` : ""}. Your chats and files stay on this computer.`
+      : "Not connected to your company yet." }),
+    c.last_error ? el("p", { class: "help warn", text: c.last_error }) : null,
+    c.joined ? el("div", { class: "row" },
+      el("button", { class: "btn", text: "Message my manager", onclick: () => { hubSel = "dm:owner"; openPanel("team"); } }),
+      el("button", { class: "btn", text: "Ask the team (#help)", onclick: () => { hubSel = "ch:help"; openPanel("team"); } })) : joinRetry());
+  content.replaceChildren(el("div", { class: "home-grid" }, licenseCard, toolkit, team));
+}
+
+function joinRetry() {
+  const addr = el("input", { class: "input", placeholder: "Optional: address from your manager (like 192.168.1.20:47400)" });
+  const out = el("p", { class: "help" });
+  return el("div", {}, el("div", { class: "row" }, addr, el("button", { class: "btn primary", text: "Connect", onclick: async () => {
+    out.textContent = "Looking for your company's Roxxe\u2026";
+    const r = await api("/api/company/join", { method: "POST", body: { address: addr.value.trim() } });
+    out.textContent = r.message; if (r.ok) openPanel("academy"); } })), out);
+}
+
+function renderSetup(content, c) {
+  const pick = (role) => {
+    const f = {}; const out = el("p", { class: "help warn" });
+    const input = (key, ph) => (f[key] = el("input", { class: "input", placeholder: ph, maxlength: "60" }));
+    const fields = role === "owner"
+      ? [input("company_name", "Company name (like Sweet Crumbs Bakery)"), input("your_name", "Your name")]
+      : [input("join_code", "Join code from your manager (like SWEETCRU-7K3Q-9XPA)"), input("your_name", "Your name (as it goes on your license)"),
+         (f.job_role = el("select", { class: "input" }, ...c.roles.filter(r => r !== "Owner or manager").map(r => el("option", { value: r, text: r })))),
+         input("address", "Optional: address from your manager, if Roxxe can't find it")];
+    content.replaceChildren(section(role === "owner" ? "Set up your company" : "Join your company",
+      role === "owner" ? "You'll get a join code to share with your team. Everything stays on your company's computers."
+        : "Your Roxxe finds your manager's Roxxe on the office Wi-Fi. Only your training results are shared, never your chats or files.",
+      ...fields, el("div", { class: "row" },
+        el("button", { class: "btn", text: "Back", onclick: () => renderSetup(content, c) }),
+        el("button", { class: "btn primary", text: role === "owner" ? "Create my company" : "Join", onclick: async () => {
+          out.textContent = role === "owner" ? "" : "Looking for your company's Roxxe\u2026";
+          try {
+            const body = { role }; for (const [k, v] of Object.entries(f)) body[k] = v.value.trim();
+            const r = await api("/api/company/setup", { method: "POST", body });
+            await businessStart(); if (r.message) toast(r.message, 5000); openPanel("academy");
+          } catch (e) { out.textContent = e.message; } } })), out));
+    f[role === "owner" ? "company_name" : "join_code"].focus();
+  };
+  content.replaceChildren(el("div", { class: "setup-hero" },
+    el("h2", { text: "Welcome to Roxxe for Business" }),
+    el("p", { class: "help", text: "Roxxe trains your team to use AI safely, certifies them with an AI License, then stays on each computer as a private AI helper. Nothing leaves your company's computers." })),
+    el("div", { class: "home-grid" },
+      el("button", { class: "home-card setup-choice", type: "button", onclick: () => pick("owner") },
+        el("h3", { text: "I'm setting up my company" }), el("p", { class: "help", text: "For owners and managers. You'll get a join code and a Control Center to see who's licensed." })),
+      el("button", { class: "home-card setup-choice", type: "button", onclick: () => pick("employee") },
+        el("h3", { text: "I'm joining my company" }), el("p", { class: "help", text: "Your manager gave you a join code. Type it in and start your AI License." }))));
+}
+
+async function renderControl(content) {
+  const initials = (n) => (n || "?").split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
+  let rulesText = null;
+  const draw = async () => {
+    let t, v = null;
+    try { [t, v] = await Promise.all([api("/api/team"), hubCall({ action: "view" }).catch(() => null)]); }
+    catch (e) { content.replaceChildren(el("div", { class: "notice", text: e.message })); return; }
+    if (rulesText === null) rulesText = v?.rules || "";
+    const editing = content.querySelector(".rules-box textarea:focus");
+    if (editing) return;  // don't redraw under someone typing
+    const n = (k) => t.counts[k] || 0;
+    const asks = t.people.reduce((a, p) => a + (p.progress.week_asks || 0), 0);
+    const fileIn = el("input", { type: "file", accept: ".roxxelicense,application/json", class: "hidden" });
+    fileIn.onchange = async () => {
+      try { const r = await api("/api/team/license-file", { method: "POST", body: JSON.parse(await fileIn.files[0].text()) }); toast(r.message, 4000, "check"); draw(); }
+      catch (e) { toast(e.message, 6000); } };
+    const unreadFrom = (id) => v ? (v.unread[dmCh("owner", id)] || 0) : 0;
+    const card = (p) => {
+      const pr = p.progress || {}, lic = pr.license, total = pr.lessons_total || 6;
+      const pct = lic && !["quiz", "practical"].includes(pr.stage) ? 100 : Math.round(100 * (pr.lessons_done || 0) / total);
+      const un = unreadFrom(p.id);
+      return el("div", { class: "home-card person-card s-" + p.status },
+        el("div", { class: "person-top" },
+          el("span", { class: "avatar", text: initials(p.name) }, p.you ? null : el("i", { class: "presence" + (Date.now() / 1000 - (p.last_seen || 0) < 120 ? " on" : "") })),
+          el("div", { class: "grow" }, el("b", { text: p.name + (p.you ? " (you)" : "") }), el("div", { class: "help", text: p.job_role || "" })),
+          el("span", { class: `status-pill s-${p.status}`, text: p.status_words })),
+        el("div", { class: "progress" }, el("i", { style: `width:${pct}%` })),
+        el("div", { class: "person-facts" },
+          el("span", { text: lic ? `Test ${lic.quiz}/10 \u00b7 Practical ${lic.practical}/12${p.verified ? "" : " (unverified)"}` : `${pr.lessons_done || 0} of ${total} lessons` }),
+          el("span", { text: lic ? `Expires ${fmtDate(lic.expires)}` : "\u00a0" }),
+          el("span", { text: pr.week_asks == null ? "" : `Used Roxxe ${pr.week_asks}\u00d7 this week` }),
+          el("span", { text: p.you ? "" : `Seen ${ago(p.last_seen)}` })),
+        p.you ? null : el("div", { class: "row" },
+          el("button", { class: "btn", onclick: () => { hubSel = "dm:" + p.id; openPanel("team"); } }, "Message", un ? el("span", { class: "hub-count", text: String(un) }) : null),
+          p.status === "licensed" ? null : el("button", { class: "btn", text: "Remind", onclick: async () => {
+            try { await hubCall({ action: "task", to: p.id, kind: "training", text: "Finish your AI License", ask: "continue my AI license" });
+              await hubCall({ action: "post", to: p.id, text: `Hi ${p.name.split(/\s+/)[0]}! Friendly reminder to finish your AI License: say "continue my AI license" to Roxxe. Thanks!` });
+              toast(`Reminded ${p.name}. They get a pop-up.`, 3500, "check"); } catch (e) { toast(e.message, 5000); } } }),
+          el("button", { class: "link-btn", text: "Remove", onclick: async () => {
+            if (confirm(`Remove ${p.name} from the team? Their Roxxe will need the join code to rejoin.`)) { await api(`/api/team/${p.id}`, { method: "DELETE" }); draw(); } } })));
+    };
+    const rulesIn = el("textarea", { class: "input", rows: "5", placeholder: "For example:\n- Sign every customer email \u201cThe Sweet Crumbs team\u201d.\n- Never promise refunds or discounts. Say a manager will follow up.\n- Our tone is warm and simple. No slang." });
+    rulesIn.value = rulesText;
+    rulesIn.oninput = () => { rulesText = rulesIn.value; };
+    content.replaceChildren(
+      el("div", { class: "home-grid stats" }, ...[["Licensed", n("licensed")], ["In training", n("in_progress") + n("test")],
+        ["Not started", n("not_started")], ["Expiring / expired", n("expiring") + n("expired")], ["Uses this week", asks]].map(([k, val]) =>
+        el("div", { class: "home-card stat" }, el("b", { text: String(val) }), el("span", { text: k })))),
+      section("Your team", `${t.people.length} ${t.people.length === 1 ? "person" : "people"} at ${t.company_name}. Updates by itself. You see training and how often Roxxe is used, never anyone's chats or files.`,
+        el("div", { class: "home-actions" },
+          el("button", { class: "btn primary", text: "Announce to everyone", onclick: () => { hubSel = "announcements"; openPanel("team"); } }),
+          el("button", { class: "btn", text: "Give a task", onclick: () => { hubSel = "tasks"; openPanel("team"); } }),
+          n("licensed") < t.people.length ? el("button", { class: "btn", text: "Remind everyone who isn't licensed", onclick: async () => {
+            const r = await hubCall({ action: "nudge" }); toast(r.nudged ? `Reminded ${r.nudged}. They got a message and a training task.` : "Everyone is licensed!", 5000, "check"); } }) : null),
+        el("div", { class: "people-grid" }, ...t.people.map(card))),
+      el("div", { class: "home-card rules-box" }, el("h3", { text: "Company AI rules" }),
+        el("p", { class: "help", text: "Every Roxxe on your team follows these when it writes or answers: how to sign emails, what never to promise, your tone." }),
+        rulesIn, el("div", { class: "row" }, el("button", { class: "btn primary", text: "Save rules", onclick: async () => {
+          try { await hubCall({ action: "rules", text: rulesIn.value }); rulesText = rulesIn.value; toast("Saved. Everyone's Roxxe follows them now.", 4000, "check"); } catch (e) { toast(e.message, 5000); } } }))),
+      section("Add people", "Share the join code. On the office Wi-Fi their Roxxe finds yours by itself; if it can't, they type the address.",
+        el("div", { class: "code-box", text: t.join_code }), el("p", { class: "help", text: `Address: ${t.address}` })),
+      section("Remote staff", "Someone not on the office Wi-Fi can download their license file in My Training and email it to you.",
+        el("button", { class: "btn", text: "Add a license file", onclick: () => fileIn.click() }), fileIn));
+  };
+  await draw();
+  const tid = controlTimer = setInterval(() => { if (panelOpen === "control" && content.isConnected) draw(); else clearInterval(tid); }, 15000);
+}
+let hubTimer = null, hubSel = "announcements", hubData = null, hubBadgeTimer = null;
+const hubCall = (body) => api("/api/hub", { method: "POST", body });
+const hubTime = (ts) => { const d = new Date(ts * 1000), now = new Date();
+  return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" }); };
+const hubUnread = (v) => v.msgs.filter(m => m.kind === "announce" && !m.read_by_me).length + (v.owner ? 0 : v.tasks.filter(t => !t.done_by_me).length)
+  + Object.entries(v.unread || {}).reduce((a, [ch, k]) => a + (ch.startsWith("dm:") || (v.owner && ch === "help") ? k : 0), 0);
+
+function hubBadgeLoop() {
+  if (hubBadgeTimer) return;
+  const tick = async () => { try { const v = await hubCall({ action: "view" }); const n = hubUnread(v);
+    const b = $("#team-badge"); if (b) { b.textContent = n; b.classList.toggle("hidden", !n); } } catch {} };
+  tick(); hubBadgeTimer = setInterval(tick, 20000);
+}
+
+async function renderTeam(content) {
+  const side = el("div", { class: "hub-side" }), pane = el("div", { class: "hub-pane" });
+  content.replaceChildren(el("div", { class: "hub" }, side, pane));
+  let drawnSel = null;
+  const draw = async () => {
+    let v;
+    try { v = await hubCall({ action: "view" }); } catch (e) { pane.replaceChildren(el("div", { class: "notice", text: e.message })); return; }
+    hubData = v;
+    const me = v.me, people = Object.fromEntries(v.people.map(p => [p.id, p]));
+    const unreadAnn = v.msgs.filter(m => m.kind === "announce" && !m.read_by_me).length;
+    const openTasks = v.tasks.filter(t => v.owner || !t.done_by_me).length;
+    const item = (key, label, iconName, count, extra) => el("button", { class: "hub-item" + (hubSel === key ? " on" : ""), type: "button",
+      onclick: () => { hubSel = key; draw(); } }, iconName === "person" ? null : iconName ? icon(iconName) : el("span", { class: "hash", text: "#" }), el("span", { text: label }),
+      extra || null, count ? el("span", { class: "hub-count", text: count }) : null);
+    const dmLast = (id) => v.msgs.filter(m => m.ch === dmCh(me, id)).slice(-1)[0];
+    side.replaceChildren(...[
+      el("div", { class: "hub-co", text: v.company_name || "Your team" }), v.offline ? el("div", { class: "help warn", text: "Offline: showing your last copy" }) : null,
+      item("announcements", "Announcements", "bell", unreadAnn),
+      item("tasks", v.owner ? "Tasks & training" : "My tasks", "check", v.owner ? 0 : openTasks),
+      el("div", { class: "hub-label", text: "Channels" }),
+      ...v.channels.map(ch => item("ch:" + ch, ch, null, hubSel === "ch:" + ch ? 0 : (v.unread || {})[ch] || 0,
+        v.owner && !["general", "help", "wins"].includes(ch) ? el("span", { class: "ch-x", title: `Remove #${ch}`, onclick: async (e) => { e.stopPropagation();
+          if (!confirm(`Remove #${ch} and its messages?`)) return; await hubCall({ action: "channel_delete", ch }); if (hubSel === "ch:" + ch) hubSel = "announcements"; draw(); } }, "\u00d7") : null)),
+      v.owner ? el("button", { class: "hub-item add", type: "button", onclick: async () => { const n = prompt("New channel name (like sales or front-desk)"); if (!n) return;
+        try { await hubCall({ action: "channel", name: n }); draw(); } catch (e) { toast(e.message, 5000); } } }, el("span", { text: "+ Add a channel" })) : null,
+      el("div", { class: "hub-label", text: "People" }),
+      ...v.people.filter(p => p.id !== me).map(p => item("dm:" + p.id, p.name + (p.owner ? " (manager)" : ""), "person", hubSel === "dm:" + p.id ? 0 : (v.unread || {})[dmCh(me, p.id)] || 0, el("span", { class: "dot " + (p.online ? "on" : ""), title: p.online ? "Online" : "Away" }))),
+      el("div", { class: "hub-label", text: "Shared" }),
+      item("prompts", "Team prompts", "sparkle", 0), item("handbook", "Company handbook", "book", 0),
+      v.owner ? item("phone", "Your phone", "phone", 0) : null].filter(Boolean));
+    side.querySelectorAll(".hub-item > span.dot").forEach(d => d.parentElement.prepend(d));
+    const fresh = drawnSel !== hubSel; drawnSel = hubSel;
+    if (hubSel === "announcements") return drawAnnouncements(pane, v, fresh, draw);
+    if (hubSel === "tasks") return drawTasks(pane, v, fresh, draw);
+    if (hubSel === "prompts") return drawPrompts(pane, v, fresh, draw);
+    if (hubSel === "handbook") return drawHandbook(pane, v, fresh, draw);
+    if (hubSel === "phone") return fresh && drawPhone(pane);
+    if (hubSel.startsWith("ch:")) return drawChat(pane, v, { ch: hubSel.slice(3), title: "#" + hubSel.slice(3) }, fresh, draw);
+    if (hubSel.startsWith("dm:")) { const id = hubSel.slice(3); return drawChat(pane, v, { to: id, ch: dmCh(me, id), title: people[id]?.name || "Message" }, fresh, draw); }
+  };
+  await draw();
+  const tid = hubTimer = setInterval(() => {
+    if (!pane.isConnected || panelOpen !== "team") return clearInterval(tid);  // an old copy of the screen: stop it
+    if (!document.querySelector(".hub-pane textarea:focus, .hub-pane input:focus")) draw();
+  }, 4000);
+}
+const dmCh = (a, b) => "dm:" + [a, b].sort().join(":");
+
+function hubHead(pane, title, help, ...actions) {
+  return el("div", { class: "hub-head" }, el("div", {}, el("h3", { text: title }), help ? el("p", { class: "help", text: help }) : null), el("div", { class: "row" }, ...actions));
+}
+function hubComposer(placeholder, onSend, extras) {
+  const ta = el("textarea", { class: "input", rows: "2", placeholder });
+  const send = async () => { const t = ta.value.trim(); if (!t) return; try { await onSend(t); ta.value = ""; } catch (e) { toast(e.message, 5000); } };
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+  return el("div", { class: "hub-compose" }, ta, el("div", { class: "row" }, extras || null, el("button", { class: "btn primary", text: "Send", onclick: send })));
+}
+function hubMsg(m, v) {
+  const mine = m.by === v.me;
+  if (m.kind === "shoutout") return el("div", { class: "hub-msg shout" }, el("div", { class: "who" }, el("b", { text: m.name }), el("span", { class: "when", text: hubTime(m.ts) })),
+    el("div", { class: "t" }, el("b", { text: "Shout-out to " + m.to_name + ": " }), m.text));
+  if (m.kind === "poll") {
+    const total = (m.counts || []).reduce((a, b) => a + b, 0);
+    return el("div", { class: "hub-msg poll" }, el("div", { class: "who" }, el("b", { text: m.name }), el("span", { class: "when", text: "poll · " + hubTime(m.ts) })),
+      el("div", { class: "t", text: m.text }), ...m.options.map((o, i) => el("button", { class: "poll-opt" + (m.my_vote === i ? " on" : ""), type: "button",
+        onclick: async () => { await hubCall({ action: "vote", id: m.id, choice: i }); openPanel("team"); } },
+        el("i", { style: `width:${total ? Math.round(100 * m.counts[i] / total) : 0}%` }), el("span", { text: o }), el("small", { text: String(m.counts[i] || 0) }))));
+  }
+  return el("div", { class: "hub-msg" + (mine ? " mine" : "") + (m.nudge ? " nudge" : "") },
+    el("div", { class: "who" }, el("b", { text: mine ? "You" : m.name }), el("span", { class: "when", text: hubTime(m.ts) })), el("div", { class: "t", text: m.text }));
+}
+
+function drawChat(pane, v, where, fresh, redraw) {
+  const msgs = v.msgs.filter(m => m.ch === where.ch);
+  if ((v.unread || {})[where.ch]) hubCall({ action: "seen", ch: where.ch }).then(() => { const b = $("#team-badge"); if (b) b.textContent = Math.max(0, (+b.textContent || 0) - (v.unread[where.ch] || 0)) || ""; b?.classList.toggle("hidden", !+b.textContent); }).catch(() => {});
+  const feed = el("div", { class: "hub-feed" }, ...(msgs.length ? msgs.map(m => hubMsg(m, v)) : [el("p", { class: "help", text: where.to ? "Say hi! Only the two of you can see this." : "No messages yet. Start the conversation." })]));
+  const old = pane.querySelector(".hub-feed");
+  if (!fresh && old) { const atEnd = old.scrollHeight - old.scrollTop - old.clientHeight < 60; old.replaceWith(feed); if (atEnd) feed.scrollTop = feed.scrollHeight; return; }
+  const others = v.people.filter(p => p.id !== v.me);
+  const extras = where.to ? null : el("div", { class: "row" },
+    el("button", { class: "btn", type: "button", text: "Poll", onclick: async () => {
+      const q = prompt("Poll question (like: Pizza or tacos for Friday?)"); if (!q) return;
+      const opts = (prompt("Choices, separated by commas", "Yes, No") || "").split(",").map(x => x.trim()).filter(Boolean);
+      try { await hubCall({ action: "poll", ch: where.ch, text: q, options: opts }); redraw(); } catch (e) { toast(e.message, 5000); } } }),
+    others.length ? el("button", { class: "btn", type: "button", text: "Shout-out", onclick: async () => {
+      const who = prompt("Who's the shout-out for?\n" + others.map((p, i) => `${i + 1}. ${p.name}`).join("\n"), "1"); const p = others[parseInt(who, 10) - 1]; if (!p) return;
+      const what = prompt(`What did ${p.name} do great?`); if (!what) return;
+      try { await hubCall({ action: "shoutout", to: p.id, text: what }); hubSel = "ch:wins"; openPanel("team"); } catch (e) { toast(e.message, 5000); } } }) : null);
+  pane.replaceChildren(hubHead(pane, where.title, where.to ? "Private: only the two of you." : where.ch === "help" ? "Ask the team anything. Your manager gets a pop-up." : null),
+    feed, hubComposer(where.to ? `Message ${where.title}` : `Message #${where.ch}`, async (t) => { await hubCall({ action: "post", ch: where.ch, to: where.to, text: t }); await redraw(); }, extras));
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function drawAnnouncements(pane, v, fresh, redraw) {
+  const anns = v.msgs.filter(m => m.kind === "announce").reverse();
+  const unread = anns.filter(m => !m.read_by_me).map(m => m.id);
+  if (unread.length) hubCall({ action: "read", ids: unread }).catch(() => {});
+  const list = el("div", { class: "hub-feed" }, ...(anns.length ? anns.map(m => el("div", { class: "hub-ann" + (m.important ? " important" : "") },
+    el("div", { class: "who" }, el("b", { text: m.name }), el("span", { class: "when", text: hubTime(m.ts) }), m.important ? el("span", { class: "status-pill s-expiring", text: "Important" }) : null),
+    el("div", { class: "t", text: m.text }),
+    v.owner ? el("div", { class: "help", text: m.not_read.length ? `Read by ${m.read_by.length} · not yet: ${m.not_read.join(", ")}` : `Read by everyone \u2713` }) : null,
+    v.owner ? el("button", { class: "link-btn", text: "Remove", onclick: async () => { await hubCall({ action: "delete_msg", id: m.id }); redraw(); } }) : null))
+    : [el("p", { class: "help", text: v.owner ? "Nothing yet. Post your first announcement above: everyone gets it as a pop-up on their screen." : "No announcements yet." })]));
+  if (!fresh && pane.querySelector(".hub-feed")) { pane.querySelector(".hub-feed").replaceWith(list); return; }
+  const imp = el("input", { type: "checkbox" });
+  const compose = v.owner ? el("div", { class: "home-card" },
+    hubComposer("Tell everyone something (like: We close at 3pm on Friday)", async (t) => { await hubCall({ action: "announce", text: t, important: imp.checked }); imp.checked = false; toast("Sent to everyone.", 3000, "check"); await redraw(); },
+      el("label", { class: "chk" }, imp, " Important")),
+    el("p", { class: "help", text: "Tip: in the chat, say \u201ctell everyone ...\u201d and Roxxe will write it up for you." })) : null;
+  pane.replaceChildren(...[hubHead(pane, "Announcements", v.owner ? "Goes to everyone as a pop-up. You'll see who has read it." : "From your manager."), compose, list].filter(Boolean));
+}
+
+function drawTasks(pane, v, fresh, redraw) {
+  const tasks = [...v.tasks].reverse();
+  const list = el("div", { class: "hub-feed" }, ...(tasks.length ? tasks.map(t => el("div", { class: "hub-task" + (t.done_by_me ? " done" : "") },
+    v.owner ? null : el("input", { type: "checkbox", checked: t.done_by_me || null, onchange: async (e) => { await hubCall({ action: "task_done", id: t.id, undo: !e.target.checked }); redraw(); } }),
+    el("div", { class: "grow" }, el("b", { text: t.text }), el("div", { class: "help", text: [t.kind === "training" ? "Training" : "Task", v.owner ? "for " + t.to_name : null, t.due ? "due " + t.due : null].filter(Boolean).join(" · ") }),
+      v.owner && t.progress ? el("div", { class: "help", text: t.progress.length ? `${t.progress.filter(x => x.done).length} of ${t.progress.length} done` + (t.progress.some(x => !x.done) ? ` · waiting on ${t.progress.filter(x => !x.done).map(x => x.name).join(", ")}` : " \u2713") : "Nobody on the team yet" }) : null),
+    !v.owner && t.ask && !t.done_by_me ? el("button", { class: "btn", text: "Start", onclick: () => sendNow(t.ask) }) : null,
+    v.owner ? el("button", { class: "link-btn", text: "Remove", onclick: async () => { await hubCall({ action: "task_delete", id: t.id }); redraw(); } }) : null))
+    : [el("p", { class: "help", text: v.owner ? "No tasks yet." : "Nothing on your list. \u2713" })]));
+  if (!fresh && pane.querySelector(".hub-feed")) { pane.querySelector(".hub-feed").replaceWith(list); return; }
+  let form = null;
+  if (v.owner) {
+    const who = el("select", { class: "input" }, el("option", { value: "all", text: "Everyone" }), ...v.people.filter(p => p.id !== "owner").map(p => el("option", { value: p.id, text: p.name })));
+    const what = el("input", { class: "input", placeholder: "What needs doing? (like: Read the new returns policy)" });
+    const due = el("input", { class: "input", placeholder: "Due (optional, like Friday)", style: "max-width:200px" });
+    form = el("div", { class: "home-card" }, el("h3", { text: "Give a task" }), el("div", { class: "row wrap" }, what, who, due,
+      el("button", { class: "btn primary", text: "Assign", onclick: async () => { try { await hubCall({ action: "task", text: what.value, to: who.value, due: due.value }); toast("Assigned. They get a pop-up.", 3000, "check"); openPanel("team"); } catch (e) { toast(e.message, 5000); } } })),
+      el("div", { class: "row" }, el("button", { class: "btn", text: "Nudge everyone who isn't licensed", onclick: async () => {
+        const r = await hubCall({ action: "nudge", due: due.value }); toast(r.nudged ? `Nudged ${r.nudged}. They got a message and a training task.` : "Everyone is licensed!", 5000, "check"); openPanel("team"); } })));
+  }
+  pane.replaceChildren(...[hubHead(pane, v.owner ? "Tasks & training" : "My tasks", v.owner ? "Assign work or training. Each person gets a pop-up and a to-do." : "From your manager. Tick them off when done."), form, list].filter(Boolean));
+}
+
+function drawPrompts(pane, v, fresh, redraw) {
+  if (!fresh) return;
+  const title = el("input", { class: "input", placeholder: "Name it (like: Polite payment reminder)" });
+  const text = el("textarea", { class: "input", rows: "3", placeholder: "The request that worked well for you" });
+  pane.replaceChildren(hubHead(pane, "Team prompts", "Requests that work well, shared by the team. Tap one to use it."),
+    el("details", { class: "home-card" }, el("summary", { text: "Share a prompt with the team" }), title, text,
+      el("button", { class: "btn primary", text: "Share", onclick: async () => { try { await hubCall({ action: "prompt", title: title.value, text: text.value }); toast("Shared with the team.", 3000, "check"); openPanel("team"); } catch (e) { toast(e.message, 5000); } } })),
+    el("div", { class: "home-grid" }, ...(v.prompts.length ? v.prompts.map(p => el("div", { class: "home-card prompt-card" },
+      el("div", { class: "row" }, el("b", { class: "grow", text: (p.pinned ? "\u2605 " : "") + p.title }),
+        el("button", { class: "link-btn", text: (p.starred ? "Starred " : "Star ") + (p.stars || ""), onclick: async () => { await hubCall({ action: "star", id: p.id }); openPanel("team"); } })),
+      el("p", { class: "help", text: p.text }), el("div", { class: "help", text: `Shared by ${p.name}${p.role ? " (" + p.role + ")" : ""}` }),
+      el("div", { class: "row" }, el("button", { class: "btn", text: "Use it", onclick: () => fillChat(p.text) }),
+        v.owner ? el("button", { class: "link-btn", text: p.pinned ? "Unpin" : "Pin to top", onclick: async () => { await hubCall({ action: "pin_prompt", id: p.id }); openPanel("team"); } }) : null,
+        v.owner || p.by === v.me ? el("button", { class: "link-btn", text: "Remove", onclick: async () => { await hubCall({ action: "delete_prompt", id: p.id }); openPanel("team"); } }) : null)))
+      : [el("p", { class: "help", text: "No shared prompts yet. When a request works well for you, share it here." })])));
+}
+
+function drawHandbook(pane, v, fresh, redraw) {
+  if (!fresh) return;
+  const editor = (page) => {
+    const t = el("input", { class: "input", placeholder: "Title (like: Refunds and returns)", value: page?.title || "" });
+    const b = el("textarea", { class: "input", rows: "10", placeholder: "Write it the way you'd explain it to a new hire. Roxxe answers the team's questions from this." });
+    b.value = page?.text || "";
+    return el("div", { class: "home-card" }, t, b, el("div", { class: "row" },
+      el("button", { class: "btn primary", text: "Save", onclick: async () => { try { await hubCall({ action: "handbook", id: page?.id, title: t.value, text: b.value }); toast("Saved. Everyone's Roxxe can answer from it now.", 4000, "check"); openPanel("team"); } catch (e) { toast(e.message, 5000); } } }),
+      page ? el("button", { class: "link-btn", text: "Delete page", onclick: async () => { if (!confirm("Delete this page?")) return; await hubCall({ action: "handbook_delete", id: page.id }); openPanel("team"); } }) : null));
+  };
+  pane.replaceChildren(...[hubHead(pane, "Company handbook", v.owner ? "Your policies, prices, hours and how-tos. Anyone can ask Roxxe about them, like \u201cwhat's our refund policy?\u201d" : "Ask Roxxe about any of this, like \u201cwhat's our refund policy?\u201d"),
+    v.owner ? el("details", { class: "home-card" }, el("summary", { text: "Add a page" }), editor(null)) : null,
+    ...(v.handbook.length ? v.handbook.map(p => el("details", { class: "home-card" }, el("summary", { text: p.title }),
+      v.owner ? editor(p) : el("p", { class: "help pre", text: p.text })))
+      : [el("p", { class: "help", text: v.owner ? "No pages yet. Start with the questions new hires always ask." : "Your manager hasn't added anything yet." })])].filter(Boolean));
+}
+
+async function drawPhone(pane) {
+  const box = el("div", { class: "home-card" }, el("p", { class: "help", text: "Check your team, send announcements and chat from your phone while you're on the office Wi-Fi." }),
+    el("button", { class: "btn primary", text: "Connect my phone", onclick: async () => {
+      try { const r = await hubCall_phone(); box.replaceChildren(
+        el("p", {}, "1. On your phone (same Wi-Fi), open: ", el("b", { text: r.url })),
+        el("p", { text: "2. Type this code:" }), el("div", { class: "code-box", text: r.pin }),
+        el("p", { class: "help", text: `The code works for ${r.minutes} minutes. Tip: on iPhone, tap Share → Add to Home Screen so it opens like an app.` })); } catch (e) { toast(e.message, 5000); } } }),
+    el("button", { class: "link-btn", text: "Disconnect all phones", onclick: async () => { await api("/api/hub/phone", { method: "POST", body: { forget: true } }); toast("Phones disconnected.", 3000, "check"); } }));
+  pane.replaceChildren(hubHead(pane, "Your phone", "A remote for your team, on your phone."), box);
+}
+const hubCall_phone = () => api("/api/hub/phone", { method: "POST", body: {} });
+
+// ---------- Living colour: numbers count up, cards tilt toward the mouse, confetti for wins ----------
+function countUp(root) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  root.querySelectorAll(".stat b").forEach(b => {
+    const end = parseInt(b.textContent, 10); if (!(end > 0)) return;
+    const t0 = performance.now(), dur = 700 + Math.min(end, 50) * 12;
+    const step = (t) => { const k = Math.min(1, (t - t0) / dur); b.textContent = String(Math.round(end * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
+    b.textContent = "0"; requestAnimationFrame(step);
+  });
+}
+(function tilt() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || matchMedia("(hover: none)").matches) return;
+  let card = null;
+  document.addEventListener("pointermove", (e) => {
+    const c = e.target.closest?.(".home-card, .person-card, .try-card");
+    if (card && card !== c) { card.classList.remove("tilting"); card.style.removeProperty("--rx"); card.style.removeProperty("--ry"); }
+    card = c; if (!c || c.matches(":focus-within") && c.querySelector("textarea, input:not([type=checkbox])")) return;
+    const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    c.classList.add("tilting");
+    c.style.setProperty("--ry", ((x - .5) * 6).toFixed(2) + "deg"); c.style.setProperty("--rx", ((.5 - y) * 6).toFixed(2) + "deg");
+    c.style.setProperty("--mx", (x * 100).toFixed(1) + "%"); c.style.setProperty("--my", (y * 100).toFixed(1) + "%");
+  }, { passive: true });
+})();
+function confetti(n = 80) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const cv = el("canvas", { class: "confetti" }); document.body.append(cv);
+  const ctx = cv.getContext("2d"), W = cv.width = innerWidth * devicePixelRatio, H = cv.height = innerHeight * devicePixelRatio;
+  const cols = ["#ffb547", "#ff5f8f", "#a56bff", "#4c8dff", "#2fd6b5", "#8fe07a"];
+  const ps = Array.from({ length: n }, () => ({ x: W / 2 + (Math.random() - .5) * W * .3, y: H * .55, vx: (Math.random() - .5) * 22 * devicePixelRatio,
+    vy: -(12 + Math.random() * 16) * devicePixelRatio, r: (4 + Math.random() * 5) * devicePixelRatio, a: Math.random() * 6, va: (Math.random() - .5) * .4, c: cols[Math.floor(Math.random() * cols.length)] }));
+  const t0 = performance.now();
+  const frame = (t) => {
+    ctx.clearRect(0, 0, W, H);
+    for (const p of ps) { p.vy += .55 * devicePixelRatio; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += p.va;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c; ctx.globalAlpha = Math.max(0, 1 - (t - t0) / 2200); ctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); ctx.restore(); }
+    if (t - t0 < 2200) requestAnimationFrame(frame); else cv.remove();
+  };
+  requestAnimationFrame(frame);
+}
+
+// ---------- The orb follows you: it leans and tilts toward the mouse, its shine moves like a real reflection, it floats ----------
+(function livingOrb() {
+  const orb = document.querySelector(".hero-orb");
+  if (!orb || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  orb.style.transition = "none";  // moved smoothly every frame below
+  const body = document.body;
+  let tx = 0, ty = 0, x = 0, y = 0, lx = 0;
+  addEventListener("pointermove", (e) => {
+    const r = orb.getBoundingClientRect();
+    if (!r.width) return;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const dx = (e.clientX - cx) / (innerWidth / 2), dy = (e.clientY - cy) / (innerHeight / 2);
+    tx = Math.max(-1, Math.min(1, dx)); ty = Math.max(-1, Math.min(1, dy));
+  }, { passive: true });
+  document.addEventListener("pointerleave", () => { tx = 0; ty = 0; });
+  const t0 = performance.now();
+  const frame = (t) => {
+    requestAnimationFrame(frame);
+    if (document.hidden || !orb.offsetParent) return;
+    x += (tx - x) * 0.06; y += (ty - y) * 0.06; lx += (tx * 90 - lx) * 0.04;
+    const bob = Math.sin((t - t0) / 1100) * 6;
+    orb.style.setProperty("--ox", (x * 16).toFixed(2) + "px"); orb.style.setProperty("--oy", (y * 10).toFixed(2) + "px");
+    orb.style.setProperty("--bob", bob.toFixed(2) + "px"); orb.style.setProperty("--bobn", ((bob + 6) / 12).toFixed(3));
+    orb.style.setProperty("--ory", (x * 14).toFixed(2) + "deg"); orb.style.setProperty("--orx", (-y * 14).toFixed(2) + "deg");
+    orb.style.setProperty("--hx", (32 + x * 16).toFixed(1) + "%"); orb.style.setProperty("--hy", (26 + y * 14).toFixed(1) + "%");
+    body.style.setProperty("--lx", lx.toFixed(1) + "px");
+  };
+  requestAnimationFrame(frame);
+})();
+
+// Menu motion: one highlight pill that glides to the page you open, and a soft one that follows the mouse.
+(function menuGlide() {
+  const nav = document.querySelector(".side-nav");
+  if (!nav) return;
+  const pill = document.createElement("i"); pill.className = "nav-glide"; pill.setAttribute("aria-hidden", "true");
+  const hover = document.createElement("i"); hover.className = "nav-hover"; hover.setAttribute("aria-hidden", "true");
+  nav.prepend(hover); nav.prepend(pill);
+  const place = (el, b) => {
+    if (!b || b.classList.contains("hidden") || !b.offsetHeight) { el.style.opacity = "0"; return; }
+    el.style.opacity = "1"; el.style.transform = `translateY(${b.offsetTop}px)`; el.style.height = b.offsetHeight + "px";
+  };
+  const sync = () => place(pill, nav.querySelector(".nav-btn.active"));
+  new MutationObserver(sync).observe(nav, { subtree: true, attributes: true, attributeFilter: ["class"] });
+  nav.addEventListener("pointerover", e => { const b = e.target.closest(".nav-btn"); if (b && !b.classList.contains("active")) place(hover, b); else hover.style.opacity = "0"; });
+  nav.addEventListener("pointerleave", () => { hover.style.opacity = "0"; });
+  addEventListener("resize", sync); setTimeout(sync, 300);
+  // the brand orb in the menu and the big home orb glow while you type
+  const box = document.querySelector(".composer-row textarea, #input");
+  if (box) { box.addEventListener("focus", () => document.body.classList.add("typing")); box.addEventListener("blur", () => document.body.classList.remove("typing")); }
+})();
+
+// Business mode: the right menu buttons, and the setup screen the first time
+async function businessStart() {
+  try {
+    const [b, c] = await Promise.all([api("/api/business"), api("/api/company")]);
+    const off = new Set(b.business_mode ? b.extras.filter(x => !x.on).map(x => x.key) : []);
+    $("#nav-gallery")?.classList.toggle("hidden", off.has("images"));
+    $("#nav-control")?.classList.toggle("hidden", c.role !== "owner");
+    $("#nav-team")?.classList.toggle("hidden", !(c.role === "owner" || c.joined));
+    if (c.role === "owner" || c.joined) hubBadgeLoop();
+    const acad = document.querySelector('.nav-btn[data-panel="academy"]');
+    if (acad && acad.lastChild) acad.lastChild.textContent = c.role === "owner" ? "My Company" : c.role === "employee" ? "My Training" : "Get started";
+    if (b.business_mode) businessWelcome(c);
+    state.business = { mode: b.business_mode, off, role: c.role };
+    return state.business;
+  } catch (e) { return null; }
+}
+// The chat's welcome screen, for the person using it: the owner, an employee in training, or a licensed employee
+function businessWelcome(c) {
+  const tag = document.querySelector("#empty-state .tagline");
+  const licensed = ["licensed", "expiring"].includes(c.status);
+  if (tag) tag.textContent = c.company_name ? `${c.company_name}'s private AI. Nothing leaves this computer.` : "Your company's private AI. Nothing leaves this computer.";
+  const g = $("#greeting"), first = (c.your_name || "").trim().split(/\s+/)[0];
+  if (g && first && !g.dataset.named) { g.textContent = g.textContent.replace(/[!.]$/, "") + ", " + first; g.dataset.named = "1"; }
+  const btn = (label, iconName, onclick) => { const b = el("button", { class: "suggestion", type: "button", onclick }, el("span", { "data-icon": iconName }), label); b.querySelector("span").append(icon(iconName)); return b; };
+  const quick = $("#quick"); if (!quick) return;
+  const prompts = rolePrompts(c.job_role).slice(0, licensed ? 3 : 2).map(([t, q]) => btn(t, "sparkle", () => fillChat(q)));
+  quick.replaceChildren(
+    !c.role ? btn("Get started", "badge", () => openPanel("academy"))
+      : c.role === "owner" ? btn("My company", "team", () => openPanel("academy"))
+      : licensed ? btn("My license", "badge", () => sendNow("my AI license"))
+      : btn(c.status === "not_started" ? "Start my AI License" : "Continue my AI License", "badge", () => sendNow(c.status === "not_started" ? "start my AI license" : "continue my AI license")),
+    ...(c.role ? prompts : []));
+  state.businessPlaceholder = licensed || c.role === "owner" ? "Ask for help with your work…" : "Ask me anything, or start your AI License…";
+  if (!document.body.classList.contains("tile")) $("#input").placeholder = state.businessPlaceholder;
+}
+businessStart().then(b => { if (b && b.mode && !b.role) openPanel("academy"); });
 
 // ---------- Sidebar (mobile) ----------
 function closeSidebar() { $("#sidebar").classList.remove("open"); document.body.classList.remove("menu-open"); }

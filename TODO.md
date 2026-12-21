@@ -3,6 +3,221 @@
 Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
+## Roxxe for Business: faster, business-smart answers and a livelier menu (Dec 20)
+
+- **Speed.** The slow answers (5-40 s to the first word) were Roxxe's own doing, not the model (warm, it starts in 0.1 s):
+  the 2018 MacBook is hot most of the day (52-79% speed), and a hot Mac used to switch Roxxe to "light mode" (2 of 6
+  cores, brains unloaded), so every answer re-read everything 3x slower. Now heat only rests the background extras
+  (screen watching, suggestions); answers keep every core. Calls still get full light mode.
+- **Work brief.** With a company set up, everyday answers use a short business brief (business.WORK_PROMPT: the company,
+  who's asking, finished text ready to copy, [brackets] instead of made-up prices/dates/refunds, an example email). It
+  never changes, so it's read once and remembered: first words in about 1 s after that.
+- **Work tasks** (think.is_work): business writing and advice get the work brief, room for a whole email (320), the
+  mid-size model, and a topic note next to the question (business.work_note: no rewards for reviews, no made-up
+  prices, fair hiring, no promised refunds). "make it friendlier/shorter" right after one changes that piece.
+- Checked on this Mac: order-delay email, thank-you note, job post, Google reviews (now within Google's rules), pricing.
+- Limits: the 3B model still sometimes adds a small promise ("shipped immediately") to complaint replies; the first
+  answer after starting Roxxe takes 10-30 s while it reads the brief once (hot Mac); "write an email to X that..."
+  still opens a Mail draft (the existing feature), while "write a short email..." answers in the chat.
+- Menu: a highlight that glides to the page you open, a hover pill that follows the mouse, icons that wake up, the menu
+  building itself in, a living brand orb, New chat shine, and the home orb lighting up while you type.
+
+## Roxxe for Business: a Roxxe course, owner controls and a smoother app (Dec 20, later)
+
+- **AI License rebuilt around Roxxe.** The 6 lessons now teach how to use *Roxxe* safely and to help people: meet Roxxe
+  (what stays on this computer, what the manager sees), ask like a pro (C.A.R.), Roxxe drafts / you decide (emails stay
+  drafts until "Send it"), keep it safe, help customers and teammates (handbook answers, pointing, #help, Team prompts),
+  the daily habit. The 10 test questions are about Roxxe too. Answers are **tap buttons**; every check is instant
+  (simple rules, no AI model), so each step answers in under 0.1 s (it used to wait 6-40 s for the model).
+- **Practical test done with Roxxe:** they ask Roxxe to write the reply to the review, steer it, then tap "Grade my
+  reply" (or paste "Final: ..."). Graded instantly on the 12-point rubric; [blanks] left in cost a point with a tip.
+- **Glitches fixed:** the menu opened *behind* an open screen in the chat window (now always on top); switching
+  screens quickly let a slow screen draw over the new one (each screen now draws into its own box); refreshing a
+  screen no longer flashes "Loading" (it swaps in place); old refresh timers stopped piling up; the Recent chats list
+  no longer squashes into overlapping lines; home bubbles hide once a chat starts; a loading shimmer and a soft
+  slide-in for screens.
+- **Owner controls:** Control Center people cards (photo-style initials, online dot, lesson progress, scores, expiry,
+  "used Roxxe N times this week": the number only, never what was asked), Message / Remind / Remove on each person,
+  Announce / Give a task / Remind everyone buttons, and **Company AI rules** that every Roxxe on the team follows.
+  Owners can remove channels they added.
+- **Chats between people:** unread counts on each direct message and channel, the Team badge counts direct messages
+  (and #help for the owner), "Message my manager" and "Ask the team (#help)" in My Training.
+- Limits: the usage count needs the employee's Roxxe to report (it does every few minutes on the office Wi-Fi).
+  The old AI-model grading is gone, so a request that has all three C.A.R. parts in unusual words may be marked as
+  missing one.
+
+## Team Hub: every Roxxe in a company connected (Dec 20, branch feature/ai-license, not in a release yet)
+
+- **Team** in the side menu (owner and joined employees): channels (#general, #help, #wins, owner adds more),
+  private messages, announcements with read receipts (owner sees who hasn't read), polls, shout-outs, tasks and
+  training the owner assigns (with who's done), "Nudge everyone who isn't licensed" (a training task and a friendly
+  message), shared team prompts (star, pin, "Use it"), and the company handbook.
+- Pop-up cards on the Mac for new announcements, tasks, messages to you, polls and #help questions (owner).
+  An unread count shows on Team.
+- Chat: "tell everyone ..." (Roxxe writes it up, "post it" sends it), "what did I miss", "show my team tasks",
+  "show team announcements", and questions about the company ("what's our refund policy?") answered from the
+  handbook (the page itself is quoted if the AI model isn't available).
+- **Owner's phone**: Team > Your phone makes a 6-digit code; the phone opens http://<owner's computer>:47400/phone on
+  the office Wi-Fi: team status, nudge, announcements with read counts, #general chat. Office Wi-Fi only.
+- Everything lives on the owner's Roxxe and travels only over the office Wi-Fi (hub.py, phone.py, team.py door).
+- Checked live with two separate test copies (owner and employee talking over the network) and the phone page in
+  a phone-sized window; 987 hub + 158 Mac tests pass. **Not checked**: the pop-up cards on a real second Mac, and
+  the AI-written announcement / handbook answer inside the installed app (the test copies had no AI model).
+- Not built yet from the brainstorm: shift handoff notes, practice mode, Level 2 lessons by job, leaderboard and
+  challenges, time-saved counter, weekly owner report, screen-pointing help from a teammate, multiple locations,
+  a phone app that works away from the office, a founder channel to all companies.
+
+## Roxxe for Business: built for owners and employees (Dec 20, branch feature/ai-license, not in a release yet)
+
+- **Owner ("My Company")**: a checklist to AI-Certified Business: set up, the 60-minute kickoff call with the founder,
+  their own license, invite the team, everyone licensed. Then "Get your certificate" (company certificate in
+  Documents/Roxxe, numbered RXB-...). Certification drops when a license lapses or a new person joins.
+- **Kickoff call**: "Book your call" opens the founder's booking page. **The booking link isn't set yet**: set
+  ROXXE_BOOKING_URL (or the `booking_url` setting) to an https link; until then owners see "your link is on its way".
+  At the end of the call the founder reads out the call code: `python3 tools/call_code.py <JOIN-CODE>`.
+- **Employee ("My Training")**: the license first, then an AI toolkit of ready-made requests for their job (sales,
+  admin, customer service, marketing, operations, owner).
+- **Chat welcome screen**: "<Company>'s private AI. Nothing leaves this computer.", buttons for the person (start or
+  continue the license, or the owner's company page) plus requests for their job.
+- Wide pages now sit beside the side menu instead of under it.
+- Checked live on this Mac (owner and employee views, wrong and right call codes); 977 hub tests pass.
+
+## Roxxe for Business, Phase 1 (Dec 20, branch feature/ai-license, not in a release yet)
+
+The plan is docs/ROXXE_FOR_BUSINESS.md (owner approved). Built:
+- **Business mode** (pi-hub/app/business.py), on by default: personal features are hidden, never deleted, and each
+  comes back in Settings > Roxxe for Business (or "turn on the music feature"). Hidden: music, homework, coupons and
+  prices, job applications, fortune cookie, image making, YouTuber finder, clipboard and browser history. A request
+  for one gets a short "turned off" answer; the Mac app stops suggesting them (hidden_patterns in the settings).
+  Business mode itself can be turned off there. Old tests run with it off (tests/conftest.py).
+- **Company setup** (pi-hub/app/team.py): owner gets a join code; employees type it, their name and role. The
+  course then skips the name question.
+- **Academy** screen: license status and progress, Start/Continue/Renew, join code (owner), connection (employee),
+  license file download. Opens by itself the first time.
+- **Control Center** (owner only): everyone's status, scores, expiry, last seen; remove someone; add a license file.
+- **Office Wi-Fi link**: the owner's Roxxe opens a small team door on port 47400 (join + training results only) and
+  announces it (mDNS); employees find it by the join code, or type the address. Licenses are signed (HMAC) with a
+  per-person key; edited license files are refused. Wrong codes are slowed down (10 per 10 minutes).
+- **Renewal reminders**: a card once a day from 30 days before expiry.
+- Checked live on this Mac: setup in the chat window, two test employees joined over the real Wi-Fi (found by
+  themselves) and showed up in the Control Center; hidden features answered in under 0.6 s; course greets by name.
+  Not checked: two real Macs on the same Wi-Fi, the macOS firewall prompt on the owner's Mac ("accept incoming
+  connections?"), the mini chat tile. Known: the side menu covers the left edge of wide screens (was already so).
+- Next (Phase 2): company knowledge folder, Level 2 lessons by role, shared prompt library.
+
+## AI License course (Dec 20, branch feature/ai-license, not in a release yet)
+
+"start my AI license": driver's-ed for AI (pi-hub/app/ailicense.py). 6 short lessons with drills Roxxe checks (facts,
+safety rules, the C.A.R. prompt formula, steering, everyday tasks, a prompt library saved to Documents/Roxxe), a
+10-question test (8 to pass), a practical task (reply to a bad review, 12-point rubric, 8 to pass), then a license card
+(HTML, printable) in Documents/Roxxe that expires after 365 days. "pause" / "continue my AI license", "repeat", "skip",
+"my AI license", "renew my AI license". Progress lives in the encrypted settings (`ai_license`). Tests:
+pi-hub/tests/test_ai_license.py.
+
+- Checked live on this Mac (source run, tools/live/ask.py): all 6 lessons, the test, the practical (graded in about 12 s)
+  and the license card in Safari; then pause, status and "reset my AI license" (asks first). Found and fixed live: the
+  small model gave a weak prompt full C.A.R. marks, so now it can only add a part the plain check missed, in prompts
+  of 12+ words, with "Checking your prompt" showing while it works. Not checked: the mini chat tile and voice.
+- Not built yet: the business side (an owner dashboard of who's licensed, several employees on one Roxxe), Level 2,
+  and an AI License panel in the chat window. The C.A.R. and practical grading uses the small model plus simple rules,
+  so it can be generous.
+
+## Misread requests fixed (Dec 12, not in a release yet)
+
+- "email Mr Lee that I will be late and send it": the right person, your exact words in a tidy draft, no AI and no
+  made-up excuses. "And send it" isn't a separate job any more; you still see the email first and press Send.
+- "write a short note in Notes about my dog": writes the note instead of saving the request.
+- "a web page with a button that counts clicks": codes the page (it made a business site, then suggested Wix).
+  "A website for my bakery" still makes a business site.
+- A page whose code points at a missing .js file is no longer called "Checked".
+- Little pages get short instructions (coding.TINY_WEB_PROMPT): about 25 s instead of 75 s, and no extra parts. A number
+  the code changes but marked "const" (the button did nothing) is repaired before saving.
+- Checked in the full app on this Mac (source run, small brains): the Mail draft, the note, and 4 little pages opened in
+  Safari; both counters and a coin flip were clicked and work. Still weak: a countdown timer only counts 100 seconds
+  with no way to choose the time, bigger pages can still have mistakes, and notes may add small made-up details.
+
+## Light during calls and on a hot Mac (Dec 14, not in a release yet)
+
+The owner's Mac crashed during a Zoom call with Roxxe open. No crash report was found, so the cause isn't proven. What was found:
+the Mac overheats ("Dark Wake Thermal Emergency" many times since Dec 7, processor held at 20% speed even when almost nothing
+runs) and its battery says "Service Recommended" (about 67% of new). Roxxe added to it and had no call mode.
+
+- **Light mode** (pc-companion/companion/callmode.py, calls.py `_stay_light`): on while another app uses the microphone, a call
+  window is open, or macOS holds the processor under 70% speed. Only the 1.5B and 3B on 2 threads, one at a time; big brains
+  leave memory; no screen notes, suggestions, news sorting or guessing while typing (pi-hub/app/quiet.py). Off 20 s after a
+  call, 5 minutes after heat. Homework and explanations are weaker while it's on.
+- **Always**: the hub no longer searches the network for a computer it already knows (zeroconf spun nonstop); the orb draws 30
+  times a second when it only floats (was 100); the 9B is skipped when under 9 GB of memory is free; call listening uses 2 cores, not 6.
+- Measured with a pretend call on the hot Mac (tools/live/call_check.py): Roxxe at rest 76-115% of a core -> 14-20%; all 4
+  questions answered (10 s to 3 min); swap didn't grow.
+- NOT checked: real Zoom (not installed here), and the switch-on by microphone with a real app (heat had already switched
+  it on in the pretend call). During a real call: `tools/live/call_check.py 2 --real` (it also asks Roxxe a few questions).
+
+## Homework on web pages, box by box (Dec 14, not in a release yet)
+
+The owner's school uses Canvas. This is for pages in a web browser; PDFs and documents keep their own ways (below).
+
+- **Every answer box gets its own whole question** (pc-companion/companion/spots.py): blanks inside sentences, "x = [ ]",
+  side-by-side columns, tables (row + heading), rich text boxes, drop-downs. Before, pages with only text boxes went by
+  numbered lines and where they sat on the page ("x =" was the whole question).
+- **Right answers**: the homework brain is now Qwen3.5 4B (40 short questions: 37-39 right, the 3B 27). The 9B answers too
+  and, when they differ, works it out step by step (they never missed the same one); Roxxe says which numbers it wasn't
+  sure about. About 10-25 s a question. Algebra goes to the calculator first.
+- **"Do my homework" types the answers in without asking; "help me with..." shows them first**, then "fill them in".
+  Never over what the student wrote, never presses Submit. If another window gets in the way it goes back to the homework
+  once they stop typing, or stops and keeps the answers for "fill them in".
+- **Notices homework** (brain.py `_homework`): a card when a browser page has 2+ questions with empty boxes.
+- **Only in web browsers.** On Dec 14 a test ran while the Claude app's settings were in front, and Roxxe took them for a quiz
+  and tried to answer them. Now: browsers only, pages must be mostly real questions, and every key press first checks the
+  right app is in front (tests/test_spots.py).
+- Test for real: tools/live/homework_check.py "do my homework" tools/live/homework_samples/*.html (waits until the Mac is
+  idle, then marks the answers); homework_look.py shows what Roxxe reads without typing.
+- NOT checked: the owner's real Canvas pages, Google Docs, Google Forms itself, Chrome.
+
+## Four ideas to make it smarter, all on the Mac (Dec 13, not in a release yet)
+
+- **"Think hard: ..."** (or "think harder" about the last question): the smart brain works step by step and checks itself.
+  3 of 3 very hard maths questions it got wrong when quick; about 2 minutes each. Its built-in thinking mode isn't used: 0 of
+  3, still not finished after 11 minutes.
+- **School maths, science and logic** go to the smart brain when Smart mode is on (12 questions: 11 right, the 3B 2).
+  Everyday word problems stay on the calculator way. Trying them on the 9B: 8 of 8, but about 15 s each.
+- **Learns from corrections**: "that's wrong, it's 1969" is saved as a memory and used in every chat. Delete the memory and
+  it's forgotten.
+- **Tries out web pages it writes** (pagecheck.py: opened out of sight, no internet, every button pressed). A short page
+  with a problem is rewritten once by Qwen3.5 4B and kept only if it works better: it fixed 2 of 6 broken pages (both short,
+  3-5 minutes each). Long pages aren't rewritten; Roxxe says what's wrong. It can't tell if sums or wording are right.
+- **Wikipedia saved on the Mac: NOT built.** With the right article to read, the 3B got 20 of 20 facts (18 without; 5 s
+  instead of 1 s). Small test. Needs a download of 1-53 GB: ask the owner first.
+- Checked live on this Mac: dice maths (32 s), think hard (2 min), a correction in a new chat, a tip calculator that came
+  out broken and was fixed (about 2 min), Stop during think hard (0.3 s). NOT checked: the page test inside a built
+  Roxxe.app.
+- Tests and results: tools/evals/brain-tests/ (think_hard.py, wiki_test.py, page_fix.py).
+
+## Smarter brain for hard questions (Dec 13, not in a release yet)
+
+- Menu bar > "Smart mode" now uses Qwen3.5 9B on Macs with 32 GB (the 7B before; 16 GB Macs keep that). It's switched on
+  on the owner's Mac. It does explanations, stories/writing and puzzles. Off = the quick models, as before.
+- Still on the quick models: facts, commands, maths (the 9B ignored the calculator's answer format: 2/8, the 3B 7/8),
+  lesson plans, emails, questions about the person or their screen. Homework explanations stay on Qwen3.5 4B (the 9B's
+  were about as good and took twice as long).
+- Measured on this Mac: 16 puzzles, 16 right (the 3B: 11). Explanations start in 6-11 s and finish in 20-30 s (were
+  4-6 s and 8-11 s). A 300-word story takes about 2 minutes (was 49 s). Puzzles take 12-23 s.
+- It re-reads its instructions every time, so they must stay short (think.SMART_SYSTEM).
+- More puzzles are recognised as puzzles (think._PUZZLE). The Mac-keys note no longer leaks into facts ("Canberra, found
+  by pressing Control+Cmd+F").
+- NOT checked: the Smart mode menu item clicked by hand; answers while Roxxe is also looking at a picture (a fourth model
+  in memory can make the next hard question start slower).
+
+## Big brain switch (Dec 12, not in a release yet)
+
+- Menu bar > "Use the big brain": Holo4 35B does every job (chat, plans, code, seeing) instead of the small models. Off by
+  default; about 22 GB of memory; must already be downloaded. Off or missing = exactly as before. Try it for one run:
+  `ROXXE_BIG_BRAIN=1 tools/live/run-source.sh`.
+- Checked on this Mac with tools/evals/harness.py (real hub and brain code, pretend Mac actions). NOT checked: the whole
+  app with it on, the menu switch by hand, an M-series Mac.
+- Known limit: the fixed rules answer most requests before any brain sees them, so it doesn't help there yet.
+- The model comparison tests and results are in tools/evals/brain-tests/.
+
 ## v1.35 (in progress, not uploaded yet): everything checked on the real Mac (2018 MacBook Pro, Intel)
 
 Each item was tried on this Mac through the live chat (tools/live/ask.py) and the real result checked (Music's

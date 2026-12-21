@@ -1,0 +1,206 @@
+{
+ "model": "hf.co/Hcompany/Holo4-35B-A3B-GGUF:Q4_K_M",
+ "rows": [
+  {
+   "page": "settings",
+   "q": "turn on the sound for alerts",
+   "a": "{\"x\":662,\"y\":238}",
+   "total": 99.8,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "settings",
+   "q": "open the Bluetooth page",
+   "a": "{\"x\":43,\"y\":120}",
+   "total": 50.9,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "settings",
+   "q": "stop getting Mail notifications",
+   "a": "{\"x\":663,\"y\":301}",
+   "total": 50.3,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "settings",
+   "q": "Which notification switches are turned off?",
+   "a": "Play sound for alerts, Messages",
+   "total": 48.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "settings",
+   "q": "Which page of Settings is open?",
+   "a": "Notifications",
+   "total": 48.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "keep reading this article",
+   "a": "{\"x\":138,\"y\":491}",
+   "total": 51.6,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "go back to the previous page",
+   "a": "{\"x\":27,\"y\":78}",
+   "total": 49.8,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "save this page as a bookmark",
+   "a": "{\"x\":980,\"y\":81}",
+   "total": 50.2,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "How long has Mount Etna been erupting?",
+   "a": "About 500,000 years",
+   "total": 48.9,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "What is the yellow box?",
+   "a": "An advertisement",
+   "total": 54.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "type the answer to question 3",
+   "a": "{\"x\":250,\"y\":681}",
+   "total": 69.2,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "save my work without turning it in",
+   "a": "{\"x\":79,\"y\":735}",
+   "total": 50.7,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "fill in the first question that is still empty",
+   "a": "{\"x\":250,\"y\":601}",
+   "total": 51.8,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "How many more dogs than cats are there? End with just the number.",
+   "a": "4",
+   "total": 48.3,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "How many pets are there in all? End with just the number.",
+   "a": "42",
+   "total": 47.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "answer the coach",
+   "a": "{\"x\":463,\"y\":95}",
+   "total": 51.8,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "read the email from Grandma",
+   "a": "{\"x\":253,\"y\":231}",
+   "total": 49.9,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "write a new email to someone",
+   "a": "{\"x\":55,\"y\":85}",
+   "total": 51.4,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "What time is practice now, and on what day?",
+   "a": "5:30, Thursday",
+   "total": 50.4,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "When is the library book due?",
+   "a": "Friday",
+   "total": 47.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "keep the budget file, don't delete it",
+   "a": "{\"x\":540,\"y\":659}",
+   "total": 54.0,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "close this whole window",
+   "a": "{\"x\":17,\"y\":25}",
+   "total": 65.3,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "agree to the question in the pop-up",
+   "a": "{\"x\":615,\"y\":659}",
+   "total": 55.2,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "Which file is the biggest?",
+   "a": "beach-trip.mov",
+   "total": 49.0,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "Which essay file is newer?",
+   "a": "essay-final.docx",
+   "total": 47.6,
+   "stop": "stop",
+   "ok": true
+  }
+ ],
+ "way": "0-1000"
+}

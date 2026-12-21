@@ -24,6 +24,17 @@ _SEP = re.compile(
     r"|(?:(?<=[.!?])\s+(?=[A-Z]))", re.I)
 
 
+_EMAIL = re.compile(r"^(?:(?:can|could)\s+you\s+|please\s+)?(?:(?:send|write|draft|compose|shoot)\s+(?:me\s+)?(?:an?\s+)?)?e-?mail\b", re.I)
+_SEND_IT = re.compile(r"(?:\s*,)?\s+(?:and\s+then|and|then)\s+send\s+(?:it|that|the\s+e-?mail)(?:\s+(?:off|now|right\s+away|"
+                      r"for\s+me|please))*\s*[.!]*$", re.I)
+
+
+def drop_send_it(text: str) -> str:
+    """"email Mr Lee that I'm late and send it" -> without "and send it". That's not a separate job (it used to ask "send
+    what?"), and an email is always shown first: the person presses Send, or says "Send it" once they've seen it."""
+    return _SEND_IT.sub("", text) if _EMAIL.match(text or "") else text
+
+
 def split(text: str) -> list[str] | None:
     """The separate steps (2 to 8), or None if it's one thing."""
     t = (text or "").strip().rstrip(".!")

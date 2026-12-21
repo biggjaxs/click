@@ -1,0 +1,206 @@
+{
+ "model": "qwen3-vl:2b-instruct",
+ "rows": [
+  {
+   "page": "settings",
+   "q": "turn on the sound for alerts",
+   "a": "```json\n{\"x\": 665, \"y\": 242}\n```",
+   "total": 38.1,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "settings",
+   "q": "open the Bluetooth page",
+   "a": "```json\n{\"x\": 57, \"y\": 125}\n```",
+   "total": 2.1,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "settings",
+   "q": "stop getting Mail notifications",
+   "a": "```json\n{\"x\": 675, \"y\": 330}\n```",
+   "total": 2.6,
+   "stop": "stop",
+   "ok": false
+  },
+  {
+   "page": "settings",
+   "q": "Which notification switches are turned off?",
+   "a": "Play sound for alerts, Messages",
+   "total": 1.0,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "settings",
+   "q": "Which page of Settings is open?",
+   "a": "Notifications",
+   "total": 0.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "keep reading this article",
+   "a": "```json\n{\"x\": [130, 487], \"y\": [487]}\n```",
+   "total": 39.2,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "go back to the previous page",
+   "a": "```json\n{\"x\": [25, 74], \"y\": [74]}\n```",
+   "total": 2.9,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "save this page as a bookmark",
+   "a": "```json\n{\"x\": 977, \"y\": 78}\n```",
+   "total": 2.1,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "How long has Mount Etna been erupting?",
+   "a": "About 500,000 years.",
+   "total": 1.1,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "What is the yellow box?",
+   "a": "An advertisement.",
+   "total": 0.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "type the answer to question 3",
+   "a": "```json\n{\"x\": 240, \"y\": 685}\n```",
+   "total": 44.0,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "save my work without turning it in",
+   "a": "```json\n{\"x\": [54, 757], \"y\": [737]}\n```",
+   "total": 2.8,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "fill in the first question that is still empty",
+   "a": "```json\n{\"x\": 155, \"y\": 514}\n```",
+   "total": 3.1,
+   "stop": "stop",
+   "ok": false
+  },
+  {
+   "page": "homework",
+   "q": "How many more dogs than cats are there? End with just the number.",
+   "a": "4",
+   "total": 0.9,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "How many pets are there in all? End with just the number.",
+   "a": "33",
+   "total": 0.5,
+   "stop": "stop",
+   "ok": false
+  },
+  {
+   "page": "email",
+   "q": "answer the coach",
+   "a": "```json\n{\"x\": [451, 34], \"y\": [100]}\n```",
+   "total": 44.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "read the email from Grandma",
+   "a": "```json\n{\"x\": [455, 247], \"y\": [455, 247]}\n```",
+   "total": 3.3,
+   "stop": "stop",
+   "ok": false
+  },
+  {
+   "page": "email",
+   "q": "write a new email to someone",
+   "a": "```json\n{\"x\": [43, 71], \"y\": [71]}\n```",
+   "total": 2.7,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "What time is practice now, and on what day?",
+   "a": "5:30, Thursday",
+   "total": 0.9,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "When is the library book due?",
+   "a": "Friday",
+   "total": 0.4,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "keep the budget file, don't delete it",
+   "a": "```json\n{\"x\": [589, 647], \"y\": [647]}\n```",
+   "total": 47.1,
+   "stop": "stop",
+   "ok": false
+  },
+  {
+   "page": "files",
+   "q": "close this whole window",
+   "a": "```json\n{\"x\": 680, \"y\": 655}\n```",
+   "total": 2.4,
+   "stop": "stop",
+   "ok": false
+  },
+  {
+   "page": "files",
+   "q": "agree to the question in the pop-up",
+   "a": "```json\n{\"x\": [589, 654], \"y\": [654]}\n```",
+   "total": 2.8,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "Which file is the biggest?",
+   "a": "beach-trip.mov",
+   "total": 0.6,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "Which essay file is newer?",
+   "a": "essay-final.docx",
+   "total": 0.7,
+   "stop": "stop",
+   "ok": true
+  }
+ ],
+ "way": "0-1000"
+}

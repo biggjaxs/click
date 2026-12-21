@@ -66,14 +66,16 @@ The hub and the Mac app talk over a local connection. The hub asks the Mac app t
 ## What's broken right now (start here)
 
 v1.35 work (Dec 1) fixed the owner's top 5 (music, memory, chat, lessons incl. Terminal, homework) and most of the
-Phase 1 report card; see TODO.md "v1.35". Test any change for real with `tools/live/run-source.sh` (runs Roxxe from
+Phase 1 report card; see TODO.md "v1.35". Homework pages: tools/live/homework_check.py (it uses the screen, so it waits until the Mac is idle). Test any change for real with `tools/live/run-source.sh` (runs Roxxe from
 this folder, quitting the installed app), `tools/live/wait-ready.sh`, then `tools/live/ask.py "..."` (chats like the
 chat window) and `tools/live/lessons_check.py` (where the pointer really lands).
 
 Still open:
 1. **Smarts are limited by the small local models.** v1.35: smarts 30/33 -> 32/33, but explanations on the 3B model
-   start in about 1.0-1.2 s (owner to choose smarter vs faster). The opt-in online "smart brain"
-   (docs/smart-brain-proposal.md) is NOT built: ASK the owner first (it costs money and sends some requests off the Mac).
+   start in about 1.0-1.2 s. Dec 13: the owner chose smarter, so Smart mode (Qwen3.5 9B)
+   is on for explanations, stories and puzzles (first words 6-11 s; see TODO.md); quick things must stay quick. "Think hard: ..." gives it about
+   2 minutes. The owner ruled out any online brain (Dec 13): everything stays on this Mac, so don't offer
+   docs/smart-brain-proposal.md again.
 2. **Not checked on the Mac**: call summaries/dings in a real call, listen & take notes, video-to-action, pen
    homework, Ctrl+Alt+Esc and Cmd+Shift+Space (need the installed app's keyboard permission). To see the mini chat
    from the source run: `ROXXE_OPEN_TILE=1 tools/live/run-source.sh`.

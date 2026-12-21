@@ -40,6 +40,14 @@ _REASONING = re.compile(
     r"one\s+of\s+them\s+is\s+not|how\s+is\s+that\s+possible|what\s+weighs\s+more|all\s+but\s+\w+|turns?\s+(?:left|right)|"
     r"facing\s+(?:north|south|east|west)|(?:is|are)\s+\w+\s+(?:older|younger|taller|shorter|faster|bigger)\s+than|"
     r"if\s+.+,\s+(?:is|are|does|do|can)\s+|what\s+(?:has|is)\s+.+\s+but\s+(?:no|can'?t|cannot))\b", re.I)
+# puzzles that look like plain chat, prices or sums ("twice as many", "each sister has one brother", "doubles every day")
+_PUZZLE = re.compile(
+    r"\bwhat\s+(?:place|position)\s+(?:am|are)\s+(?:i|you)\b|\bdoubles?\s+(?:in\s+size\s+)?every\s+\w+\b.*\?|"
+    r"\b(?:twice|half|(?:two|three|four|five|\d+)\s+times)\s+as\s+(?:many|much|old)\b.*\b(?:together|total|altogether)\b|"
+    r"\b(?:all|some|no)\s+\w+\s+are\s+\w+\b.*\bdoes\s+(?:that|this|it)\s+mean\b|"
+    r"\beach\s+(?:sister|brother)\s+has\b|\bplus\s+half\s+(?:its|the|of)\b|\bmonths\s+have\s+\d+\s+days\b|"
+    r"\bif\s+\d+\s+\w+\s+(?:can\s+\w+|take|takes|need)\s+\d+\b.*\bhow\s+long\b|"
+    r"\btakes?\s+\d+\s+\w+\s+to\b.*\bhow\s+long\b.*\bat\s+the\s+same\s+time\b", re.I | re.S)
 _FACT = re.compile(r"^\W*(?:what|who|when|where|which|how\s+many|how\s+much|how\s+tall|how\s+far|how\s+old|"
                    r"how\s+long|how\s+big|what's|whats|who's|whos|name\s+(?:the|a))\b", re.I)
 _PERSONAL = re.compile(r"\b(?:my|mine|i|i'm|im|me|i've|i'd)\b", re.I)
@@ -147,6 +155,8 @@ def classify(text: str, follow_up: bool = False) -> str:
         return "create"
     if _MORE.search(t):
         return "long"
+    if _PUZZLE.search(t):
+        return "reasoning"
     if is_current(t) and not _PERSONAL_ONLY.search(t):
         return "current"
     if _REASONING.search(t):
@@ -196,7 +206,36 @@ STYLE = {
     "notes": ("", "medium", 70),
     "long": ("", "smart", 0),
     "format": ("Follow the user's instructions about the answer's form exactly.", "chat", 200),
+    # Roxxe for Business: writing and advice for work. The work brief says how (finished text, no made-up prices,
+    # [brackets]); the mid-size model writes a whole email or plan in about 10-25 s, first words in about a second
+    "work": ("", "medium", 320),
 }
+
+# work requests (Roxxe for Business): writing something for work, or advice on running the business
+WORK = re.compile(
+    r"\b(?:write|draft|reply|respond|answer|rewrite|polish|proofread|create|make|compose|word)\b[^.?!]{0,60}?\b(?:e-?mails?|"
+    r"messages?|texts?|repl(?:y|ies)|responses?|letters?|posts?|captions?|ads?|advert\w*|listings?|job\s+(?:posts?|ads?|"
+    r"descriptions?|listings?)|announcements?|descriptions?|memos?|proposals?|quotes?|bios?|newsletters?|scripts?|"
+    r"sops?|polic(?:y|ies)|faqs?|agendas?|invites?|invitations?|thank[\s-]?you\s+notes?|apolog(?:y|ies)|follow[\s-]?ups?|"
+    r"reviews?|offer|flyer|menu)\b"
+    r"|\b(?:how\s+(?:should|can|do|could|would)\s+(?:i|we)|how\s+to|ways?\s+to|tips?\s+(?:for|to|on)|ideas?\s+(?:for|to)|"
+    r"strateg(?:y|ies)\s+(?:for|to)|plan\s+(?:for|to)|what\s+should\s+(?:i|we)\s+(?:charge|do|say|post|offer))\b[^.?!]{0,60}?"
+    r"\b(?:price|pricing|charge|customers?|clients?|sales?|sell|market\w*|reviews?|hire|hiring|staff|employees?|team|"
+    r"business|shop|store|restaurant|bakery|cater\w*|orders?|invoices?|cash\s*flow|profit\w*|costs?|grow\w*|leads?|"
+    r"social\s+media|instagram|facebook|google|website|ads?|advertis\w*|promot\w*|retain|loyal\w*|complain\w*|refunds?|"
+    r"prices?|deals?|meetings?|schedul\w*|shifts?|onboard\w*|train\w*|services?|products?|menu|brand\w*)\b", re.I)
+WORK_FOLLOW = re.compile(
+    r"^\W*(?:(?:can\s+you\s+|please\s+)?(?:make|keep)\s+(?:it|that|this|the\s+\w+)\s+(?:a\s+(?:bit|little|lot)\s+)?"
+    r"(?:shorter|longer|friendlier|warmer|simpler|punchier|nicer|more\s+\w+|less\s+\w+)|(?:shorter|longer|friendlier|"
+    r"more\s+formal|more\s+casual|less\s+formal)\W*$|(?:rewrite|redo|reword)\s+(?:it|that|this)|try\s+(?:it\s+)?again|"
+    r"another\s+(?:one|version|way)|add\s+(?:a|an|the|my|our|that|some)\b|change\s+(?:the|it|that)\b|"
+    r"(?:say|mention)\s+(?:that|we|it)\b|sign\s+it\b|use\s+(?:my|our|the)\s+name\b)", re.I)
+_NOT_WORK = re.compile(r"\b(?:story|poem|song|lyrics|joke|rap|haiku|limerick|riddle|fairy\s*tale|bedtime)\b", re.I)
+
+
+def is_work(text: str) -> bool:
+    t = text or ""
+    return bool(WORK.search(t)) and not _NOT_WORK.search(t)
 
 
 # no randomness where there's one right answer (facts, the user's own things, exact formats)
@@ -550,6 +589,63 @@ Q: What day is three days after Friday? -> Saturday, Sunday, Monday. Answer: Mon
 Q: Lily is older than Ben and Ben is older than Joe. Who is youngest? -> Lily > Ben > Joe. Answer: Joe is the youngest.
 Q: Mia's father has two sons, Tom and Max. How many children does he have if Mia is his daughter? -> Tom, Max and Mia.
 Answer: Three children."""
+
+
+# The smart brain (Smart mode: Qwen3.5 9B). On an Intel Mac it re-reads its instructions for every question, about 20
+# words a second, so they're short: the first words then come in seconds. Measured Dec 13 on 16 puzzles: 16 right
+# (the 3B with REASON_PROMPT: 11). Word problems stay on the 3B: the 9B ignored the calculator's answer format.
+SMART_REASON_PROMPT = ("Solve the puzzle. Read every word: the answer often hides in the wording. Think in up to 3 short "
+                       "lines and check it against the question. Then write 'Answer:' and the answer in one short, "
+                       "friendly sentence.")
+# School maths, science and logic the calculator can't do by itself. Dec 13, 12 such questions: the 3B got 2, the 9B 11;
+# before this none of them reached the 9B.
+_STUDY = re.compile(
+    r"\b(?:solve|factor|simplify|evaluate)\b.*(?:\d|\bx\b)|\b(?:probability|permutations?|combinations?|remainder|factorial|"
+    r"derivative|integral|slope|hypotenuse|perimeter|circumference|quadratic|polynomial|prime\s+(?:number|factor)s?|"
+    r"least\s+common|greatest\s+common|standard\s+deviation)\b|\b(?:area|volume|angles?)\s+(?:of|between)\b.*\d|"
+    r"\bhow\s+many\s+(?:different\s+)?ways\b(?=.*\d)|\bwhat\s+(?:is|are)\s+the\s+(?:chances?|odds)\b.*\b(?:dice|die|coins?|cards?|"
+    r"marbles?|balls?|same)\b|"
+    r"\b(?:moles?|molar|grams?|kg|newtons?|joules?|watts?|volts?|ohms?|m/s(?:\^?2)?|mph|km/h)\b.*\b(?:how\s+(?:many|much|"
+    r"long|far|fast)|what|find|calculate)\b.*|\b(?:how\s+many|calculate|find)\b.*\b(?:moles?|molar|newtons?|joules?)\b|"
+    r"\bhow\s+many\s+grams\s+of\b.*\b(?:form|produced?|react|burns?)\b|\bbalance\s+(?:the|this)\s+(?:chemical\s+)?equation\b|"
+    r"\balways\s+(?:lies?|tells?\s+the\s+truth)\b|\b(?:stand|sit|seated|standing|sitting)\s+(?:in\s+a\s+(?:line|row)|around)\b"
+    r".*\?|\b(?:twice|half)\s+as\s+old\b|\bpositive\s+(?:integers?|numbers?)\b|\bdivisible\s+by\b", re.I | re.S)
+_REAL_LIFE = re.compile(r"\b(?:recipe|cook|bake|protein|calories|eat|diet|buy|price|phone|charger|speed\s+limit|password|"
+                        r"my\s+(?:screen|mac|computer|files?|notes?|calendar))\b", re.I)
+
+
+def is_study(text: str) -> bool:
+    """A maths, science or logic problem worth the smart brain's time."""
+    t = text or ""
+    return bool(_STUDY.search(t)) and not _REAL_LIFE.search(t) and len(t) < 900
+
+
+SMART_SYSTEM = ("You are {name}, a friendly assistant on the user's Mac. Today is {today}. Answer correctly, in plain "
+                "everyday words. Never make up facts.")
+SMART_KINDS = {"explain", "create", "long"}  # plus puzzles ("reasoning"); everything else stays on the quick brains
+
+
+# "think hard: ..." Dec 13: three problems the 9B got wrong answering quickly, it got right this way, in about 2 minutes.
+# (Its own built-in thinking mode got none: still not finished after 11 minutes.)
+HARD_PROMPT = ("Work the problem out step by step, then check your result against the question a second way. If the check "
+               "fails, fix it. Keep every step short. End with 'Answer:' and the answer in one or two short sentences.")
+_HARD = r"(?:(?:please|can\s+you|could\s+you|ok(?:ay)?|no|hey|roxxe)[,\s]+)*(?:think|try)\s+(?:really\s+|very\s+|extra\s+)?" \
+        r"(?:hard(?:er)?|carefully|deep(?:ly|er)?)"
+_HARD_LEAD = re.compile(rf"^\s*{_HARD}(?:\s+(?:about|on)\s+(?:this|that|it)(?:\s+(?:one|question|problem))?)?"
+                        r"(?:\s+(?:please|and\s+(?:answer|tell\s+me|solve)(?:\s+this)?))?\s*(?P<sep>[:,.!?\u2014-]+|$)\s*", re.I)
+_HARD_TAIL = re.compile(rf"(?<=[.?!,\n])\s*(?:and\s+)?{_HARD}(?:\s+(?:about|on)\s+(?:this|that|it)(?:\s+one)?)?(?:\s+please)?"
+                        r"\s*[.!]*\s*$", re.I)
+
+
+def think_hard(text: str) -> str | None:
+    """The question in "think hard: what's...?" / "what's...? Think hard". "" for "think harder" by itself (they mean
+    their last question); None if they didn't ask for it."""
+    t = (text or "").strip()
+    m = _HARD_LEAD.match(t)
+    if m:
+        return t[m.end():].strip()
+    m = _HARD_TAIL.search(t)
+    return t[:m.start()].strip().rstrip(",") if m else None
 
 
 def final_answer(raw: str) -> str:

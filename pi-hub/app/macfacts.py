@@ -83,5 +83,6 @@ def shortcut_answer(text: str, on_mac: bool = True) -> str | None:
     return None
 
 
-SYSTEM_NOTE = ("The user is on a Mac: give Mac keys and steps (⌘ Command, ⌥ Option, ⌃ Control, Finder, "
-               "System Settings), never Windows ones like Ctrl+C, unless they ask about Windows.")
+# ("only when": told just "give Mac keys", the 3B said Canberra is "found by pressing Control+Cmd+F")
+SYSTEM_NOTE = ("Only when they ask how to do something on a computer: it's a Mac, so give Mac keys and steps (⌘ Command, "
+               "⌥ Option, ⌃ Control, Finder, System Settings), never Windows ones like Ctrl+C, unless they ask about Windows.")

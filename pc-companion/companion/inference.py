@@ -1,6 +1,7 @@
 """Inference proxy: forwards chat and vision requests to Ollama, which listens on localhost only."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import json
@@ -10,7 +11,21 @@ from typing import Awaitable, Callable
 import httpx
 
 
+from . import callmode
+
 log = logging.getLogger("click.inference")
+SMART_NEEDS_GB = 9.0  # the 9B takes about 7 GB: leave room, so the Mac never has to squeeze
+
+
+def free_gb() -> float:
+    try:
+        import psutil
+
+        return psutil.virtual_memory().available / 1e9
+    except Exception:  # noqa: BLE001
+        return 99.0
+
+
 KEEP_ALIVE = "24h"  # keep the model loaded all day: reloading it after a break costs many seconds
 def _physical_cores() -> int:
     """The AI engine runs fastest with one thread per REAL core. Intel chips report twice as many
@@ -78,31 +93,91 @@ class Inference:
         except Exception:  # noqa: BLE001
             return []
 
+    def big_brain(self) -> str | None:
+        """The one big model that does every job, if it's switched on and downloaded (else None: the usual models).
+        ROXXE_BIG_BRAIN=1 switches it on for one run without changing the saved settings."""
+        import os
+
+        from .hardware import BIG_BRAIN
+
+        on = os.environ.get("ROXXE_BIG_BRAIN") == "1" or self.settings.get("big_brain", False)
+        return BIG_BRAIN if on and BIG_BRAIN in getattr(self, "_installed", set()) else None
+
+    @property
+    def patience(self) -> float:
+        """How many times longer than usual to wait for an answer: the big brain is slow without a graphics chip."""
+        return 8.0 if self.big_brain() and self.models.get("image_device") == "cpu" else 1.0
+
     @property
     def num_ctx(self) -> int:
         """Smaller working memory on processor-only computers = faster answers."""
+        if self.big_brain():
+            return 8192  # it reads pictures too, and they need the room (always the same size: changing it reloads)
         return 3072 if self.models.get("image_device") == "cpu" else 8192
 
     @property
     def vision_in_chat(self) -> bool:
         """True when the chat model can see images itself (no separate vision step needed)."""
+        if self.big_brain():
+            return True
         chat = self.models["chat"].lower()
         return chat == self.models["vision"].lower() or "-vl" in chat or "vl:" in chat
 
+    def call_mode(self, light: bool) -> None:
+        """A call started: every brain leaves memory (the small ones come back, on fewer cores, when they're needed).
+        A call ended: get the usual ones ready again. Blocking: run in a thread."""
+        if not light:
+            asyncio.run(self.warm_up())
+            return
+        mine = set(getattr(self, "_installed", set())) & ({str(v) for v in self.models.values()} | {
+            "qwen2.5-coder:3b", "qwen2.5:3b", "qwen3.5:4b", str(self.settings.get("code_model")), str(self.settings.get("big_model"))})
+        try:
+            for m in httpx.get(f"{self.url}/api/ps", timeout=5).json().get("models", []):
+                if m["name"] in mine:  # only Roxxe's own; one that's answering right now leaves when it's done
+                    httpx.post(f"{self.url}/api/generate", json={"model": m["name"], "keep_alive": 0}, timeout=120)
+        except Exception:  # noqa: BLE001
+            log.debug("couldn't free the brains for the call", exc_info=True)
+
+    def _fit(self, model: str) -> str:
+        """The model that's safe to use right now: during a call, or when memory is short, the 3B instead of a big one."""
+        small = self.medium_model() or self.models["chat"]
+        if model in (self.models["chat"], small):
+            return model
+        if callmode.active():
+            return small
+        if model == self.models.get("smart") and free_gb() < SMART_NEEDS_GB and model not in self._loaded_now():
+            log.info("not enough free memory for %s: using %s", model, small)
+            return small
+        return model
+
+    def _loaded_now(self) -> list[str]:
+        try:
+            return [m["name"] for m in httpx.get(f"{self.url}/api/ps", timeout=2).json().get("models", [])]
+        except Exception:  # noqa: BLE001
+            return []
+
     async def warm_up(self) -> None:
         """Load the model into memory right away so the first question is fast."""
+        if callmode.active():
+            return  # not in the middle of a call
         try:
-            async with httpx.AsyncClient(timeout=300) as c:
+            await self.refresh_installed()
+            brain = self.big_brain()
+            async with httpx.AsyncClient(timeout=900 if brain else 300) as c:
                 same = {"num_ctx": self.num_ctx, "num_thread": THREADS}  # exactly what questions use: no reload later
+                if brain:  # it does every job, so the small models aren't loaded next to it (there's no room)
+                    await c.post(f"{self.url}/api/generate", json={"model": brain, "keep_alive": KEEP_ALIVE, "options": same})
+                    return
                 await c.post(f"{self.url}/api/generate", json={"model": self.models["chat"], "keep_alive": KEEP_ALIVE,
                                                                 "options": same})
-                await self.refresh_installed()
                 med = self.medium_model()
-                if med:  # the mid-size model for facts and puzzles stays ready too
+                if med and not callmode.active():  # the mid-size model for facts and puzzles stays ready too
                     await c.post(f"{self.url}/api/generate", json={"model": med, "keep_alive": KEEP_ALIVE, "options": same})
                 smart = self.smart_model()
-                if smart:  # keep the smart model ready too (both fit easily in memory)
+                if smart and not callmode.active():  # keep the smart model ready too (both fit easily in memory)
                     await c.post(f"{self.url}/api/generate", json={"model": smart, "keep_alive": KEEP_ALIVE, "options": same})
+            if callmode.active():  # a call started while they were loading: out again
+                await asyncio.to_thread(self.call_mode, True)
         except Exception:  # noqa: BLE001 - Ollama not running yet; the first question will load it
             pass
 
@@ -162,6 +237,14 @@ class Inference:
         return False
 
     async def chat(self, payload: dict, emit: Callable[[dict], Awaitable[None]]) -> dict:
+        if not callmode.active():
+            return await self._chat(payload, emit)
+        if self.__dict__.get("_turn") is None:
+            self._turn = asyncio.Lock()
+        async with self._turn:  # light mode: one brain at a time, so it never takes more than its few cores
+            return await self._chat(payload, emit)
+
+    async def _chat(self, payload: dict, emit: Callable[[dict], Awaitable[None]]) -> dict:
         role = payload.get("role")
         inst = getattr(self, "_installed", set())
         # code: a fast model, so programs and pages finish quickly. Measured on this Mac, a one-page app: Qwen2.5 3B
@@ -180,13 +263,16 @@ class Inference:
             (self.smart_model() or self.models["chat"]) if role == "smart" else
             (self.planner_model() or self.medium_model() or self.models["chat"]) if role == "planner" else
             (self.medium_model() or self.models["chat"]) if role in ("medium", "reason") else self.models["chat"])
+        brain = self.big_brain()
+        model = self._fit(brain or model)
+        light = callmode.active()
         engine = getattr(self, "engine", None)
         base = engine.url if engine is not None and engine.serves(model) else self.url  # Roxxe Engine or Ollama
-        body = {"model": model, "messages": payload.get("messages", []), "stream": True, "keep_alive": KEEP_ALIVE,
+        body = {"model": model, "messages": payload.get("messages", []), "stream": True, "keep_alive": "10m" if light else KEEP_ALIVE,
                 # the SAME memory size and thread count every time: Ollama reloads the model (and forgets everything it
                 # had already read) whenever these change, which cost many seconds per question
                 "options": {**{k: v for k, v in (payload.get("options") or {}).items() if k not in ("num_ctx", "num_thread")},
-                            "num_ctx": self.num_ctx, "num_thread": THREADS}}
+                            "num_ctx": 3072 if light else self.num_ctx, "num_thread": callmode.THREADS if light else THREADS}}
         if payload.get("tools"):
             body["tools"] = payload["tools"]
         if payload.get("format"):
@@ -195,7 +281,7 @@ class Inference:
             body["think"] = False
         calls: list = []
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=5)) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(900 if brain else 300, connect=5)) as client:
                 async with client.stream("POST", f"{base}/api/chat", json=body) as resp:
                     if resp.status_code == 400 and "think" in body:
                         raise _RetryWithoutThink()
@@ -219,24 +305,31 @@ class Inference:
         except _RetryWithoutThink:
             self.settings.data["think"] = True  # this model doesn't support turning thinking off
             payload = {**payload}
-            return await self.chat(payload, emit)
+            return await self._chat(payload, emit)
         except httpx.ConnectError as exc:
             raise InferenceError("Ollama isn't running on this computer. Start Ollama and try again.") from exc
         return {"model": model, "tool_calls": calls}
 
     async def describe(self, payload: dict) -> dict:
         image = to_jpeg_b64(payload["image_b64"])
-        body = {"model": self.models["vision"], "stream": False, "keep_alive": KEEP_ALIVE,
+        brain = None if callmode.active() else self.big_brain()
+        model = brain or self.models["vision"]
+        body = {"model": model, "stream": False, "keep_alive": KEEP_ALIVE,
                 "messages": [{"role": "user", "content": payload.get("prompt") or "Describe this image.", "images": [image]}],
                 "options": {"num_ctx": 8192, "temperature": 0.2}}
+        if brain:
+            body["think"] = False
+            body["options"]["num_thread"] = THREADS  # the same as every other question, so it isn't loaded again
+        if callmode.active():
+            body["options"]["num_thread"], body["keep_alive"] = callmode.THREADS, "1m"
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=5)) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(900 if brain else 300, connect=5)) as client:
                 r = await client.post(f"{self.url}/api/chat", json=body)
         except httpx.ConnectError as exc:
             raise InferenceError("Ollama isn't running on this computer.") from exc
         if r.status_code != 200:
             raise InferenceError(f"The vision model returned an error: {r.text[:300]}")
-        return {"text": r.json().get("message", {}).get("content", ""), "model": self.models["vision"]}
+        return {"text": r.json().get("message", {}).get("content", ""), "model": model}
 
 
 class _RetryWithoutThink(Exception):

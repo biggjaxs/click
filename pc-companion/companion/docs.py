@@ -49,6 +49,22 @@ def front_window_owner() -> tuple[int, str, str] | None:
     return None
 
 
+def browser_windows() -> list[tuple[int, str, str]]:
+    """The web browsers with a window on this screen, front to back: the homework may be behind the window they asked from."""
+    import Quartz
+
+    from .adskip import BROWSERS
+
+    opts = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+    out: list[tuple[int, str, str]] = []
+    for w in Quartz.CGWindowListCopyWindowInfo(opts, Quartz.kCGNullWindowID) or []:
+        pid, name = int(w.get("kCGWindowOwnerPID", 0)), str(w.get("kCGWindowOwnerName", ""))
+        if name in BROWSERS and int(w.get("kCGWindowLayer", 0)) == 0 and pid not in [o[0] for o in out] and \
+                w.get("kCGWindowBounds", {}).get("Height", 0) > 200:
+            out.append((pid, name, str(w.get("kCGWindowName", "") or "")))
+    return out
+
+
 def _text_area(pid: int):
     """The biggest text area in the app's front window (the document body)."""
     copy, create_app, *_ = _ax()

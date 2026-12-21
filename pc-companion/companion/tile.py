@@ -69,19 +69,11 @@ class IconButton(QPushButton):
         r = QRectF(2, 2, 28, 28)
         if down:
             r = r.adjusted(1, 1, -1, -1)
-        # liquid glass: clear, with a bright edge where the light hits (top-left) and a faint glint opposite
+        # Material-style icon button: no fill at rest, a soft round highlight on hover
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255, int(14 + 16 * h)))
+        p.setBrush(QColor(227, 227, 227, int(20 * h)))
         p.drawEllipse(r)
-        rim = QLinearGradient(r.topLeft(), r.bottomRight())
-        rim.setColorAt(0.0, QColor(255, 255, 255, 150))
-        rim.setColorAt(0.45, QColor(255, 255, 255, 22))
-        rim.setColorAt(0.8, QColor(255, 255, 255, 18))
-        rim.setColorAt(1.0, QColor(255, 255, 255, 70))
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QBrush(rim), 1.0))
-        p.drawEllipse(r.adjusted(0.5, 0.5, -0.5, -0.5))
-        col = QColor("#a99dff") if self.checked_look else QColor(232, 232, 240)
+        col = QColor("#4c8dff") if self.checked_look else QColor(200, 204, 212)
         p.setPen(QPen(col, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         p.setBrush(Qt.NoBrush)
         c = QPointF(16, 16)
@@ -403,12 +395,12 @@ class Tile(QWidget):
         self.pinned = False
         self.setWindowTitle("Roxxe")
         self.setMinimumSize(380, 420)
-        self.setStyleSheet("Tile { background: #0b0b12; }")
+        self.setStyleSheet("Tile { background: #131314; }")
         self.frame = QWidget(self)
         self.frame.setObjectName("frame")
         if hasattr(Qt, "WA_ContentsMarginsRespectsSafeArea"):
             self.frame.setAttribute(Qt.WA_ContentsMarginsRespectsSafeArea, False)
-        self.frame.setStyleSheet("QWidget#frame { background: #0b0b12; } QLabel { color: #f4f4f5; }")
+        self.frame.setStyleSheet("QWidget#frame { background: #131314; } QLabel { color: #f4f4f5; }")
         self._glow_t = 0.0
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -437,7 +429,7 @@ class Tile(QWidget):
 
         self.web = QWebEngineView()
         self.web.setPage(Page(profile, self.web))
-        self.web.page().setBackgroundColor(QColor("#0b0b12"))  # solid: no see-through redrawing (smooth, light on the GPU)
+        self.web.page().setBackgroundColor(QColor("#131314"))  # solid: no see-through redrawing (smooth, light on the GPU)
         try:
             from PySide6.QtWebEngineCore import QWebEngineSettings
 

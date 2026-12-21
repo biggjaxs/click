@@ -24,6 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from . import business, team
 from .audit import AuditLog
 from .config import APP_DIR, load_config
 from .db import Database
@@ -42,7 +43,7 @@ log = logging.getLogger("click")
 DEFAULT_SETTINGS = {
     "assistant_name": "Roxxe",
     "theme": "system",            # system | light | dark
-    "accent_color": "#6d5dfc",    # violet
+    "accent_color": "#4c8dff",    # Roxxe blue
     "chat_style": "bubbles",      # bubbles | minimal
     "font_size": "medium",        # small | medium | large
     "cursor_color": "#6d5dfc",
@@ -74,6 +75,7 @@ class Services:
         if self.db.get_setting("assistant_name", None) in ("Click", "Clicky"):
             self.db.set_setting("assistant_name", "Roxxe")  # the app was renamed: Click is now Roxxe
         self.orchestrator = Orchestrator(self)
+        self.team_server = team.TeamServer(self.db)  # Roxxe for Business: the owner's team door on the office Wi-Fi
 
         async def suggest(offer: dict) -> None:  # a suggestion card on the Mac (cards.py)
             if self.link.connected:
@@ -140,6 +142,7 @@ class Services:
                 "cursor_color": s["cursor_color"], "cursor_style": s["cursor_style"],
                 "cursor_label": s["cursor_label"] or s["assistant_name"],
                 "watch_mode": self.permissions.enabled("watch_mode"), "paused": self.permissions.paused,
+                "hidden_patterns": business.patterns(self.db),  # Roxxe for Business: don't suggest hidden features
             })
         except Exception:  # noqa: BLE001
             pass
@@ -404,11 +407,12 @@ async def lifespan(app: FastAPI):
     s.audit.listeners.append(lambda e: asyncio.get_event_loop().create_task(s._broadcast({"type": "activity", "entry": e})))
     s.link.start()
     loops = [asyncio.create_task(watch_loop(s)), asyncio.create_task(consolidation_loop(s)),
-             asyncio.create_task(bots_loop(s))]
+             asyncio.create_task(bots_loop(s)), asyncio.create_task(team.loop(s))]
     log.info("Roxxe Pi Hub started (encrypted memory: %s)", s.db.encrypted)
     yield
     for t in loops:
         t.cancel()
+    await s.team_server.stop()
     await s.link.stop()
     s.db.close()
 
@@ -559,6 +563,180 @@ async def put_settings(body: dict):
     await s.push_settings_to_pc()
     await s._broadcast(s.status())
     return s.settings()
+
+
+@app.get("/api/business")
+async def get_business():
+    """Roxxe for Business: business mode and the personal features it hides (Settings > Extra features)."""
+    s = S()
+    on = business.extras(s.db)
+    return {"business_mode": business.is_on(s.db),
+            "extras": [{"key": k, "name": v[0], "desc": v[1], "on": on[k]} for k, v in business.HIDDEN.items()]}
+
+
+@app.put("/api/business")
+async def put_business(body: dict):
+    s = S()
+    if "business_mode" in body:
+        s.db.set_setting("business_mode", bool(body["business_mode"]))
+    for k, v in (body.get("extras") or {}).items():
+        if k in business.HIDDEN:
+            business.set_extra(s.db, k, bool(v))
+    await s.push_settings_to_pc()
+    return await get_business()
+
+
+@app.get("/api/company")
+async def get_company():
+    """Roxxe for Business: this Roxxe's company (owner or employee) and this person's AI License progress."""
+    s = S()
+    p = team.progress(s.db)
+    key, words = team.status_of(p)
+    out = {**team.public(s.db), "progress": p, "status": key, "status_words": words,
+           "has_license_file": team.license_file(s.db) is not None}
+    if out.get("role") == "owner":
+        out["journey"] = team.journey(s.db)  # the owner's checklist: kickoff call, licenses, AI-Certified Business
+    return out
+
+
+@app.post("/api/hub")
+async def hub_call(body: dict):
+    """The Team Hub: chat, announcements, polls, shout-outs, tasks, shared prompts, handbook (hub.py)."""
+    from . import hub
+    code, out = await hub.local(S().db, body if isinstance(body, dict) else {})
+    if code != 200:
+        raise HTTPException(code, out.get("detail", "That didn't work."))
+    return out
+
+
+@app.post("/api/hub/phone")
+async def hub_phone(body: dict):
+    """The owner pairs a phone: a 6-digit code and the address to open on the phone (office Wi-Fi only)."""
+    from . import hub
+    s = S()
+    if team.info(s.db).get("role") != "owner":
+        raise HTTPException(403, "Only the owner's Roxxe can pair a phone.")
+    if body.get("forget"):
+        hub.phone_forget(s.db)
+        return {"ok": True}
+    await s.team_server.ensure()
+    return hub.phone_pin(s.db)
+
+
+@app.post("/api/company/book")
+async def company_book():
+    """Open the founder's booking page for the one-hour kickoff call, and remember it was booked."""
+    s = S()
+    url = team.booking_url(s.db)
+    if not url:
+        return {"ok": False, "message": "Your booking link is on its way: you'll get it by email when you sign up."}
+    opened = False
+    try:
+        res = await s.link.request("skills", "run", {"plan": [{"skill": "open_url", "url": url}],
+                                                     "summary": "Book your kickoff call", "preapproved": True}, timeout=20)
+        opened = bool(res.get("steps"))
+    except Exception:  # noqa: BLE001
+        pass
+    team.mark_call_booked(s.db)
+    return {"ok": True, "opened": opened, "url": url}
+
+
+@app.post("/api/company/call")
+async def company_call(body: dict):
+    s = S()
+    ok, msg = team.confirm_call(s.db, str(body.get("code", "")))
+    if not ok:
+        raise HTTPException(400, msg)
+    return {**(await get_company()), "message": msg}
+
+
+@app.post("/api/company/certificate")
+async def company_certificate():
+    """The AI-Certified Business certificate, saved to Documents/Roxxe and opened (once everything is done)."""
+    s = S()
+    if team.info(s.db).get("role") != "owner" or not team.journey(s.db)["certified"]:
+        raise HTTPException(400, "Finish every step on the checklist first.")
+    name = re.sub(r"[^\w .-]+", "", team.info(s.db).get("company_name", ""))[:40].strip() or "Company"
+    try:
+        res = await s.link.request("skills", "run", {"plan": [{"skill": "make_file", "name": f"AI-Certified Business - {name}.html",
+                                                               "text": team.company_certificate_html(s.db), "open": True}],
+                                                     "summary": "Make your company certificate", "preapproved": True}, timeout=30)
+        ok = bool(res.get("steps"))
+    except Exception:  # noqa: BLE001
+        ok = False
+    if not ok:
+        raise HTTPException(503, "Couldn't reach the Roxxe app on your Mac to save the certificate.")
+    return {"ok": True, "message": "Saved to Documents/Roxxe and opened."}
+
+
+@app.post("/api/company/setup")
+async def company_setup(body: dict):
+    s = S()
+    try:
+        if body.get("role") == "owner":
+            team.setup_owner(s.db, body.get("company_name", ""), body.get("your_name", ""))
+        elif body.get("role") == "employee":
+            team.setup_employee(s.db, body.get("join_code", ""), body.get("your_name", ""), body.get("job_role", ""))
+        else:
+            raise ValueError("Pick owner or employee.")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    msg = ""
+    if body.get("role") == "employee":
+        ok, msg = await team.join(s.db, body.get("address"))
+    await s.team_server.ensure()
+    return {**(await get_company()), "message": msg}
+
+
+@app.post("/api/company/join")
+async def company_join(body: dict):
+    s = S()
+    ok, msg = await team.join(s.db, body.get("address"))
+    return {**(await get_company()), "ok": ok, "message": msg}
+
+
+@app.post("/api/company/leave")
+async def company_leave():
+    s = S()
+    team.leave(s.db)
+    await s.team_server.ensure()
+    return await get_company()
+
+
+@app.get("/api/company/license-file")
+async def company_license_file():
+    s = S()
+    f = team.license_file(s.db)
+    if not f:
+        raise HTTPException(404, "No license yet.")
+    name = re.sub(r"[^\w-]+", "-", f["payload"]["name"]).strip("-") or "license"
+    return Response(json.dumps(f, indent=1), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="AI-License-{name}.roxxelicense"'})
+
+
+@app.get("/api/team")
+async def get_team():
+    s = S()
+    if team.info(s.db).get("role") != "owner":
+        raise HTTPException(403, "Only the owner's Roxxe has a Control Center.")
+    return team.team_view(s.db)
+
+
+@app.delete("/api/team/{device_id}")
+async def remove_from_team(device_id: str):
+    s = S()
+    if team.info(s.db).get("role") != "owner" or not team.remove_member(s.db, device_id):
+        raise HTTPException(404, "Not found.")
+    return team.team_view(s.db)
+
+
+@app.post("/api/team/license-file")
+async def add_license_file(body: dict):
+    s = S()
+    ok, msg = team.verify_file(s.db, body)
+    if not ok:
+        raise HTTPException(400, msg)
+    return {**team.team_view(s.db), "message": msg}
 
 
 @app.get("/api/system-prompt")

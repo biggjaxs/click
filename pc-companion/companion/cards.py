@@ -147,7 +147,7 @@ class SuggestionCard(QWidget):
         self.text.setMinimumHeight(self.text.heightForWidth(self.text.width()))
         self.layout().activate()
         self.setFixedHeight(self.layout().sizeHint().height())
-        geo = (QApplication.screenAt(orb_rect.center()) if orb_rect else QApplication.primaryScreen()).availableGeometry()
+        geo = ((QApplication.screenAt(orb_rect.center()) if orb_rect else None) or QApplication.primaryScreen()).availableGeometry()
         if orb_rect:
             x = orb_rect.left() - self.width() - 4 if orb_rect.center().x() > geo.center().x() else orb_rect.right() + 4
             y = orb_rect.top()

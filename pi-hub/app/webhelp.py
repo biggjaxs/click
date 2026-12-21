@@ -57,6 +57,10 @@ def wants(text: str) -> dict | None:
     if re.search(r"\b(?:calculator|timer|game|to-?do\s+list|program|script|function|note|file|folder|flash\s*cards?|"
                  r"quiz\s+me|playlist|reminder|plan\b|schedule|video|clip|animation|explainer|movie)\b", head, re.I) and not on:
         return None  # Roxxe makes these itself (coding help, notes, plans, videos...)
+    from .sitebuilder import is_program
+
+    if not on and re.search(r"\b(?:web\s*)?(?:site|page)\b", head, re.I) and is_program(thing):
+        return None  # "a web page with a button that counts clicks": Roxxe codes that itself
     for pat, tool, url, content in TOOLS:
         if re.search(pat, head if not on else t, re.I):
             if on:

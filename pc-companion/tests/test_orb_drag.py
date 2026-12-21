@@ -47,3 +47,16 @@ def test_let_go_off_screen_comes_back(app):
     g = QtWidgets.QApplication.primaryScreen().availableGeometry()
     fixed = b._on_screen(QPoint(g.right() + 200, g.top() - 300))
     assert g.left() - 8 <= fixed.x() <= g.right() and g.top() - 8 <= fixed.y() <= g.bottom()
+
+
+def test_the_orb_comes_back_when_the_screen_gets_smaller(app):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QApplication
+
+    from companion.bubble import LiquidBubble
+
+    b = LiquidBubble()
+    g = QApplication.primaryScreen().availableGeometry()
+    b.move_home(QPoint(g.right() + 300, g.top() + 10))  # where the edge used to be on a wider screen
+    b.back_on_screen()
+    assert g.contains(b.home_geometry().center())

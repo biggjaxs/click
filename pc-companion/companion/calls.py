@@ -24,6 +24,7 @@ log = logging.getLogger("click.calls")
 CHUNK_S = 30.0
 ALERT_WINDOW_S = 3.0   # dings without live recognition: 3-second pieces...
 ALERT_OVERLAP_S = 1.0  # ...overlapping by 1 second, so a word cut at the edge is still heard
+COOL_S = 300.0  # the Mac was too hot: stay light until it's been at full speed this long
 GONE_S = 20.0  # the call's window has been gone this long: the call is over
 
 # (app name pattern, window title pattern): a window that means a call is happening right now
@@ -35,7 +36,7 @@ _CALLS = [
     (r"^discord$", r"voice connected|in a call|\bcall\b"),
     (r"^slack$", r"huddle"),
     (r"safari|chrome|firefox|edge|brave|arc", r"^meet\s*[-–]|google meet|meet\.google\.com|teams\.microsoft|"
-                                              r"zoom\.us/wc|whereby|jitsi"),
+                                              r"zoom\.us/wc|zoom meeting|personal meeting room|whereby|jitsi"),
 ]
 
 
@@ -58,6 +59,7 @@ class CallWatcher:
     def __init__(self, app):
         self.app = app
         self.call: str | None = None       # the call app right now
+        self._light_off_at: float | None = None
         self.asked_for: float = 0.0        # when we asked about the current call
         self.recording = False
         self.started = 0.0
@@ -76,10 +78,47 @@ class CallWatcher:
         time.sleep(20)
         while not self._stop.is_set():
             try:
+                self._stay_light()
                 self._check()
             except Exception:  # noqa: BLE001
                 log.debug("call check failed", exc_info=True)
-            self._stop.wait(8)
+            self._stop.wait(4)
+
+    def _stay_light(self, now: float | None = None) -> None:
+        """Light mode on while another app uses the microphone, a call window is open or the Mac is too hot; off GONE_S after.
+        Always runs, also when call summaries are off or Roxxe is paused: it's about not slowing the Mac down."""
+        from . import callmode
+
+        now = time.time() if now is None else now
+        if now >= getattr(self, "_heat_at", 0):  # asked every half minute
+            self._heat_at, self._heat = now + 30, callmode.too_hot()
+        # A hot Mac (a 2018 MacBook Pro is hot most of the day) only rests the background extras: answers keep every
+        # core and stay loaded, otherwise every question was 3x slower and reloaded the brain (Dec 20: 27 s -> ~1 s)
+        if self._heat:
+            self._cool_until = now + COOL_S
+        if not callmode._hot and self._heat:
+            log.info("%s: background extras rest until it cools down (answers keep full speed)", self._heat)
+        callmode.set_hot(now < getattr(self, "_cool_until", 0))
+        who = callmode.on_call() or self.call
+        if who:
+            self._light_off_at, self._was_hot = None, False
+            if not callmode.active():
+                log.info("light mode on (%s): smaller brains, fewer cores, no looking at the screen by itself", who)
+                callmode.set_active(True)
+                self._tell_inference(True)
+        elif callmode.active():
+            if self._light_off_at is None:  # after heat: wait longer, so it doesn't heat up and slow down in turns
+                self._light_off_at = now + (COOL_S if getattr(self, "_was_hot", False) else GONE_S)
+            if now >= self._light_off_at:
+                self._light_off_at = None
+                log.info("light mode off")
+                callmode.set_active(False)
+                self._tell_inference(False)
+
+    def _tell_inference(self, light: bool) -> None:
+        inf = getattr(self.app, "inference", None)
+        if inf is not None:
+            threading.Thread(target=inf.call_mode, args=(light,), name="click-callmode", daemon=True).start()
 
     def _check(self) -> None:
         a = self.app
@@ -189,8 +228,9 @@ class CallWatcher:
                 w.setsampwidth(2)
                 w.setframerate(rate)
                 w.writeframes(audio.tobytes())
-            r = subprocess.run([str(exe), "-m", str(v.model), "-f", str(wav), "-nt", "-np", "-l", "en",
-                                "-t", "4" if kind == "summary" else "6"],
+            # 2 cores and "after you" (nice): this runs during a call, which must never stutter because of Roxxe
+            r = subprocess.run(["nice", "-n", "10", str(exe), "-m", str(v.model), "-f", str(wav), "-nt", "-np",
+                                "-l", "en", "-t", "2"],
                                capture_output=True, text=True, timeout=120)
             text = clean_transcript(r.stdout)
             if kind == "summary" and text and len(text.split()) > 2:

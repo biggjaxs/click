@@ -299,6 +299,11 @@ _NOT_HOMEWORK = re.compile(
     r"ask\s+(?:me\s+)?(?:some\s+)?questions)\b", re.I)
 
 
+# "type the answers in the boxes", "fill in the text boxes", "put the right answer in each blank"
+_BOXES = re.compile(r"\b(?:fill\s+(?:in|out)|type|write|put|enter)\s+(?:in\s+)?(?:all\s+)?(?:of\s+)?(?:the|my|these|this|those|each|every)\s+"
+                    r"(?:(?:right|correct|text|answer|empty|missing)\s+){0,2}(?:blanks?|(?:text|answer)\s+(?:box(?:es)?|fields?|spots?)|"
+                    r"answers?\s+(?:in|into|on)\b.{0,40}|answers?\s*$)", re.I)
+
 _ITEM = r"(?:number|num|no\.?|question|q|problem|prob|exercise|#)\s*(\d{1,3})"
 # "explain number 5", "what's #3 asking", "how do i do number 2": they want to understand it, not have it filled in
 _EXPLAIN = re.compile(r"\b(?:what(?:'?s|\s+is|\s+does)|whats|explain|mean|asking|about|how\s+(?:do|would|should)\s+i|"
@@ -336,7 +341,7 @@ def parse_homework(text: str) -> dict | None:
         # one (or a few) questions on the screen: answer those in the chat, explained; never the whole sheet
         explain = bool(_EXPLAIN.search(t)) or not _DO.search(t)
         return {"mode": "type", "app": "", "only": only, "explain": explain}
-    if not _HOMEWORK.search(t) and (_NOT_HOMEWORK.search(t) or not _HOMEWORK_MORE.search(t)):
+    if not _HOMEWORK.search(t) and not _BOXES.search(t) and (_NOT_HOMEWORK.search(t) or not _HOMEWORK_MORE.search(t)):
         return None
     pen = bool(re.search(r"\b(?:pen|pencil|stylus|hand\s*writ\w*|handwriting|draw|ink)\b", t, re.I))
     m = re.search(r"\b(?:in|into|on|using|with)\s+(?:the\s+)?(?!pen\b|pencil\b|text\b|a\b|my\s+screen\b|screen\b)"

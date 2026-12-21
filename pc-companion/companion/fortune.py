@@ -36,6 +36,10 @@ class FortuneOnOpen:
 
     def show(self, why: str = "") -> None:
         today = time.strftime("%Y-%m-%d")
+        from .brain import hidden_request
+
+        if hidden_request(self.app, "open my fortune cookie"):
+            return  # Roxxe for Business: the fortune cookie is a hidden personal feature (Settings > Extra features)
         if not self.app.settings.get("fortune_on_open", True) or self.app.settings.get("fortune_day") == today:
             return  # once a day: after they've seen today's fortune it doesn't pop up again until tomorrow
         self.last = time.time()

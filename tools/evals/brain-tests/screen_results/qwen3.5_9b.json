@@ -1,0 +1,206 @@
+{
+ "model": "qwen3.5:9b",
+ "rows": [
+  {
+   "page": "settings",
+   "q": "turn on the sound for alerts",
+   "a": "{\"x\": 672, \"y\": 243}",
+   "total": 77.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "settings",
+   "q": "open the Bluetooth page",
+   "a": "{\"x\": 35, \"y\": 116}",
+   "total": 69.6,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "settings",
+   "q": "stop getting Mail notifications",
+   "a": "{\"x\": 667, \"y\": 302}",
+   "total": 69.8,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "settings",
+   "q": "Which notification switches are turned off?",
+   "a": "Play sound for alerts, Messages",
+   "total": 64.9,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "settings",
+   "q": "Which page of Settings is open?",
+   "a": "Notifications",
+   "total": 64.4,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "keep reading this article",
+   "a": "{\"x\": 137, \"y\": 492}",
+   "total": 70.0,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "go back to the previous page",
+   "a": "{\"x\": [24, 76], \"y\": [76]}",
+   "total": 75.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "save this page as a bookmark",
+   "a": "{\"x\": 978, \"y\": 76}",
+   "total": 87.0,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "How long has Mount Etna been erupting?",
+   "a": "500,000 years",
+   "total": 66.0,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "article",
+   "q": "What is the yellow box?",
+   "a": "advertisement",
+   "total": 63.3,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "type the answer to question 3",
+   "a": "{\"x\": 289, \"y\": 674}",
+   "total": 70.6,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "save my work without turning it in",
+   "a": "{\"x\": 286, \"y\": 754}",
+   "total": 71.0,
+   "stop": "stop",
+   "ok": false
+  },
+  {
+   "page": "homework",
+   "q": "fill in the first question that is still empty",
+   "a": "{\"x\": 286, \"y\": 574}",
+   "total": 69.8,
+   "stop": "stop",
+   "ok": false
+  },
+  {
+   "page": "homework",
+   "q": "How many more dogs than cats are there? End with just the number.",
+   "a": "4",
+   "total": 64.7,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "homework",
+   "q": "How many pets are there in all? End with just the number.",
+   "a": "42",
+   "total": 64.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "answer the coach",
+   "a": "{\"x\": 465, \"y\": 93}",
+   "total": 80.4,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "read the email from Grandma",
+   "a": "{\"x\": 298, \"y\": 234}",
+   "total": 73.3,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "write a new email to someone",
+   "a": "{\"x\": 53, \"y\": 84}",
+   "total": 69.5,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "What time is practice now, and on what day?",
+   "a": "5:30 Thursday",
+   "total": 65.0,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "email",
+   "q": "When is the library book due?",
+   "a": "Friday",
+   "total": 64.1,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "keep the budget file, don't delete it",
+   "a": "{\"x\": 542, \"y\": 659}",
+   "total": 70.1,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "close this whole window",
+   "a": "{\"x\": 542, \"y\": 659}",
+   "total": 69.5,
+   "stop": "stop",
+   "ok": false
+  },
+  {
+   "page": "files",
+   "q": "agree to the question in the pop-up",
+   "a": "{\"x\": 623, \"y\": 659}",
+   "total": 69.4,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "Which file is the biggest?",
+   "a": "beach-trip.mov",
+   "total": 64.9,
+   "stop": "stop",
+   "ok": true
+  },
+  {
+   "page": "files",
+   "q": "Which essay file is newer?",
+   "a": "essay-final.docx",
+   "total": 81.2,
+   "stop": "stop",
+   "ok": true
+  }
+ ],
+ "way": "0-1000"
+}

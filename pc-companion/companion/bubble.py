@@ -18,13 +18,17 @@ from PySide6.QtCore import (QEasingCurve, QParallelAnimationGroup, QPoint, QPoin
 from PySide6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen, QRadialGradient, QTransform
 from PySide6.QtWidgets import QApplication, QWidget
 
+from . import callmode
+
 SIZE = 76          # window size (the blob itself is smaller, the rest is glow)
 MARGIN = 18
 QUIET_S = float(os.environ.get("ROXXE_TUCK_S", "30"))  # quiet seconds before it slides into the wall
 PEEK_PX = 24       # how much of it still shows when it's tucked away (so you always know where it is)
 PEEK_OPACITY = 0.6
-FRAME_MS = 10      # 100 frames a second while it's out or moving
-TUCKED_MS = 33     # ~30 while it's tucked away (light on the CPU)
+FRAME_MS = 10      # 100 frames a second while it's moving or the mouse is on it
+CALM_MS = 33       # ~30 while it just floats there: it drifts so slowly it looks the same, for a third of the work
+TUCKED_MS = 66     # ~15 while it's tucked away
+CALL_MS = 200      # 5 during a call (callmode.py): the call needs the Mac more
 HOLD_S = 3.0       # hold the orb still this long (seconds) and Roxxe listens; let go and it answers in text
 DRAG_START_PX = 4  # a press that moves further than this is a drag, not a click
 CORNER_PX = 48     # the mouse this close to the corner pulls it back out
@@ -72,6 +76,12 @@ class LiquidBubble(QWidget):
         self._vel = 0.0            # how fast it's moving (for the liquid stretch)
         self._round = 1.0          # 1 = round, 0 = squeezed flat into the wall
         self._frame = 0
+        app = QApplication.instance()  # the screen got smaller, or a display was unplugged: come back into view
+        app.screenRemoved.connect(lambda *_: QTimer.singleShot(500, self.back_on_screen))
+        app.primaryScreenChanged.connect(lambda *_: QTimer.singleShot(500, self.back_on_screen))
+        for s in app.screens():
+            s.geometryChanged.connect(lambda *_: QTimer.singleShot(500, self.back_on_screen))
+        app.screenAdded.connect(lambda s: s.geometryChanged.connect(lambda *_: QTimer.singleShot(500, self.back_on_screen)))
 
     def set_state(self, state: str):
         if state != self.state:  # only repaint on real changes (no flicker)
@@ -154,9 +164,9 @@ class LiquidBubble(QWidget):
         self._slide(self._home, 1.0, 650, QEasingCurve.OutCubic)
 
     def _fast(self, on: bool) -> None:
-        """100 frames a second whenever it's out (smooth liquid), 30 while it's tucked away (light on the CPU).
+        """100 frames a second while something moves (smooth liquid), fewer while it only floats or is tucked away.
         The animation runs on real time, so changing the frame rate never changes its speed."""
-        want = FRAME_MS if (on or not self.tucked) else TUCKED_MS
+        want = FRAME_MS if on else CALL_MS if callmode.calm() else TUCKED_MS if self.tucked else CALM_MS
         if self.timer.interval() != want:
             self.timer.setInterval(want)
 
@@ -171,11 +181,13 @@ class LiquidBubble(QWidget):
         self._last_pos = pos
         self._jiggle(move.x() / dt if dt else 0.0, move.y() / dt if dt else 0.0, dt)
         running = self._anim is not None and self._anim.state() == QParallelAnimationGroup.Running
-        self._fast(running or self._vel > 0.02 or self._press is not None)
-        if self._frame % (10 if self.timer.interval() == FRAME_MS else 3) == 0:
+        self._fast(running or self._vel > 0.02 or self._press is not None or self._wobbling() or self.underMouse())
+        if self._frame % max(1, round(100 / self.timer.interval())) == 0:
             self._check_tuck()
-        if not self.tucked or running or self._frame % 2 == 0:
-            self.update()  # tucked: it still breathes gently where it peeks out
+        self.update()
+
+    def _wobbling(self) -> bool:
+        return max(map(abs, (*getattr(self, "_spring", (0.0,)), *getattr(self, "_spring_v", (0.0,))))) > 0.01
 
     def _check_tuck(self) -> None:
         if not self.tuck_enabled:
@@ -428,6 +440,22 @@ class LiquidBubble(QWidget):
     def enterEvent(self, e):  # the mouse over it: stay out
         self.come_out()
         super().enterEvent(e)
+
+    def back_on_screen(self) -> None:
+        """If the orb's spot isn't on any screen any more, put it back where it can be seen."""
+        c = self._home + QPoint(SIZE // 2, SIZE // 2)
+        if QApplication.screenAt(c) is not None and QApplication.screenAt(c).availableGeometry().contains(c):
+            return
+        g = QApplication.primaryScreen().availableGeometry()
+        self._home = QPoint(g.right() - SIZE - MARGIN + 8, g.top() + MARGIN - 8)
+        if self._anim is not None:
+            self._anim.stop()
+        self.tucked = False
+        self._round = 1.0
+        self.setWindowOpacity(1.0)
+        self.move(self._home)
+        self._quiet_since = time.time()
+        self.moved.emit()
 
     def home_geometry(self):
         """Where the orb is when it's out (panels open next to this, even while it's tucked away)."""

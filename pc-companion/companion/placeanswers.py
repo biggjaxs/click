@@ -236,12 +236,31 @@ def _activate(pid: int) -> None:
         time.sleep(0.4)
 
 
+def in_front(pid: int) -> bool:
+    """Is this app still the one in front? Checked right before every key press: if the person switched windows, the keys
+    would land in the wrong one."""
+    from AppKit import NSWorkspace
+
+    front = NSWorkspace.sharedWorkspace().frontmostApplication()
+    return bool(front) and int(front.processIdentifier()) == int(pid)
+
+
+def _pid_of(el) -> int:
+    from ApplicationServices import AXUIElementGetPid
+
+    err, pid = AXUIElementGetPid(el, None)
+    return int(pid) if err == 0 else 0
+
+
 def _fill_box(box: dict, text: str) -> bool:
     """Type one answer into one box: set its value (fast), and if the page didn't take it, click it and paste."""
+    from ApplicationServices import AXUIElementPerformAction
+
     attr, rect, _, set_attr = _ax()
     el = box["el"]
+    AXUIElementPerformAction(el, "AXScrollToVisible")
     set_attr(el, "AXFocused", True)
-    time.sleep(0.1)
+    time.sleep(0.12)
     if set_attr(el, "AXValue", text) == 0:
         time.sleep(0.15)
         if norm(str(attr(el, "AXValue") or ""))[:30] == norm(text)[:30]:
@@ -249,9 +268,15 @@ def _fill_box(box: dict, text: str) -> bool:
     from . import macinput
 
     try:  # web pages sometimes ignore a set value: click into the box and paste like a person would
-        x, y = box["x"] + min(20, box["w"] / 2), box["y"] + min(12, box["h"] / 2)
+        r = rect(el) or (box["x"], box["y"], box["w"], box["h"])  # where it is now: the page may have scrolled
+        x, y = r[0] + min(20, r[2] / 2), r[1] + min(12, r[3] / 2)
+        pid = _pid_of(el)
+        if not pid or not in_front(pid):
+            return False
         macinput.click(x, y)
         time.sleep(0.15)
+        if not in_front(pid) or not attr(el, "AXFocused"):
+            return False  # another window is on top of the box
         macinput.press("cmd+a")
         macinput.paste_text(text)
         time.sleep(0.2)

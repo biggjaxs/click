@@ -1,0 +1,65 @@
+[
+ {
+  "id": 72,
+  "cat": "logic",
+  "split": "hold",
+  "q": "Sally is older than Jim. Jim is older than Kim. Is Kim older than Sally?",
+  "pass": false,
+  "why": "missing /\\bno\\b/",
+  "s": 5.28,
+  "answer": "Kim is not older than Sally.",
+  "errors": [],
+  "tools": [
+   "think",
+   "think"
+  ]
+ },
+ {
+  "id": 75,
+  "cat": "instructions",
+  "split": "dev",
+  "q": "Answer with only yes or no: is the sky blue on a clear day?",
+  "pass": false,
+  "why": "not exactly /\\W*yes\\W*/",
+  "s": 1.94,
+  "answer": "No.",
+  "errors": [],
+  "tools": []
+ },
+ {
+  "id": 97,
+  "cat": "followup",
+  "split": "dev",
+  "q": "What else did he write?",
+  "pass": false,
+  "why": "missing /macbeth|othello|romeo|lear|midsummer|tempest/",
+  "s": 2.78,
+  "answer": "William Shakespeare wrote plays, poems, and sonnets.",
+  "errors": [],
+  "tools": []
+ },
+ {
+  "id": 100,
+  "cat": "followup",
+  "split": "hold",
+  "q": "How old will I be in 3 years?",
+  "pass": true,
+  "why": "",
+  "s": 12.57,
+  "answer": "I don't remember seeing any specific details about your age in the notes. However, if you are 15 years old now, you will be 18 years old in 3 years.",
+  "errors": [],
+  "tools": []
+ },
+ {
+  "id": 106,
+  "cat": "followup",
+  "split": "dev",
+  "q": "Now spell it backwards.",
+  "pass": false,
+  "why": "missing /t\\W*a\\W*c/",
+  "s": 2.81,
+  "answer": "The backwards spelling is **Z-A-C**",
+  "errors": [],
+  "tools": []
+ }
+]

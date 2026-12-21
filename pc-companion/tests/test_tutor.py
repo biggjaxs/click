@@ -194,16 +194,17 @@ def test_smart_mode_uses_the_bigger_model_only_when_it_is_here():
 
     info = {"tier": "intel_mac", "device": "cpu", "ram_gb": 32, "vram_gb": 0}
     models = pick_models(info, S(models={}, image={"enabled": None}))
-    assert models["chat"] == "qwen2.5:1.5b" and models["smart"] == "qwen2.5:7b"
+    assert models["chat"] == "qwen2.5:1.5b" and models["smart"] == "qwen3.5:9b"
+    assert pick_models({**info, "ram_gb": 16}, S(models={}, image={"enabled": None}))["smart"] == "qwen2.5:7b"
     small = pick_models({**info, "ram_gb": 8}, S(models={}, image={"enabled": None}))
     assert small["smart"] == small["chat"]  # not enough memory: no big model
     settings = S(ollama_url="http://127.0.0.1:1")
     inf = Inference(settings, models)
     assert inf.smart_model() is None  # not downloaded yet: the fast model answers meanwhile
-    inf._installed = {"qwen2.5:7b", "qwen2.5:1.5b"}
+    inf._installed = {"qwen3.5:9b", "qwen2.5:1.5b"}
     assert inf.smart_model() is None  # off by default: answers start within 2 seconds on the fast model
     settings["smart_mode"] = True
-    assert inf.smart_model() == "qwen2.5:7b"  # switched on in the menu bar
+    assert inf.smart_model() == "qwen3.5:9b"  # switched on in the menu bar
 
 
 def test_click_engine_is_used_only_when_on_running_and_ready():

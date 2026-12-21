@@ -22,6 +22,7 @@ from click_protocol import (
 )
 from click_protocol.tls import client_context, fingerprint, generate_identity
 
+from . import quiet
 from .audit import AuditLog
 from .db import Database
 
@@ -164,6 +165,8 @@ class PcLink:
 
     # -- discovery -------------------------------------------------------------
     async def _start_discovery(self) -> None:
+        if self.cfg.manual_pc_host:
+            return  # we already know where the computer is (this Mac): looking for it kept a processor core busy
         try:
             from zeroconf import ServiceStateChange
             from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf
@@ -311,6 +314,8 @@ class PcLink:
     async def _stream(self, service, action, payload, timeout, requires_confirmation, final_only):
         if not self.connected or not self.ws:
             raise PcError("Your computer is offline.", "offline")
+        if service == "inference":  # a big, slow AI model is running there: give it longer
+            timeout *= max(float(self.capabilities.get("patience") or 1), 4.0 if quiet.light() else 1.0)
         msg = make_message("request", service, action, payload, requires_confirmation=requires_confirmation)
         q: asyncio.Queue = asyncio.Queue()
         self._queues[msg["id"]] = q

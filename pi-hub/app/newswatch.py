@@ -24,6 +24,8 @@ from urllib.parse import quote_plus
 
 import httpx
 
+from . import quiet
+
 log = logging.getLogger("click.news")
 
 DEFAULT = {"on": False, "topics": [], "general": False, "every_min": 10}
@@ -171,7 +173,7 @@ class NewsWatch:
         while True:
             s = settings(self.db)
             wait = max(3, int(s.get("every_min") or 10)) * 60
-            if s["on"] and (s["topics"] or s["general"]) and time.time() - self.last_run >= wait - 5:
+            if not quiet.light() and s["on"] and (s["topics"] or s["general"]) and time.time() - self.last_run >= wait - 5:
                 try:
                     await self.check_now()
                 except Exception:  # noqa: BLE001

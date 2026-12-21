@@ -6,6 +6,7 @@ own pointer. It never takes over or blocks your real mouse.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import threading
 
@@ -1072,7 +1073,7 @@ class Tray(QObject):
         self.speak_action.setChecked(bool(app_ctl.settings.get("speak_answers", False)))
         self.speak_action.toggled.connect(lambda on: app_ctl.settings.set("speak_answers", bool(on)))
         menu.addAction(self.speak_action)
-        self.smart_action = QAction("Smart mode (understands more; on Intel Macs answers take 5-20 s)")
+        self.smart_action = QAction("Smart mode (better explanations, stories and puzzles; slower on Intel Macs)")
         self.smart_action.setCheckable(True)
         self.smart_action.setChecked(bool(app_ctl.settings.get("smart_mode", False)))
 
@@ -1080,8 +1081,16 @@ class Tray(QObject):
             app_ctl.settings.set("smart_mode", bool(on))
             if on:
                 app_ctl._maybe_get_smart()
+                if app_ctl.server.loop:  # already downloaded: load it now, so the first question doesn't wait for that
+                    asyncio.run_coroutine_threadsafe(app_ctl.inference.warm_up(), app_ctl.server.loop)
+            app_ctl.settings_changed()  # the chat part hears about it now, not after a restart
         self.smart_action.toggled.connect(set_smart)
         menu.addAction(self.smart_action)
+        self.brain_action = QAction("Use the big brain (smartest; needs 32 GB memory, slow on Intel Macs)")
+        self.brain_action.setCheckable(True)
+        self.brain_action.setChecked(bool(app_ctl.settings.get("big_brain", False)))
+        self.brain_action.toggled.connect(lambda on: app_ctl.set_big_brain(bool(on)))
+        menu.addAction(self.brain_action)
         trained = QAction("Use a trained model\u2026")
         trained.triggered.connect(app_ctl.add_trained_model)
         menu.addAction(trained)

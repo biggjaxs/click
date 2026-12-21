@@ -732,6 +732,23 @@ class App:
             self.engine.stop()
             self.bridge.voiceStatus.emit("Roxxe Engine is off: answers use Ollama again.")
 
+    def set_big_brain(self, on: bool) -> None:
+        """Menu bar > Use the big brain. It's a 22 GB download, so Roxxe never fetches it by itself."""
+        from .hardware import BIG_BRAIN, BIG_BRAIN_RAM_GB
+
+        self.settings.set("big_brain", bool(on))
+        if not on:
+            self.bridge.voiceStatus.emit("The big brain is off: Roxxe uses its usual quick brains again.")
+        elif BIG_BRAIN not in getattr(self.inference, "_installed", set()):
+            self.bridge.voiceStatus.emit("The big brain isn't downloaded on this computer, so Roxxe keeps using its usual ones.")
+        elif (self.hardware.get("ram_gb") or 0) < BIG_BRAIN_RAM_GB:
+            self.bridge.voiceStatus.emit("The big brain is on, but this computer may not have enough memory for it.")
+        else:
+            self.bridge.voiceStatus.emit("The big brain is on. The first answer takes a few minutes while it loads.")
+        self.settings_changed()
+        if self.server.loop:
+            asyncio.run_coroutine_threadsafe(self.inference.warm_up(), self.server.loop)
+
     def _maybe_get_medium(self) -> None:
         """The mid-size model (facts, puzzles) downloads quietly once; Roxxe works normally meanwhile."""
         inf = self.inference
@@ -1132,6 +1149,8 @@ class App:
                 if payload.get(src):
                     cursor[dst] = payload[src]
             self.settings.set("cursor", cursor)
+            if "hidden_patterns" in payload:  # Roxxe for Business: hidden personal features aren't suggested
+                self.settings.set("hidden_requests", [str(p) for p in payload.get("hidden_patterns") or []])
             self.bridge.styleChanged.emit()
             self.bridge.indicator.emit("watch", bool(payload.get("watch_mode")) and not payload.get("paused"))
             self._set_paused(bool(payload.get("paused")), from_pi=True)
@@ -1201,10 +1220,14 @@ class App:
             self.server.send_event_threadsafe("system", "stop", {})
 
     async def capabilities(self) -> dict:
+        if not getattr(self.inference, "_installed", None):
+            await self.inference.refresh_installed()
+        brain = self.inference.big_brain()
         return {
             "protocol": 1, "pc_name": self.settings["pc_name"], **self.hardware,
-            "models": {"chat": self.models["chat"], "vision": self.models["vision"],
-                       "smart": self.inference.smart_model() or ""},
+            "models": {"chat": brain or self.models["chat"], "vision": brain or self.models["vision"],
+                       "smart": brain or self.inference.smart_model() or ""},
+            "patience": self.inference.patience,  # the big brain is slow on Intel: the hub waits longer for it
             "vision_in_chat": self.inference.vision_in_chat,
             # On processor-only computers a screenshot costs many seconds to read; the OCR text is enough.
             "cpu_only": self.hardware.get("device") == "cpu",
@@ -1747,23 +1770,37 @@ end tell"""
 
     def mac_read_quiz(self, p: dict) -> dict:
         """A quiz page in front (Canvas, Google Forms...): each question with its choices."""
-        from . import quiz
+        from . import docs, quiz
+        from .safety import is_blocked
 
         pid, why = (int(p["pid"]), "") if p.get("pid") else self._quiz_pid()
         if not pid:
             return {"questions": [], "why": why}
-        res = quiz.read_quiz(pid)
+        # only web browsers: other apps are built from web pages too, and their settings look just like a quiz
+        browsers = docs.browser_windows()
+        res = quiz.read_quiz(pid) if pid in [b[0] for b in browsers] else {"questions": []}
         res["pid"] = pid
+        if not p.get("pid") and not res["questions"]:
+            for other, name, title in browsers:  # asked from another window: the homework is behind it
+                if other == pid or is_blocked(title, name, self.settings["blocklist"]):
+                    continue
+                more = quiz.read_quiz(other)
+                if sum(1 for q in more["questions"] if q["ask"]) >= 2:
+                    return {**more, "pid": other}
         return res
 
     def mac_answer_quiz(self, p: dict) -> dict:
         """Pick the chosen answers and type the short ones. Never presses Submit."""
         from . import quiz
 
+        from . import docs
+
         pid, why = (int(p["pid"]), "") if p.get("pid") else self._quiz_pid()
         if not pid:
             return {"answered": 0, "why": why}
-        return quiz.answer_quiz(pid, list(p.get("answers") or [])[:100])
+        if pid not in [b[0] for b in docs.browser_windows()]:
+            return {"answered": 0, "why": "the homework isn't in a web browser window I can see"}
+        return quiz.answer_quiz(pid, list(p.get("answers") or [])[:100], str(p.get("title") or ""))
 
     def mac_place_answers(self, p: dict) -> dict:
         """Homework: put each answer in its own answer box / under its question / in a PDF text box."""
@@ -1965,6 +2002,12 @@ end tell"""
             except Exception:  # noqa: BLE001
                 out["url"] = ""
         return out
+
+    async def mac_try_page(self, p):
+        """Open a page Roxxe just wrote out of sight and press its buttons: {"ok", "problems", "buttons"}."""
+        from .pagecheck import check
+
+        return await check(str(p.get("html") or ""))
 
     async def mac_permissions(self, p):
         """Settings > Mac permissions: is each permission Roxxe uses really on? With "open": open that page;
@@ -2400,6 +2443,11 @@ def main() -> int:
         from .engine import run_server_from_argv
 
         return run_server_from_argv(sys.argv)
+    if "--pagecheck" in sys.argv:  # tries out a page Roxxe wrote, out of sight (see pagecheck.py)
+        from .pagecheck import main as try_page
+
+        try_page(sys.argv[sys.argv.index("--pagecheck") + 1])
+        return 0
     if "--selftest-sign" in sys.argv:  # build check: can this Mac stamp Roxxe with its own signature?
         from .selfsign import selftest
 
@@ -2407,6 +2455,8 @@ def main() -> int:
     _webengine_env()
     if sys.platform == "darwin" and "--selftest" not in sys.argv and not os.environ.get("CLICK_CI_REALSTART"):
         _close_other_copies()  # first: an old Click/Roxxe still running must not write into the data folder we move
+    # Roxxe checks which AI models are loaded every 5 seconds: when that works, it isn't worth a line in the log each time
+    logging.getLogger("httpx").addFilter(lambda r: not ("/api/ps" in r.getMessage() and " 200 " in r.getMessage()))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
                         handlers=[logging.StreamHandler(),
                                   logging.FileHandler(config.config_dir() / "companion.log", encoding="utf-8")])

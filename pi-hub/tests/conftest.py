@@ -38,5 +38,6 @@ def services(tmp_path, monkeypatch):
     s = Services(load_config())
     s.memory.embedder = fake_embed
     s.orchestrator.pre_read = False  # tested on its own (it adds a background AI call after each answer)
+    s.db.set_setting("business_mode", False)  # the personal features' own tests; business mode has test_business.py
     yield s
     s.db.close()

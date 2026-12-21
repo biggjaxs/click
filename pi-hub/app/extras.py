@@ -565,6 +565,101 @@ def skill_for(db, text: str) -> dict | None:
     return best
 
 
+# ---- learning from mistakes: "that's wrong, it's 1969" -------------------------------------------------------------------
+_RIGHT = re.compile(r"^(?:no[,.!]?\s+)?(?:(?:that'?s|thats|that\s+is|you'?re|your)\s+)?(?:wrong|not\s+right|incorrect|mistaken)"
+                    r"\s*[,.;:!\u2014-]+\s*(?P<right>.{1,300})$", _I | re.S)
+_LEAD = re.compile(r"^(?:(?:the\s+)?(?:right|correct|real|actual)?\s*(?:answer)\s*(?:is|was|should\s+be|:)|it\s+should\s+be|"
+                   r"it'?s(?:\s+actually)?|actually,?)\s+", _I)
+_NOT_AN_ANSWER = re.compile(r"\?\s*$|^(?:never\s*mind|nvm|nothing|idk|i\s+don'?t\s+know|not\s+sure|no(?:pe)?|forget\s+it|skip|"
+                            r"cancel|stop|try\s+again|look\s+it\s+up|check\s+(?:it\s+)?again|you\s+tell\s+me|"
+                            r"(?:what|why|how|who|when|where|open|play|show|search|set|remind|write|make|tell)\b.*)\W*$", _I)
+_SMALL = set("a an the is are was were be do does did what whats who whos when where which how why of in on at to for and or "
+             "tell me please can could you i know s".split())
+
+
+def _key_words(text: str) -> set:
+    return {w for w in re.findall(r"[a-z0-9]+", (text or "").lower().replace("'", "")) if w not in _SMALL}
+
+
+def _can_correct(question: str) -> bool:
+    """A question whose answer stays the same, that makes sense by itself (not "how tall is it?", the weather, a command)."""
+    from . import language, think
+
+    q = question or ""
+    return len(_key_words(q)) >= 2 and not re.search(r"\b(?:it|that|this|he|she|they|them|him|her|now|today|tonight|"
+                                                     r"currently|latest|my\s+(?:screen|battery))\b", q, _I) \
+        and think.classify(q) not in ("current", "create", "long") and not language.looks_like_command(q) \
+        and not language.plan(q)
+
+
+async def _save_correction(orch, fix: str, question: str, was: str):
+    from .orchestrator import Reply
+
+    db = orch.deps.db
+    fix = _LEAD.sub("", fix.strip()).strip().rstrip(".")
+    if not fix or _NOT_AN_ANSWER.search(fix) or not orch.deps.permissions.enabled("memory_saving"):
+        return None
+    sticks = _can_correct(question)
+    fact = f"Correction: {question.strip().rstrip('?')[:200]}: {fix}" if sticks else f"Correction: {fix}"
+    res = await orch.deps.memory.add_fact(fact, "other", 1.0, "chat", "correction", explicit=True)
+    if res.get("status") not in ("saved", "updated", "duplicate"):
+        return None
+    corr = list(db.get_setting("corrections", []) or [])
+    corr.append({"at": time.time(), "q": question[:300] if sticks else "", "was": was[:200], "right": fix[:300],
+                 "fact": " ".join(fact.split())[:500]})
+    db.set_setting("corrections", corr[-200:])
+    return Reply("Thanks, got it. I saved the right answer and I'll use it next time you ask." if sticks else
+                 "Thanks, got it. I saved that in my memories.")
+
+
+def corrected(db, text: str) -> str | None:
+    """The answer the person gave the last time Roxxe got this question wrong (until they delete that memory)."""
+    words = _key_words(text)
+    if len(words) < 2 or len(text) > 400:
+        return None
+    for c in reversed(list(db.get_setting("corrections", []) or [])):
+        old = _key_words(c.get("q", ""))
+        if not old or len(words & old) / len(words | old) < 0.8 \
+                or {w for w in words ^ old if any(ch.isdigit() for ch in w)}:  # a different number: a different question
+            continue
+        if db.one("SELECT id FROM facts WHERE text = ? AND superseded_by IS NULL", (c.get("fact", ""),)):
+            return f"You told me: {c['right']}."
+    return None
+
+
+def _last_question(orch, conv, now: str) -> str:
+    rows = orch.deps.db.query("SELECT content FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY id DESC "
+                              "LIMIT 3", (conv,)) if conv else []
+    return next((r["content"] for r in rows if r["content"].strip() != now.strip()), "")
+
+
+async def correction(orch, text: str, conv):
+    """"That's wrong" (then the right answer), or a question they told Roxxe the right answer to before."""
+    from .orchestrator import Reply
+
+    waiting = orch.__dict__.setdefault("_extras_pending", {})
+    pend = waiting.get(conv or 0)
+    if pend and pend["kind"] == "correction":
+        waiting.pop(conv or 0)
+        saved_it = await _save_correction(orch, text, pend.get("q", ""), pend.get("was", ""))
+        if saved_it:
+            return saved_it
+    if (which(text) or ("",))[0] != "correction":
+        fixed = corrected(orch.deps.db, text)
+        return Reply(fixed) if fixed else None
+    try:
+        last = orch._last_answer(conv) if conv else ""
+    except Exception:  # noqa: BLE001
+        last = ""
+    question, given = _last_question(orch, conv, text), _RIGHT.match(text.strip())
+    if given:  # "that's wrong, it's 1969": they already said it
+        saved_it = await _save_correction(orch, given.group("right"), question, last)
+        if saved_it:
+            return saved_it
+    waiting[conv or 0] = {"kind": "correction", "was": last, "q": question}
+    return Reply("Sorry about that! What's the right answer? Tell me and I'll remember it so I get it right next time.")
+
+
 # ---- 53: learning timeline ----------------------------------------------------------------------------------------------
 def milestone(db, what: str, kind: str = "") -> None:
     tl = list(db.get_setting("timeline", []) or [])
@@ -662,16 +757,6 @@ async def handle(orch, text: str, send, conv) -> "object | None":
             saved = [x for x in (db.get_setting("shortcuts", []) or []) if x["key"] != key]
             db.set_setting("shortcuts", saved + [{"key": key, "name": wf["name"], "text": wf["commands"]}])
             return Reply(f"Added. Say **“{wf['name']}”** to run it (anything risky still asks first).")
-        if pend["kind"] == "correction":
-            fix = text.strip().rstrip(".")
-            if len(fix.split()) >= 2 and orch.deps.permissions.enabled("memory_saving"):
-                res = await orch.deps.memory.add_fact(f"Correction: {fix}", "other", 1.0, "chat", "correction",
-                                                      explicit=True)
-                corr = list(db.get_setting("corrections", []) or [])
-                corr.append({"at": time.time(), "was": pend.get("was", "")[:200], "right": fix[:300]})
-                db.set_setting("corrections", corr[-200:])
-                if res.get("status") in ("saved", "updated", "duplicate"):
-                    return Reply("Thanks, got it. I saved the correction and I'll use it from now on.")
         # anything else: carry on normally
     got = which(text)
     if not got:
@@ -976,14 +1061,6 @@ async def handle(orch, text: str, send, conv) -> "object | None":
         return Reply(f"📥 **{wf['name']}** ({wf['file']}) — please review before adding:\n\n- Runs: “{wf['commands']}”\n"
                      f"- Apps it needs: {', '.join(wf['apps']) or 'none'}\n- Asks permission for: "
                      f"{', '.join(wf['asks']) or 'nothing risky'}\n\nAdd it as your shortcut?")
-    if kind == "correction":
-        last = ""
-        try:
-            last = orch._last_answer(conv) if conv else ""
-        except Exception:  # noqa: BLE001
-            pass
-        orch.__dict__.setdefault("_extras_pending", {})[conv or 0] = {"kind": "correction", "was": last}
-        return Reply("Sorry about that! What's the right answer? Tell me and I'll remember it so I get it right next time.")
     return None
 
 

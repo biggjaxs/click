@@ -10,6 +10,8 @@ import logging
 import threading
 import time
 
+from . import callmode
+
 log = logging.getLogger("click.screenmem")
 
 
@@ -28,6 +30,8 @@ class ScreenMemory:
         app = self.app
         if app.paused or not app.settings.get("screen_memory", False):
             return None
+        if callmode.calm():
+            return None  # on a call: no reading the screen (it's work, and other people may be on it)
         w = app.platform.active_window()
         if not w or w.app in ("Roxxe", "Python", "loginwindow", "ScreenSaverEngine"):
             return None

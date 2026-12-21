@@ -66,6 +66,25 @@ ON_PLATFORM = re.compile(r"\b(?:on|with|in|using)\s+(?:wix|squarespace|shopify|w
                          r"google\s+sites|weebly)\b", re.I)
 
 
+# a page that DOES something ("with a button that counts clicks", "that converts miles to km") is a little program, not a
+# business's website: coding.py writes those
+_THING = (r"(?:calculator|counter|timer|stop\s*watch|clock|countdown|quiz|game|to-?\s?do\s+list|converter|generator|tracker|"
+          r"dice|spinner|piano|drawing\s+(?:board|pad))s?")
+_DOES = re.compile(
+    r"\bbuttons?\s+(?:that|which|to|i\s+can|you\s+can)\b|\b(?:when|whenever|if)\s+(?:i|you|someone|it'?s)\s+(?:click|press|tap|type)|"
+    r"\b(?:that|which|where\s+(?:i|you|we|people)\s+can|(?:that\s+)?lets?\s+(?:me|you|us|people)|to)\s+"
+    r"(?:count|calculate|convert|generate|roll|flip|pick|track|draw|type|play|guess|time|add\s+up|keep\s+track)s?\b|"
+    rf"\b(?:with|has|have|having)\s+(?:a\s+|an\s+|some\s+)?(?:[\w-]+\s+){{0,2}}{_THING}\b", re.I)
+_OWNER = re.compile(r"\bfor\s+(?:my|our|his|her|their)\s+(?!(?:class|kids?|home\s*work|school|project|stud(?:y|ies|ying)|workouts?|"
+                    r"friends?|self)\b)|\b(?:business|company|shop|store|restaurant|brand)\b", re.I)
+
+
+def is_program(rest: str) -> bool:
+    """What comes after "a web page": True if it describes something that works, not a business to show off."""
+    does, owner = _DOES.search(rest or ""), _OWNER.search(rest or "")
+    return bool(does) and not (owner and owner.start() < does.start())
+
+
 def wants(text: str) -> dict | None:
     """'make me a website for my bakery' -> {"kind": "site", "ask": ...}; a logo -> {"kind": "logo"}. Building on a
     named platform ('on Wix', 'a Shopify store') stays with the guided helper."""
@@ -75,6 +94,8 @@ def wants(text: str) -> dict | None:
         return None
     m = WANTS.match(t)
     if not m:
+        return None
+    if re.match(r"(?:web\s*)?(?:site|page)|home", m.group("what"), re.I) and is_program(m.group("rest")):
         return None
     return {"kind": "logo" if m.group("what").lower() == "logo" else "site", "ask": t}
 

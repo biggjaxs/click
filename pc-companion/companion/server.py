@@ -66,6 +66,7 @@ ROUTES = {
     ("mac", "terminal"): ("screen", "mac_terminal", True),     # Terminal lessons: read what's in it (never type)
     ("mac", "coupon"): ("actions", "mac_coupon", True),
     ("mac", "make_video"): (None, "mac_make_video", True),     # videos from code: draw the scenes, save an MP4
+    ("mac", "try_page"): (None, "mac_try_page", False),        # a page Roxxe wrote: press its buttons, find what's broken
     ("mac", "read_quiz"): ("screen", "mac_read_quiz", True),        # a quiz page: its questions and choices
     ("mac", "answer_quiz"): ("actions", "mac_answer_quiz", True),    # pick/type the answers (never submits)
     ("mac", "place_answers"): ("actions", "mac_place_answers", True),  # homework: each answer under its question        # coupons: find the coupon box / try one code

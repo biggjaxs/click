@@ -1,0 +1,670 @@
+"""Roxxe for Business: the company, join codes, signed licenses, and the office-network link (the "Private Network").
+
+Owner: sets up the company once and gets a join code (like BAKERY-7K3Q-9XPA). Their Roxxe opens a small team door on
+the office Wi-Fi (port 47400) and announces itself there, so employees' Roxxes can find it. Only these things come in
+through that door: a request to join (with the join code), and training results (name, role, lesson, scores, license
+dates). Never chats, memories, files or screens. Nothing goes to the internet.
+
+Employee: types the join code, their name and their role. Their Roxxe finds the owner's on the office Wi-Fi, joins,
+gets its own secret key, and from then on sends its training results every time they change.
+
+Licenses are signed (HMAC-SHA256) with that secret key, so a license file can't be edited without it showing: remote
+staff can email their license file and the owner adds it in the Control Center.
+"""
+
+import asyncio
+import hashlib
+import os
+import hmac
+import json
+import logging
+import re
+import secrets
+import socket
+import time
+
+log = logging.getLogger("click.team")
+
+KEY = "company"
+TEAM_PORT = int(os.environ.get("ROXXE_TEAM_PORT") or 47400)  # a test copy can use another
+SERVICE = "_roxxe-team._tcp.local."
+ROLES = ["Owner or manager", "Sales", "Admin and office", "Customer service", "Marketing", "Operations", "Other"]
+_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L: easy to read out loud
+EXPIRING_DAYS = 30
+
+
+# ------------------------------------------------------------------------------------------------------- the company
+def info(db) -> dict:
+    got = db.get_setting(KEY, None)
+    return dict(got) if isinstance(got, dict) else {}
+
+
+def _save(db, c: dict) -> None:
+    db.set_setting(KEY, c)
+
+
+def normalize(code: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+
+
+def code_id(code: str) -> str:
+    """Announced on the Wi-Fi so employees find the right company, without giving the code away."""
+    return hashlib.sha256(("roxxe-team|" + normalize(code)).encode()).hexdigest()[:16]
+
+
+def make_code(company: str) -> str:
+    slug = re.sub(r"[^A-Z0-9]", "", (company or "").upper())[:8] or "TEAM"
+    part = lambda: "".join(secrets.choice(_ALPHABET) for _ in range(4))  # noqa: E731
+    return f"{slug}-{part()}-{part()}"
+
+
+def my_name(db) -> str:
+    return info(db).get("your_name", "")
+
+
+def setup_owner(db, company: str, your_name: str) -> dict:
+    company, your_name = _clean(company, 60), _clean(your_name, 60)
+    if not company or not your_name:
+        raise ValueError("Please type the company name and your name.")
+    c = {"role": "owner", "company_name": company, "your_name": your_name, "job_role": "Owner or manager",
+         "company_id": secrets.token_hex(8), "join_code": make_code(company), "secret": secrets.token_hex(32),
+         "members": {}, "set_up": time.time()}
+    _save(db, c)
+    return c
+
+
+def setup_employee(db, code: str, your_name: str, job_role: str) -> dict:
+    your_name = _clean(your_name, 60)
+    if len(normalize(code)) < 8 or not your_name:
+        raise ValueError("Please type the join code from your manager and your name.")
+    c = {"role": "employee", "join_code": code.strip().upper(), "your_name": your_name,
+         "job_role": job_role if job_role in ROLES else "Other", "joined": False, "set_up": time.time()}
+    _save(db, c)
+    return c
+
+
+def leave(db) -> None:
+    _save(db, {})
+    for k in ("hub", "hub_cache", "hub_seen", "hub_draft", "hub_caught_up"):  # the Team Hub goes with the company
+        db.set_setting(k, None)
+
+
+def _clean(s: str, n: int) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^\w .,'&()\-]", "", str(s or ""))).strip()[:n]
+
+
+def public(db) -> dict:
+    """What the app's screens may show (never the secret keys)."""
+    c = info(db)
+    out = {k: c.get(k) for k in ("role", "company_name", "your_name", "job_role", "joined", "owner_address",
+                                 "last_report", "last_error")}
+    if c.get("role") == "owner":
+        out["join_code"] = c.get("join_code")
+        out["address"] = f"{local_ip()}:{TEAM_PORT}"
+    out["roles"] = ROLES
+    return out
+
+
+# ------------------------------------------------------------------------------------------- training results
+def progress(db) -> dict:
+    """This person's AI License progress, as the Control Center shows it."""
+    from . import ailicense
+
+    s = db.get_setting(ailicense.KEY, None) or {}
+    lic = s.get("license")
+    stage = s.get("stage")
+    return {"stage": stage, "lesson": (s.get("lesson", 0) + 1) if stage in ("drill", "between") or
+            s.get("resume") in ("drill", "between") else None,
+            "lessons_done": len(s.get("done") or []), "lessons_total": len(ailicense.LESSONS),
+            "license": {k: lic[k] for k in ("number", "issued", "expires", "quiz", "practical")} if lic else None,
+            "paused": stage == "paused", "week_asks": week_asks(db), "done": sorted(s.get("done") or []),
+            "lesson_titles": [L["title"] for L in ailicense.LESSONS]}
+
+
+def week_asks(db) -> int | None:
+    """How many times this person asked Roxxe for something in the last 7 days. Only the number is shared with the
+    owner: never what was asked."""
+    try:
+        row = db.one("SELECT COUNT(*) AS n FROM messages WHERE role='user' AND created_at > ?", (time.time() - 7 * 86400,))
+        return int((row or {}).get("n") or 0)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def status_of(p: dict, now: float | None = None) -> tuple[str, str]:
+    """(key, words) for a progress record: licensed / expiring / expired / test / in_progress / not_started."""
+    now = now or time.time()
+    lic = (p or {}).get("license")
+    stage = (p or {}).get("stage")
+    if lic and stage not in ("quiz", "practical"):
+        days = int((lic["expires"] - now) // 86400)
+        if days < 0:
+            return "expired", "License expired"
+        if days <= EXPIRING_DAYS:
+            return "expiring", f"Expires in {days} day{'s' if days != 1 else ''}"
+        return "licensed", "Licensed"
+    if stage in ("quiz", "practical"):
+        return "test", "Taking the test"
+    if stage or (p or {}).get("lessons_done"):
+        n = (p or {}).get("lesson") or (p or {}).get("lessons_done") or 1
+        return "in_progress", f"Lesson {n} of {(p or {}).get('lessons_total', 6)}" + (" (paused)" if p.get("paused") else "")
+    return "not_started", "Not started"
+
+
+# ------------------------------------------------------------------------------------------------- signing
+def _canon(payload: dict) -> bytes:
+    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+
+
+def sign(key: str, payload: dict) -> str:
+    return hmac.new(key.encode(), _canon(payload), hashlib.sha256).hexdigest()
+
+
+def my_key(db) -> str | None:
+    c = info(db)
+    return c.get("secret") if c.get("role") == "owner" else c.get("token")
+
+
+def license_file(db) -> dict | None:
+    """The signed license file (to email to the owner). None until there's a license and a company to sign it."""
+    from . import ailicense
+
+    lic = (db.get_setting(ailicense.KEY, None) or {}).get("license")
+    c, key = info(db), my_key(db)
+    if not lic or not key:
+        return None
+    payload = {"name": lic["name"], "number": lic["number"], "issued": lic["issued"], "expires": lic["expires"],
+               "quiz": lic["quiz"], "practical": lic["practical"], "company_id": c.get("company_id"),
+               "device_id": c.get("device_id") or "owner", "job_role": c.get("job_role", "")}
+    return {"roxxe_license": 1, "payload": payload, "sig": sign(key, payload)}
+
+
+def verify_file(db, data: dict) -> tuple[bool, str]:
+    """Owner side: is this license file real and from someone on the team? Adds it to the Control Center if so."""
+    c = info(db)
+    if c.get("role") != "owner":
+        return False, "Only the owner's Roxxe can add license files."
+    try:
+        payload, sig = data["payload"], str(data["sig"])
+    except (KeyError, TypeError):
+        return False, "That isn't a Roxxe license file."
+    if payload.get("company_id") != c.get("company_id"):
+        return False, "That license is from a different company."
+    member = c.get("members", {}).get(payload.get("device_id", ""))
+    if not member:
+        return False, "That person isn't on your team yet. Share the join code with them first."
+    if not hmac.compare_digest(sign(member["token"], payload), sig):
+        return False, "This license file has been changed since it was made, so it can't be trusted."
+    member.setdefault("progress", {})["license"] = {k: payload[k] for k in ("number", "issued", "expires", "quiz",
+                                                                            "practical")}
+    member["verified_license"] = payload["number"]
+    member["last_seen"] = time.time()
+    _save(db, c)
+    return True, f"Added {member['name']}'s license ({payload['number']})."
+
+
+# --------------------------------------------------------------------------------------------- the owner's side
+_fails: dict[str, list[float]] = {}
+
+
+def _too_many(ip: str) -> bool:
+    now = time.time()
+    _fails[ip] = [t for t in _fails.get(ip, []) if now - t < 600]
+    return len(_fails[ip]) >= 10
+
+
+def owner_join(db, ip: str, body: dict) -> tuple[int, dict]:
+    c = info(db)
+    if c.get("role") != "owner":
+        return 404, {"detail": "No company here."}
+    if _too_many(ip):
+        return 429, {"detail": "Too many wrong codes. Wait 10 minutes."}
+    if not hmac.compare_digest(normalize(body.get("code", "")), normalize(c["join_code"])):
+        _fails.setdefault(ip, []).append(time.time())
+        return 403, {"detail": "That join code isn't right. Check it with your manager."}
+    name = _clean(body.get("name", ""), 60)
+    if not name:
+        return 400, {"detail": "Your name is missing."}
+    device_id, token = secrets.token_hex(6), secrets.token_hex(32)
+    c.setdefault("members", {})[device_id] = {"name": name, "job_role": body.get("job_role") if body.get("job_role")
+                                              in ROLES else "Other", "token": token, "joined": time.time(),
+                                              "last_seen": time.time(), "progress": {}}
+    _save(db, c)
+    log.info("team: %s joined", name)
+    return 200, {"device_id": device_id, "token": token, "company_name": c["company_name"],
+                 "company_id": c["company_id"]}
+
+
+def owner_report(db, auth: str, body: dict) -> tuple[int, dict]:
+    c = info(db)
+    member = c.get("members", {}).get(str(body.get("device_id", "")))
+    token = (auth or "").removeprefix("Bearer ").strip()
+    if c.get("role") != "owner" or not member or not hmac.compare_digest(member["token"], token):
+        return 403, {"detail": "Not on this team."}
+    p = body.get("progress") if isinstance(body.get("progress"), dict) else {}
+    member["progress"] = {k: p.get(k) for k in ("stage", "lesson", "lessons_done", "lessons_total", "license", "paused",
+                                                "week_asks")}
+    if isinstance(body.get("license_file"), dict):
+        lf = body["license_file"]
+        if hmac.compare_digest(sign(token, lf.get("payload", {})), str(lf.get("sig", ""))):
+            member["verified_license"] = lf["payload"].get("number")
+    member["name"] = _clean(body.get("name") or member["name"], 60)
+    member["last_seen"] = time.time()
+    _save(db, c)
+    return 200, {"ok": True, "company_name": c["company_name"]}
+
+
+def team_view(db) -> dict:
+    """The Control Center: everyone on the team (the owner too) and how far each has got."""
+    c = info(db)
+    now = time.time()
+    people = [{"id": "owner", "name": c.get("your_name", "You"), "job_role": c.get("job_role", ""), "you": True,
+               "progress": progress(db), "last_seen": now, "verified": True}]
+    for did, m in (c.get("members") or {}).items():
+        people.append({"id": did, "name": m["name"], "job_role": m.get("job_role", ""), "progress": m.get("progress") or {},
+                       "last_seen": m.get("last_seen"), "verified": bool(m.get("verified_license"))})
+    counts: dict[str, int] = {}
+    for p in people:
+        p["status"], p["status_words"] = status_of(p["progress"], now)
+        counts[p["status"]] = counts.get(p["status"], 0) + 1
+    order = {"expired": 0, "expiring": 1, "not_started": 2, "in_progress": 3, "test": 4, "licensed": 5}
+    people.sort(key=lambda p: (order.get(p["status"], 9), p["name"].lower()))
+    return {"company_name": c.get("company_name"), "join_code": c.get("join_code"),
+            "address": f"{local_ip()}:{TEAM_PORT}", "people": people, "counts": counts}
+
+
+def remove_member(db, device_id: str) -> bool:
+    c = info(db)
+    if device_id in (c.get("members") or {}):
+        del c["members"][device_id]
+        _save(db, c)
+        return True
+    return False
+
+
+def local_ip() -> str:
+    """This computer's address on the office network (no data is sent: a UDP 'connect' only picks the route)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
+def team_app(db_getter):
+    """The small team door the owner's Roxxe opens on the office Wi-Fi: join, report, the Team Hub, the owner's phone."""
+    from fastapi import FastAPI, Request
+    from fastapi.responses import JSONResponse
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.post("/team/join")
+    async def join(request: Request):
+        body = await _body(request)
+        code, out = owner_join(db_getter(), request.client.host if request.client else "?", body)
+        return JSONResponse(out, status_code=code)
+
+    @app.post("/team/report")
+    async def report(request: Request):
+        body = await _body(request)
+        code, out = owner_report(db_getter(), request.headers.get("authorization", ""), body)
+        return JSONResponse(out, status_code=code)
+
+    @app.post("/team/hub")
+    async def hub_door(request: Request):
+        from . import hub
+        body = await _body(request)
+        code, out = hub.door(db_getter(), request.headers.get("authorization", ""), body)
+        return JSONResponse(out, status_code=code)
+
+    # the owner's phone: a small remote page on the office Wi-Fi, paired with a 6-digit code from the computer
+    @app.get("/phone")
+    async def phone_page():
+        from fastapi.responses import HTMLResponse
+        from . import phone
+        return HTMLResponse(phone.PAGE, headers={"Cache-Control": "no-store"})
+
+    @app.post("/phone/pair")
+    async def phone_pair(request: Request):
+        from . import hub
+        body = await _body(request)
+        code, out = hub.phone_pair(db_getter(), request.client.host if request.client else "?", str(body.get("pin", "")),
+                                   str(body.get("label", "")))
+        return JSONResponse(out, status_code=code)
+
+    @app.post("/phone/api")
+    async def phone_api(request: Request):
+        from . import hub
+        db = db_getter()
+        if not hub.phone_ok(db, request.headers.get("authorization", "")):
+            return JSONResponse({"detail": "This phone isn't paired."}, status_code=403)
+        body = await _body(request)
+        if body.get("action") == "view":
+            return JSONResponse(hub.phone_view(db))
+        code, out = hub.act(db, hub.OWNER, body)
+        return JSONResponse(out, status_code=code)
+
+    return app
+
+
+async def _body(request) -> dict:
+    raw = await request.body()
+    if len(raw) > 20000:
+        return {}
+    try:
+        got = json.loads(raw or b"{}")
+        return got if isinstance(got, dict) else {}
+    except ValueError:
+        return {}
+
+
+class TeamServer:
+    """Runs the team door and announces it on the Wi-Fi while this Roxxe is a company owner."""
+
+    def __init__(self, db):
+        self.db = db
+        self.server = None
+        self.task = None
+        self.zc = None
+
+    @property
+    def running(self) -> bool:
+        return self.task is not None and not self.task.done()
+
+    async def ensure(self) -> None:
+        if info(self.db).get("role") == "owner" and not self.running:
+            await self.start()
+        elif info(self.db).get("role") != "owner" and self.running:
+            await self.stop()
+
+    async def start(self) -> None:
+        import uvicorn
+
+        config = uvicorn.Config(team_app(lambda: self.db), host="0.0.0.0", port=TEAM_PORT, log_level="warning",
+                                log_config=None, access_log=False)
+        self.server = uvicorn.Server(config)
+        self.task = asyncio.create_task(self.server.serve())
+        await self._announce()
+
+    async def _announce(self) -> None:
+        try:
+            from zeroconf import ServiceInfo
+            from zeroconf.asyncio import AsyncZeroconf
+
+            c = info(self.db)
+            self.zc = AsyncZeroconf()
+            name = re.sub(r"[^A-Za-z0-9 -]", "", c.get("company_name", "Team"))[:40] or "Team"
+            self.si = ServiceInfo(SERVICE, f"Roxxe {name} {c['company_id'][:6]}.{SERVICE}",
+                                  addresses=[socket.inet_aton(local_ip())], port=TEAM_PORT,
+                                  properties={"cid": code_id(c["join_code"]), "v": "1"})
+            await self.zc.async_register_service(self.si)
+        except Exception:  # noqa: BLE001
+            log.warning("team: couldn't announce on the network (employees can type the address instead)",
+                        exc_info=True)
+
+    async def stop(self) -> None:
+        if self.zc:
+            try:
+                await self.zc.async_unregister_all_services()
+                await self.zc.async_close()
+            except Exception:  # noqa: BLE001
+                pass
+            self.zc = None
+        if self.server:
+            self.server.should_exit = True
+        if self.task:
+            try:
+                await asyncio.wait_for(self.task, 5)
+            except Exception:  # noqa: BLE001
+                self.task.cancel()
+        self.server = self.task = None
+
+
+# ------------------------------------------------------------------------------------------- the employee's side
+async def find_owner(code: str, seconds: float = 4.0) -> str | None:
+    """Look on the office Wi-Fi for the company with this join code. Returns "ip:port" or None."""
+    try:
+        from zeroconf import ServiceStateChange
+        from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf
+    except Exception:  # noqa: BLE001
+        return None
+    want, names = code_id(code), []
+    azc = AsyncZeroconf()
+
+    def on_change(zeroconf, service_type, name, state_change):
+        if state_change is ServiceStateChange.Added:
+            names.append(name)
+    browser = AsyncServiceBrowser(azc.zeroconf, [SERVICE], handlers=[on_change])
+    try:
+        deadline = time.time() + seconds
+        seen = 0
+        while time.time() < deadline:
+            await asyncio.sleep(0.3)
+            for name in names[seen:]:
+                si = AsyncServiceInfo(SERVICE, name)
+                if await si.async_request(azc.zeroconf, 1500):
+                    props = {k.decode(): (v or b"").decode() for k, v in (si.properties or {}).items()}
+                    if props.get("cid") == want and si.parsed_addresses():
+                        return f"{si.parsed_addresses()[0]}:{si.port}"
+            seen = len(names)
+        return None
+    finally:
+        await browser.async_cancel()
+        await azc.async_close()
+
+
+async def join(db, address: str | None = None) -> tuple[bool, str]:
+    """Employee: find the owner's Roxxe (or use the typed address) and join the team."""
+    import httpx
+
+    c = info(db)
+    if c.get("role") != "employee":
+        return False, "Set up as an employee first."
+    addr = (address or "").strip() or c.get("owner_address") or await find_owner(c["join_code"])
+    if not addr:
+        c["last_error"] = "Couldn't find your company's Roxxe on this Wi-Fi."
+        _save(db, c)
+        return False, ("I couldn't find your company's Roxxe on this Wi-Fi. Make sure you're on the office Wi-Fi and "
+                       "your manager's Roxxe is open, or type the address shown in their Control Center.")
+    if ":" not in addr:
+        addr += f":{TEAM_PORT}"
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            r = await client.post(f"http://{addr}/team/join", json={"code": c["join_code"], "name": c["your_name"],
+                                                                    "job_role": c.get("job_role")})
+        data = r.json()
+    except Exception as exc:  # noqa: BLE001
+        c["last_error"] = f"Couldn't reach {addr}."
+        _save(db, c)
+        log.info("team join failed: %s", exc)
+        return False, f"I couldn't reach your company's Roxxe at {addr}. Is it open, and are you on the same Wi-Fi?"
+    if r.status_code != 200:
+        c["last_error"] = data.get("detail", "Joining failed.")
+        _save(db, c)
+        return False, c["last_error"]
+    c.update({"joined": True, "owner_address": addr, "device_id": data["device_id"], "token": data["token"],
+              "company_name": data["company_name"], "company_id": data["company_id"], "last_error": ""})
+    _save(db, c)
+    await report(db, force=True)
+    return True, f"You're on the {data['company_name']} team."
+
+
+_last_sent: dict[str, str] = {}
+
+
+async def report(db, force: bool = False) -> bool:
+    """Employee: send training results to the owner's Roxxe when they've changed (or force)."""
+    import httpx
+
+    c = info(db)
+    if c.get("role") != "employee" or not c.get("joined"):
+        return False
+    body = {"device_id": c["device_id"], "name": c["your_name"], "progress": progress(db),
+            "license_file": license_file(db)}
+    digest = hashlib.sha256(_canon(body)).hexdigest()
+    if not force and _last_sent.get("d") == digest:
+        return True
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            r = await client.post(f"http://{c['owner_address']}/team/report", json=body,
+                                  headers={"Authorization": f"Bearer {c['token']}"})
+        ok = r.status_code == 200
+    except Exception:  # noqa: BLE001
+        ok = False
+    c = info(db)
+    if ok:
+        _last_sent["d"] = digest
+        c.update({"last_report": time.time(), "last_error": ""})
+    else:
+        c["last_error"] = "Couldn't reach your company's Roxxe (results are sent when it's back)."
+    _save(db, c)
+    return ok
+
+
+def reminder(db, now: float | None = None) -> dict | None:
+    """A renewal reminder card, once a day, when this person's license expires within 30 days (or has expired)."""
+    from . import ailicense
+
+    lic = (db.get_setting(ailicense.KEY, None) or {}).get("license")
+    if not lic:
+        return None
+    now = now or time.time()
+    days = int((lic["expires"] - now) // 86400)
+    today = time.strftime("%Y-%m-%d", time.localtime(now))
+    if days > EXPIRING_DAYS or db.get_setting("license_reminded", "") == today:
+        return None
+    db.set_setting("license_reminded", today)
+    say = ("Your AI License has expired. Renew it to stay certified?" if days < 0 else
+           f"Your AI License expires in {days} day{'s' if days != 1 else ''}. Renew it now? It's a quick test.")
+    return {"kind": "license", "say": say, "label": "Renew it", "question": "renew my AI license"}
+
+
+async def loop(services) -> None:
+    """Keeps the team link going: the owner's door open, employees' results sent, renewal reminders."""
+    db = services.db
+    server = getattr(services, "team_server", None)
+    n = 0
+    while True:
+        try:
+            if server:
+                await server.ensure()
+            c = info(db)
+            if c.get("role") == "employee":
+                if not c.get("joined") and n % 30 == 0:
+                    await join(db)
+                elif c.get("joined") and n % 3 == 0:
+                    await report(db, force=n % 60 == 0)
+            if c.get("role") == "owner" or c.get("joined"):
+                from . import hub
+                await hub.check(services)  # pop-up cards for new announcements, tasks, messages
+            card = reminder(db)
+            if card and getattr(services, "memory", None) and getattr(services.memory, "suggest", None):
+                await services.memory.suggest(card)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            log.warning("team loop", exc_info=True)
+        n += 1
+        await asyncio.sleep(10)
+
+
+# ------------------------------------------------------------------------- the owner's journey and the kickoff call
+# Every company gets a one-hour kickoff call with the Roxxe founder: their AI plan, a live demo on their own work and
+# their questions. The owner books it from the Academy; at the end of the call the founder gives them a call code
+# (tools/call_code.py makes it from the company's join code), which marks the call done.
+import os  # noqa: E402
+
+CALL_MINUTES = 60
+
+
+def booking_url(db) -> str:
+    """Where owners book the call (the founder's scheduling page). Set with ROXXE_BOOKING_URL or the
+    'booking_url' setting; until then the Academy says the link will be sent."""
+    url = os.environ.get("ROXXE_BOOKING_URL") or db.get_setting("booking_url", "") or ""
+    return url if re.match(r"^https://\S+$", url) else ""
+
+
+def call_code(join_code: str) -> str:
+    """The code the founder reads out at the end of the call (6 easy letters/numbers)."""
+    h = hashlib.sha256(("roxxe-kickoff|" + normalize(join_code)).encode()).digest()
+    return "".join(_ALPHABET[b % len(_ALPHABET)] for b in h[:6])
+
+
+def call_state(db) -> dict:
+    return dict(info(db).get("call") or {})
+
+
+def mark_call_booked(db) -> None:
+    c = info(db)
+    c["call"] = {**(c.get("call") or {}), "booked": time.time()}
+    _save(db, c)
+
+
+def confirm_call(db, code: str) -> tuple[bool, str]:
+    c = info(db)
+    if c.get("role") != "owner":
+        return False, "Only the owner's Roxxe records the kickoff call."
+    if not hmac.compare_digest(normalize(code), call_code(c["join_code"])):
+        return False, "That call code isn't right. It's the 6-character code you get at the end of your call."
+    c["call"] = {**(c.get("call") or {}), "done": time.time()}
+    _save(db, c)
+    return True, "Kickoff call done. \u2713"
+
+
+def journey(db) -> dict:
+    """The owner's checklist, from setup to an AI-Certified Business, and whether the company is certified."""
+    c = info(db)
+    view = team_view(db)
+    people = view["people"]
+    staff = [p for p in people if not p.get("you")]
+    me = [p for p in people if p.get("you")][0]
+    licensed = [p for p in people if p["status"] in ("licensed", "expiring")]
+    call = c.get("call") or {}
+    steps = [
+        {"key": "setup", "title": "Set up your company", "done": True},
+        {"key": "call", "title": f"Your {CALL_MINUTES}-minute kickoff call", "done": bool(call.get("done")),
+         "note": "Booked. Enter your call code at the end of the call." if call.get("booked") and not call.get("done")
+         else "Your AI plan, a live demo on your own work, and your questions."},
+        {"key": "owner", "title": "Get your own AI License", "done": me["status"] in ("licensed", "expiring")},
+        {"key": "invite", "title": "Invite your team", "done": bool(staff),
+         "note": f"{len(staff)} joined" if staff else "Share your join code"},
+        {"key": "team", "title": "Everyone licensed", "done": bool(staff) and len(licensed) == len(people),
+         "note": f"{len(licensed)} of {len(people)} licensed"},
+    ]
+    certified = all(s["done"] for s in steps)
+    if certified and not c.get("certified_at"):
+        c["certified_at"] = time.time()
+        c["certified_number"] = f"RXB-{time.strftime('%Y')}-{secrets.randbelow(10 ** 6):06d}"
+        _save(db, c)
+    elif not certified and c.get("certified_at"):
+        c.pop("certified_at", None)  # someone's license lapsed or a new person joined: certified again once they're done
+        _save(db, c)
+    return {"steps": steps, "certified": certified, "certified_at": c.get("certified_at"),
+            "certified_number": c.get("certified_number"), "booking_url": booking_url(db),
+            "licensed": len(licensed), "people": len(people)}
+
+
+def company_certificate_html(db) -> str:
+    import html as _h
+    from datetime import datetime
+
+    c, j = info(db), journey(db)
+    e = _h.escape
+    names = "".join(f"<li>{e(p['name'])}</li>" for p in team_view(db)["people"])
+    when = datetime.fromtimestamp(j["certified_at"] or time.time()).strftime("%B %-d, %Y")
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>AI-Certified Business \u2014 {e(c.get('company_name', ''))}</title>
+<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#1d1e20;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;color:#f3f1ec}}
+.c{{width:720px;max-width:92vw;padding:44px 48px;border-radius:24px;box-sizing:border-box;text-align:center;background:linear-gradient(160deg,#141416,#2b261d);border:1px solid rgba(212,178,106,.6);box-shadow:0 30px 80px rgba(0,0,0,.5)}}
+.b{{letter-spacing:.3em;font-weight:700;font-size:13px;color:#d4b26a}}h1{{font-size:40px;margin:14px 0 6px;letter-spacing:-.02em}}
+.n{{font-size:28px;font-weight:600;margin:18px 0 4px}}.m{{color:#a3a097;font-size:14px;line-height:1.6}}
+ul{{list-style:none;padding:0;margin:18px 0;columns:2;color:#d6d3cb;font-size:14px}}li{{padding:2px 0}}
+.p{{margin-top:22px}}.p button{{background:#d4b26a;color:#141210;border:0;border-radius:999px;padding:10px 20px;font-size:14px;cursor:pointer}}
+@media print{{body{{background:#fff}}.p{{display:none}}}}</style></head><body><div><div class="c">
+<div class="b">ROXXE</div><h1>AI-Certified Business</h1>
+<div class="n">{e(c.get('company_name', ''))}</div>
+<div class="m">Every team member holds a current AI License: trained in safe, effective AI use, privacy rules and fact-checking.<br>
+Certified {when} \u00b7 No. {e(j['certified_number'] or '')}</div><ul>{names}</ul>
+<div class="m">Certification stays current while every team member's AI License is current.</div></div>
+<div class="p" style="text-align:center"><button onclick="window.print()">Print or save as PDF</button></div></div></body></html>
+"""

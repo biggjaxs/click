@@ -40,7 +40,7 @@ class _Link:
         self.inference = inference
         self.connected = True
         self.capabilities = {"cpu_only": True, "models": models, "vision_in_chat": False, "skills": [],
-                             "protocol": 1}
+                             "protocol": 1, "patience": inference.patience}
         self.last_error = ""
         self.actions: list = []
 
