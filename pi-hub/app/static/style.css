@@ -2552,3 +2552,10 @@ html body .brain-hero > .grow > .row > .input { flex: 1 1 auto; min-width: 0; }
 /* "grow" fills the leftover space in any row, so buttons and links line up on the right edge */
 .grow { flex: 1 1 auto; min-width: 0; }
 html body .rule-list .rule { align-items: center; }
+
+/* Settings > Dictation: the two ways to use the key */
+.as-howto { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.as-howto > div { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; }
+.as-howto > div + div { border-left: 1px solid var(--hair); }
+.as-howto b { font-size: 13px; font-weight: 600; }
+.as-howto span { font-size: 12px; color: var(--muted); line-height: 1.45; }

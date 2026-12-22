@@ -204,6 +204,9 @@ class App:
                                        on_start=_wake_brain)
         self.bridge.dictationShown.connect(lambda on: self.dictation.setVisible(on and sys.platform == "darwin"))
         self.bridge.dictationToggle.connect(self.dictation.toggle)
+        self.bridge.dictationDown.connect(self.dictation.key_down)
+        self.bridge.dictationUp.connect(self.dictation.key_up)
+        self.bridge.dictationQuiet.connect(self.dictation.quiet_cancel)
         self.bridge.dictationCancel.connect(self.dictation.cancel)
         if self.settings.get("dictation_button", True) and not self.selftest and sys.platform == "darwin":
             QTimer.singleShot(4000, self.dictation.show)
@@ -1231,8 +1234,10 @@ class App:
                 if payload.get(src):
                     cursor[dst] = payload[src]
             self.settings.set("cursor", cursor)
-            if payload.get("dictation_shortcut") in ("ctrl_opt_space", "ctrl_opt_d", "off"):
+            if payload.get("dictation_shortcut") in ("ctrl_opt_space", "ctrl_opt_d", "right_option", "fn", "custom", "off"):
                 self.settings.set("dictation_shortcut", payload["dictation_shortcut"])
+            if isinstance(payload.get("dictation_custom"), dict):
+                self.settings.set("dictation_custom", payload["dictation_custom"])
             if "dictation_button" in payload and getattr(self, "dictation", None) is not None:
                 on = bool(payload["dictation_button"])
                 self.settings.set("dictation_button", on)
@@ -1620,31 +1625,53 @@ class App:
         except Exception as exc:  # noqa: BLE001
             log.warning("hotkeys unavailable: %s", exc)
 
-    def _dictation_key(self, code, flags, ctrl, opt, cmd) -> bool:
-        """The dictation shortcut from Settings > Dictation: Control+Option+Space (default), Control+Option+D, or off."""
-        if getattr(self, "dictation", None) is None or not (flags & ctrl and flags & opt) or flags & cmd:
-            return False
-        want = self.settings.get("dictation_shortcut", "ctrl_opt_space")
-        return (want == "ctrl_opt_space" and code == 49) or (want == "ctrl_opt_d" and code == 2)
-
     def _start_mac_hotkeys(self) -> None:
         """macOS: watch for the shortcuts with AppKit on the MAIN thread. (A keyboard listener on a background
         thread makes new macOS versions kill the app; that was the "Roxxe just closes sometimes" bug.)"""
         try:
             from AppKit import NSEvent
 
+            from . import dictate as dk
+
             ctrl, opt, cmd, shift = 1 << 18, 1 << 19, 1 << 20, 1 << 17
             mask_keydown = 1 << 10
+            mask_all = (1 << 10) | (1 << 11) | (1 << 12)  # key down, key up, and modifier keys (Option, Fn...)
+            self._dict_held = False
+
+            def dictation_key(event) -> bool:
+                """The dictation key: hold to talk, double-press for hands-free. True if the event was it."""
+                d = getattr(self, "dictation", None)
+                if d is None:
+                    return False
+                etype, code, flags = int(event.type()), event.keyCode(), event.modifierFlags()
+                spec = dk.key_spec(self.settings)
+                rep = bool(event.isARepeat()) if etype in (dk.KEY_DOWN, dk.KEY_UP) else False
+                what = dk.key_event(spec, etype, code, flags, rep)
+                if what == "down" and not self._dict_held:
+                    self._dict_held = True
+                    self.bridge.dictationDown.emit()
+                    return True
+                if what == "up" and self._dict_held:
+                    self._dict_held = False
+                    self.bridge.dictationUp.emit()
+                    return True
+                if (etype == dk.KEY_DOWN and self._dict_held and spec and spec[0] == "mod"
+                        and d.state == "listening" and not d.hands_free):
+                    self._dict_held = False  # Option + a letter: you were typing, not dictating
+                    self.bridge.dictationQuiet.emit()
+                return what is not None
 
             def check(event):
                 try:
+                    if dictation_key(event):
+                        return
+                    if int(event.type()) != 10:
+                        return
                     code, flags = event.keyCode(), event.modifierFlags()
                     if code == 53 and flags & ctrl and flags & opt:
                         self.kill()
                     elif code == 49 and flags & cmd and flags & shift:
                         self.bridge.toggleTile.emit()
-                    elif self._dictation_key(code, flags, ctrl, opt, cmd):
-                        self.bridge.dictationToggle.emit()  # Control + Option + Space (or D): dictate
                     elif code == 53 and getattr(self, "dictation", None) is not None and self.dictation.state == "listening":
                         self.bridge.dictationCancel.emit()  # Esc cancels dictation
                     elif code == 49 and flags & ctrl and not flags & cmd and not flags & opt:
@@ -1656,8 +1683,8 @@ class App:
                 check(event)
                 return event
 
-            self._hotkey = (NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(mask_keydown, check),
-                            NSEvent.addLocalMonitorForEventsMatchingMask_handler_(mask_keydown, local))
+            self._hotkey = (NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(mask_all, check),
+                            NSEvent.addLocalMonitorForEventsMatchingMask_handler_(mask_all, local))
         except Exception as exc:  # noqa: BLE001
             log.warning("hotkeys unavailable: %s", exc)
 

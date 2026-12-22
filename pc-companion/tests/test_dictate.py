@@ -54,15 +54,46 @@ def test_shortcut_toggles_and_shows_the_bar_only_while_dictating(qapp):
 
 
 def test_which_keys_start_dictation():
-    from types import SimpleNamespace
+    d = dictate
+    spec = d.key_spec({"dictation_shortcut": "ctrl_opt_space"})
+    assert d.key_event(spec, d.KEY_DOWN, 49, d.CTRL | d.OPT) == "down"
+    assert d.key_event(spec, d.KEY_DOWN, 49, d.CTRL | d.OPT, repeat=True) is None     # holding the key
+    assert d.key_event(spec, d.KEY_DOWN, 49, d.CTRL) is None
+    assert d.key_event(spec, d.KEY_DOWN, 49, d.CTRL | d.OPT | d.CMD) is None
+    assert d.key_event(spec, d.KEY_UP, 49, 0) == "up"
+    ro = d.key_spec({"dictation_shortcut": "right_option"})                            # one key on its own
+    assert d.key_event(ro, d.FLAGS, 61, d.OPT) == "down" and d.key_event(ro, d.FLAGS, 61, 0) == "up"
+    assert d.key_event(ro, d.FLAGS, 58, d.OPT) is None                                 # the left Option key
+    mine = d.key_spec({"dictation_shortcut": "custom", "dictation_custom": {"mods": ["cmd", "shift"], "code": 2}})
+    assert d.key_event(mine, d.KEY_DOWN, 2, d.CMD | d.SHIFT) == "down"
+    assert d.key_spec({"dictation_shortcut": "off"}) is None
 
-    from companion.app import App as ClickApp
 
-    ctrl, opt, cmd = 1 << 18, 1 << 19, 1 << 20
-    fake = SimpleNamespace(dictation=object(), settings={"dictation_shortcut": "ctrl_opt_space"})
-    key = lambda code, flags: ClickApp._dictation_key(fake, code, flags, ctrl, opt, cmd)  # noqa: E731
-    assert key(49, ctrl | opt) and not key(49, ctrl) and not key(49, ctrl | opt | cmd) and not key(2, ctrl | opt)
-    fake.settings["dictation_shortcut"] = "ctrl_opt_d"
-    assert key(2, ctrl | opt) and not key(49, ctrl | opt)
-    fake.settings["dictation_shortcut"] = "off"
-    assert not key(49, ctrl | opt) and not key(2, ctrl | opt)
+def test_hold_to_talk_and_double_press_for_hands_free(qapp, monkeypatch):
+    p = dictate.DictationPill(_Voice(), lambda: None, {})
+    p.rec.start = lambda: None
+    stopped = []
+    p.stop = lambda: (stopped.append(1), setattr(p, "state", "working"))
+    clock = [100.0]
+    monkeypatch.setattr(dictate.time, "monotonic", lambda: clock[0])
+    # hold: down, talk, up -> typed
+    p.key_down()
+    assert p.state == "listening"
+    clock[0] += 2
+    p.key_up()
+    assert stopped == [1]
+    # double-press: hands-free until the next press
+    p.state = "idle"
+    p.key_down(); clock[0] += 0.1; p.key_up()
+    assert p.state == "listening" and p._await_second
+    p.key_down(); clock[0] += 0.1; p.key_up()
+    assert p.hands_free and p.state == "listening" and stopped == [1]   # still listening, hands-free
+    clock[0] += 30
+    p.key_down()
+    assert stopped == [1, 1]                                            # one press finishes it
+    p.key_up()
+    # one quick press on its own types nothing
+    p.state, p.hands_free = "idle", False
+    p.key_down(); clock[0] += 0.1; p.key_up()
+    p._single_tap()
+    assert p.state == "done" and "twice" in p.message and stopped == [1, 1]

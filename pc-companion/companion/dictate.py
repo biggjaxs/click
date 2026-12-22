@@ -50,6 +50,50 @@ def paste_clean(text: str) -> None:
         put(str(old))
 
 
+# ------------------------------------------------------------------------------------------------- the key
+CTRL, OPT, CMD, SHIFT, FN = 1 << 18, 1 << 19, 1 << 20, 1 << 17, 1 << 23
+KEY_DOWN, KEY_UP, FLAGS = 10, 11, 12
+_MOD = {"right_option": (61, OPT), "left_option": (58, OPT), "right_command": (54, CMD), "right_control": (62, CTRL),
+        "left_control": (59, CTRL), "fn": (63, FN)}
+_BITS = {"ctrl": CTRL, "opt": OPT, "cmd": CMD, "shift": SHIFT}
+PRESETS = {"ctrl_opt_space": {"mods": ["ctrl", "opt"], "code": 49}, "ctrl_opt_d": {"mods": ["ctrl", "opt"], "code": 2},
+           "right_option": {"mod": "right_option"}, "fn": {"mod": "fn"}}
+
+
+def key_spec(settings) -> tuple | None:
+    """The dictation key from Settings: ("mod", keycode, flag) for one modifier key on its own, ("combo", flags,
+    keycode) for a key with modifiers, or None when it's off."""
+    name = settings.get("dictation_shortcut", "ctrl_opt_space")
+    k = (settings.get("dictation_custom") or {}) if name == "custom" else PRESETS.get(name)
+    if not k:
+        return None
+    if k.get("mod") in _MOD:
+        code, flag = _MOD[k["mod"]]
+        return ("mod", code, flag)
+    try:
+        return ("combo", sum(_BITS[m] for m in set(k.get("mods") or []) if m in _BITS), int(k["code"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def key_event(spec, etype: int, code: int, flags: int, repeat: bool = False) -> str | None:
+    """Is this keyboard event the dictation key going "down" or "up"? (None if it's something else.)"""
+    if not spec:
+        return None
+    if spec[0] == "mod":
+        if etype == FLAGS and code == spec[1]:
+            return "down" if flags & spec[2] else "up"
+        return None
+    want, key = spec[1], spec[2]
+    if code != key:
+        return None
+    if etype == KEY_DOWN and not repeat and (flags & (CTRL | OPT | CMD | SHIFT)) == want:
+        return "down"
+    if etype == KEY_UP:
+        return "up"
+    return None
+
+
 # ------------------------------------------------------------------------------------------------- recording
 class Recorder:
     """Records until stopped (no auto-stop: you may pause to think), up to six minutes."""
@@ -139,6 +183,8 @@ class DictationPill(QWidget):
         self.hover = False
         self.t0 = time.monotonic()
         self.levels = [0.0] * 28
+        self.hands_free = self._skip_up = self._await_second = False
+        self._temp = False
         self._w = 46.0                # the capsule's drawn width (animated)
         self._h = 8.0
         self.anim = QVariantAnimation(self)
@@ -164,7 +210,7 @@ class DictationPill(QWidget):
 
     def _goal(self) -> tuple[float, float]:
         if self.state == "listening":
-            return 196.0, 40.0
+            return (222.0, 40.0) if self.hands_free else (196.0, 40.0)
         if self.state in ("working", "done", "error", "setup"):
             return (max(150.0, min(280.0, 64 + 6.6 * len(self.message))), 36.0)
         return (118.0, 32.0) if self.hover else (46.0, 8.0)
@@ -205,6 +251,7 @@ class DictationPill(QWidget):
                 self.stop()
         elif self.state in ("idle", "done", "error"):
             self.start()
+            self.hands_free = True
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Escape and self.state == "listening":
@@ -239,6 +286,60 @@ class DictationPill(QWidget):
                 self._done.emit("error", "Couldn't get the speech engine. Check the internet and try again.")
 
         threading.Thread(target=work, daemon=True, name="roxxe-dictate-setup").start()
+
+    # ---- the key: hold to talk; double-press for hands-free (press once more to finish)
+    HOLD_S, DOUBLE_S = 0.35, 0.45
+
+    def key_down(self) -> None:
+        now = time.monotonic()
+        if self.state == "listening":
+            if self.hands_free:            # hands-free: one press finishes and types it
+                self._skip_up = True
+                return self.stop()
+            if self._await_second:         # the second press of a double-press: hands-free
+                self._await_second = False
+                self.hands_free = True
+                self._skip_up = True
+                self._target()
+                return
+            return
+        if self.state in ("working", "setup"):
+            return
+        self.hands_free, self._skip_up, self._await_second = False, False, False
+        if not self.isVisible():
+            self._temp = True
+            self.show()
+        self._down_at = now
+        self.start()                       # listening starts the moment the key goes down
+
+    def key_up(self) -> None:
+        if self._skip_up:
+            self._skip_up = False
+            return
+        if self.state != "listening" or self.hands_free:
+            return
+        if time.monotonic() - getattr(self, "_down_at", 0) >= self.HOLD_S:
+            return self.stop()             # held: let go and it's typed
+        self._await_second = True          # a quick press: wait for a second one
+        QTimer.singleShot(int(self.DOUBLE_S * 1000), self._single_tap)
+
+    def _single_tap(self) -> None:
+        """Only one quick press: nothing to type (hold the key to talk, or double-press for hands-free)."""
+        if self._await_second and self.state == "listening" and not self.hands_free:
+            self._await_second = False
+            self.rec.cancel()
+            self.notify_hint()
+
+    def quiet_cancel(self) -> None:
+        """Stop listening without a message (the key was part of another shortcut, or only tapped once)."""
+        if self.state != "listening":
+            return
+        self.rec.cancel()
+        self.state, self.message = "done", ""
+        self._back_to_idle()
+
+    def notify_hint(self) -> None:
+        self._show("done", "Hold to talk, or press twice for hands-free")
 
     def toggle(self) -> None:
         """The keyboard shortcut: start listening, or stop and type. Works even when the bar is switched off (it shows
@@ -353,7 +454,20 @@ class DictationPill(QWidget):
             p.drawLine(QPointF(x0 - 4, cy - 4), QPointF(x0 + 4, cy + 4))
             p.drawLine(QPointF(x0 - 4, cy + 4), QPointF(x0 + 4, cy - 4))
             bars = len(self.levels)
-            left, right = r.left() + 42, r.right() - 46
+            left, right = r.left() + 42, r.right() - (72 if self.hands_free else 46)
+            if self.hands_free:  # a small lock: hands-free, it keeps listening until you press again
+                lx, ly = r.right() - 58, cy
+                p.setPen(QPen(QColor(255, 255, 255, 190), 1.5, Qt.SolidLine, Qt.RoundCap))
+                p.setBrush(Qt.NoBrush)
+                arc = QPainterPath()
+                arc.moveTo(lx - 3.5, ly - 1)
+                arc.lineTo(lx - 3.5, ly - 3.5)
+                arc.cubicTo(lx - 3.5, ly - 8, lx + 3.5, ly - 8, lx + 3.5, ly - 3.5)
+                arc.lineTo(lx + 3.5, ly - 1)
+                p.drawPath(arc)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 255, 255, 190))
+                p.drawRoundedRect(QRectF(lx - 5.5, ly - 1.5, 11, 8), 2, 2)
             step = (right - left) / bars
             p.setPen(Qt.NoPen)
             p.setBrush(white)

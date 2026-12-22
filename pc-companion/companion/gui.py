@@ -123,6 +123,9 @@ class Bridge(QObject):
     dictationShown = Signal(bool)       # Settings > Dictation: the dictation pill on or off
     dictationToggle = Signal()          # the dictation shortcut: start, or stop and type
     dictationCancel = Signal()          # Esc while dictating
+    dictationDown = Signal()            # the dictation key went down (hold to talk)
+    dictationUp = Signal()              # ...and came back up
+    dictationQuiet = Signal()           # it was part of another shortcut: stop without a word
     botState = Signal(str, bool)        # a bot started / finished working
     captureHide = Signal(bool, object)  # (hide?, threading.Event): Roxxe's own layer out of its own screenshots
     quitNow = Signal()                  # Software Update: quit so the new Roxxe can take its place

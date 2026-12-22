@@ -243,20 +243,76 @@ const PANE_DRAW = {
   },
 
   async dictation(body, s, acct, save) {
-    const KEYS = { ctrl_opt_space: "\u2303 \u2325 Space", ctrl_opt_d: "\u2303 \u2325 D", off: "Off" };
+    const KEYS = { ctrl_opt_space: "\u2303 \u2325 Space", ctrl_opt_d: "\u2303 \u2325 D", right_option: "Right \u2325 Option",
+      fn: "fn / \ud83c\udf10 Globe", off: "Off" };
+    const custom = s.dictation_custom || {};
+    if (custom.label) KEYS.custom = custom.label;
     const sc = s.dictation_shortcut || "ctrl_opt_space";
+    const name = KEYS[sc] || "your key";
+    const how = sc === "off" ? "Use the button at the bottom of the screen" :
+      sc === "fn" ? "In System Settings > Keyboard, set \u201cPress \ud83c\udf10 key to\u201d to \u201cDo Nothing\u201d" :
+      `Hold ${name} and talk, let go to type it. Press it twice for hands-free. Esc cancels.`;
+    const chooseBtn = el("button", { class: "btn small", text: "Choose a key\u2026", onclick: () => recordKey(chooseBtn) });
+    const redraw = () => { body.replaceChildren(); PANE_DRAW.dictation(body, s, acct, save); };
     body.append(
       note("Talk instead of typing, in any app. Roxxe writes it up neatly and types it where your cursor is."),
-      heading("Start dictating"),
-      group(row("Keyboard shortcut", popup(sc, KEYS, v => save({ dictation_shortcut: v })),
-          sc === "off" ? "Use the button at the bottom of the screen" : `Press ${KEYS[sc]} to start, and again to type it. Esc cancels.`),
+      heading("Dictation key"),
+      group(row("Key", el("div", { class: "row", style: "gap:8px;flex-wrap:nowrap" },
+          popup(sc, KEYS, async v => { await save({ dictation_shortcut: v }); redraw(); }), chooseBtn), how),
         row("Button on screen", toggle(s.dictation_button !== false, on => save({ dictation_button: on })),
           "A small bar above the Dock: click it, talk, click again")),
+      group(el("div", { class: "as-howto" },
+        el("div", {}, el("b", { text: "Hold to talk" }), el("span", { text: "Hold the key while you talk. Let go and it\u2019s typed." })),
+        el("div", {}, el("b", { text: "Hands-free" }), el("span", { text: "Press the key twice quickly. Roxxe keeps listening until you press it again." })))),
       heading("Writing"),
       group(row("Style", popup(s.dictation_style || "clean", { clean: "Tidy it up", exact: "Exactly what I said" }, v => save({ dictation_style: v })),
           s.dictation_style === "exact" ? "Your words as spoken" : "Spelling, punctuation and filler words fixed; lists when it fits"),
         row("Words to spell right", wordsBox(), "Names, products and terms. Your company and team names are added for you.")),
       note("Say \u201ccomma\u201d, \u201cnew paragraph\u201d or \u201cscratch that\u201d while you talk. Dictation runs on this Mac: nothing you say is saved or sent anywhere."));
+    // "Choose a key...": the next key you press (with Control, Option or Command, a function key, or one Option,
+    // Command, Control or fn key on its own) becomes the dictation key. Esc stops choosing.
+    function recordKey(btn) {
+      const MAC = { KeyA: 0, KeyS: 1, KeyD: 2, KeyF: 3, KeyH: 4, KeyG: 5, KeyZ: 6, KeyX: 7, KeyC: 8, KeyV: 9, KeyB: 11, KeyQ: 12,
+        KeyW: 13, KeyE: 14, KeyR: 15, KeyY: 16, KeyT: 17, Digit1: 18, Digit2: 19, Digit3: 20, Digit4: 21, Digit6: 22, Digit5: 23,
+        Equal: 24, Digit9: 25, Digit7: 26, Minus: 27, Digit8: 28, Digit0: 29, BracketRight: 30, KeyO: 31, KeyU: 32, BracketLeft: 33,
+        KeyI: 34, KeyP: 35, KeyL: 37, KeyJ: 38, Quote: 39, KeyK: 40, Semicolon: 41, Backslash: 42, Comma: 43, Slash: 44, KeyN: 45,
+        KeyM: 46, Period: 47, Space: 49, Backquote: 50, F1: 122, F2: 120, F3: 99, F4: 118, F5: 96, F6: 97, F7: 98, F8: 100,
+        F9: 101, F10: 109, F11: 103, F12: 111, F13: 105, F14: 107, F15: 113, F16: 106, F17: 64, F18: 79, F19: 80, F20: 90 };
+      const SOLO = { AltRight: ["right_option", "Right \u2325 Option"], AltLeft: ["left_option", "Left \u2325 Option"],
+        MetaRight: ["right_command", "Right \u2318 Command"], ControlRight: ["right_control", "Right \u2303 Control"],
+        ControlLeft: ["left_control", "Left \u2303 Control"] };
+      const old = btn.textContent;
+      btn.textContent = "Press a key\u2026"; btn.classList.add("primary");
+      let solo = null, other = false;
+      const done = () => { removeEventListener("keydown", down, true); removeEventListener("keyup", up, true);
+        btn.textContent = old; btn.classList.remove("primary"); };
+      const use = async (custom) => {
+        done();
+        await save({ dictation_custom: custom, dictation_shortcut: "custom" });
+        if (s.dictation_shortcut === "custom") toast(`Dictation key: ${custom.label}`, 2200, "check");
+        redraw();
+      };
+      const down = e => {
+        e.preventDefault(); e.stopPropagation();
+        if (e.code === "Escape") return done();
+        if (SOLO[e.code]) { solo = e.code; other = false; return; }
+        if (["ShiftLeft", "ShiftRight", "MetaLeft", "AltLeft", "AltRight", "ControlLeft", "ControlRight", "MetaRight", "CapsLock"].includes(e.code)) return;
+        other = true;
+        const code = MAC[e.code];
+        const mods = [e.ctrlKey && "ctrl", e.altKey && "opt", e.metaKey && "cmd", e.shiftKey && "shift"].filter(Boolean);
+        const isF = /^F\d+$/.test(e.code);
+        if (code === undefined || (!mods.some(m => m !== "shift") && !isF) || (mods.join() === "cmd" || mods.join() === "cmd,shift"))
+          return toast("Use Control, Option or Command with a key, a function key, or the Right Option key on its own.", 4200);
+        const sym = { ctrl: "\u2303", opt: "\u2325", cmd: "\u2318", shift: "\u21e7" };
+        const keyName = e.code === "Space" ? "Space" : e.code.replace(/^Key|^Digit/, "");
+        use({ mods, code, label: (mods.map(m => sym[m]).join(" ") + " " + keyName).trim() });
+      };
+      const up = e => {  // one modifier pressed and let go on its own
+        if (solo && e.code === solo && !other) { const [mod, label] = SOLO[solo]; use({ mod, label }); }
+        solo = null;
+      };
+      addEventListener("keydown", down, true); addEventListener("keyup", up, true);
+    }
     function wordsBox() {
       const box = el("input", { class: "as-input", placeholder: "Roxxe, Tidewell, Sourdough Sunday", style: "min-width:220px" });
       api("/api/dictate/words").then(d => { box.value = (d.own || []).join(", "); }).catch(() => {});

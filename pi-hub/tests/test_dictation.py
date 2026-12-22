@@ -60,3 +60,15 @@ def test_dictation_counts_in_the_work_record(db):
     assert "dictation (2)" in rec
     workkit.count(db, "something-new")
     assert "something-new (1)" in teamcoach.record(db)  # an unknown kind never crashes it again
+
+
+def test_custom_dictation_keys():
+    c = dictation.clean_key
+    assert c({"mod": "right_option", "label": "Right Option"}) == {"mod": "right_option", "label": "Right Option"}
+    assert c({"mods": ["opt", "ctrl"], "code": 49, "label": "x"})["mods"] == ["ctrl", "opt"]
+    assert c({"mods": [], "code": 111})                      # F12 on its own is fine
+    assert c({"mods": [], "code": 0}) is None                 # a plain letter would block typing
+    assert c({"mods": ["shift"], "code": 0}) is None
+    assert c({"mods": ["cmd"], "code": 8}) is None            # Command+C is copy
+    assert c({"mods": ["ctrl"], "code": 53}) is None          # not Esc
+    assert c("junk") is None and c({"mod": "caps"}) is None

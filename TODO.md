@@ -14,8 +14,12 @@ Done:
   temporary so the clipboard history skips it, and your clipboard comes back. Company and team names plus your own
   "Words to spell right" go to whisper and to the tidy-up. Settings > Chat > Dictation: button on/off, "Tidy it up"
   or "Exactly what I said", custom words. Stop cancels it. **Shortcut**: Control+Option+Space (or Control+Option+D,
-  or off) starts and stops it, Esc cancels, and it works even with the bar hidden. Dictation has its own page in
-  Settings now (Settings > Dictation). Tested: a spoken test sentence -> text in 1.8 s with
+  or off) works even with the bar hidden; Esc cancels. Dictation has its own page in Settings (Settings > Dictation).
+  **Any key**: presets (Control+Option+Space, Control+Option+D, Right Option, fn/Globe) or "Choose a key..." (a key
+  with Control/Option/Command, a function key, or one Option/Command/Control key on its own; plain letters and
+  Command+letter are refused). **Hold to talk** (let go and it's typed); **press twice for hands-free** (a lock shows;
+  one more press types it); one quick press alone types nothing and shows a hint. A single modifier key is watched
+  with flagsChanged; Option+a letter (typing) cancels quietly. The pill click is hands-free too. Tested: a spoken test sentence -> text in 1.8 s with
   "Tidewell" spelled right; rules and the safety check have tests. **Not yet seen on the Mac**: the AI tidy-up on
   real speech, and the paste into another app (needs the installed app and its Accessibility permission).
 - **AI helpers page**: no glossy coloured balls or rainbow chips. Quiet icon tiles (the helper's colour is a small

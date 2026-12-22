@@ -131,3 +131,32 @@ def known_words(db) -> list[str]:
             seen.add(w.lower())
             res.append(w)
     return res[:60]
+
+
+# ---- your own dictation key (Settings > Dictation > Choose a key) ---------------------------------------------------
+# Mac key numbers the Settings page sends. A key is either one modifier on its own ("mod": e.g. right_option) or a
+# key with Control/Option/Command (Shift alone isn't enough: it would get in the way of typing).
+MOD_KEYS = {"right_option": 61, "left_option": 58, "right_command": 54, "right_control": 62, "left_control": 59,
+            "fn": 63}
+FKEYS = {122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90}
+
+
+def clean_key(v) -> dict | None:
+    """Check a custom key from the Settings page. Returns the safe version, or None if it would get in the way."""
+    if not isinstance(v, dict):
+        return None
+    label = str(v.get("label") or "")[:30]
+    if v.get("mod") in MOD_KEYS:
+        return {"mod": v["mod"], "label": label}
+    mods = sorted({m for m in (v.get("mods") or []) if m in ("ctrl", "opt", "cmd", "shift")})
+    try:
+        code = int(v.get("code"))
+    except (TypeError, ValueError):
+        return None
+    if not 0 <= code <= 127 or code in (53, 36, 48, 51):  # not Esc, Return, Tab or Delete
+        return None
+    if not (set(mods) & {"ctrl", "opt", "cmd"}) and code not in FKEYS:
+        return None  # a plain letter would type nothing but dictation
+    if mods == ["cmd"] or mods == ["cmd", "shift"]:
+        return None  # Command+letter belongs to every app (copy, paste, save...)
+    return {"mods": mods, "code": code, "label": label}
