@@ -41,3 +41,22 @@ def services(tmp_path, monkeypatch):
     s.db.set_setting("business_mode", False)  # the personal features' own tests; business mode has test_business.py
     yield s
     s.db.close()
+
+
+@pytest.fixture(autouse=True)
+def pretend_seat_website(monkeypatch):
+    """Seat codes are checked with the Roxxe website; tests use a pretend one that accepts any well-formed code (and
+    refuses codes ending in ZZZZ, like a code that was never sold)."""
+    from app import team
+
+    calls = []
+
+    async def site(code, device):
+        calls.append((code, device))
+        if code.endswith("ZZZZ"):
+            raise ValueError("That code isn't right. Check each letter and try again.")
+        return {"ok": True, "seat": "manager" if code[2] == "M" else "employee", "company": "",
+                "team_code": f"ROXXE-{code[3:7]}-TEAM", "company_id": "c" + code[3:7].lower()}
+    monkeypatch.setattr(team, "ASK_WEBSITE", site)
+    monkeypatch.setattr(team, "_checked", {})
+    return calls

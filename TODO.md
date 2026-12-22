@@ -59,8 +59,10 @@ Done:
 ## Roxxe 1.37: seat codes from the website, first steps, answer sources, and a calmer, quicker app (Dec 22, later)
 
 Done:
-- **Website seat codes** (folder "site for roxxe", not published): the site now makes the same codes Roxxe checks
-  on the Mac (same recipe as team.make_seat; Netlify setting `ROXXE_SEAT_KEY` must equal team._SEAT_KEY). All codes
+- **Website seat codes** (folder "site for roxxe"): the site makes the codes, and Roxxe checks each one with the site
+  once while setting up (POST https://roxxe.online/api/activate with the code and a random computer id; team.check_seat).
+  The secret that makes codes (`ROXXE_SEAT_KEY`) lives only in Netlify, never in the app or on GitHub. A Roxxe that is
+  already set up never asks again. Roxxe needs the internet once, at setup. All codes
   from one purchase share 4 letters, so employees join their manager. **Early access** (`ROXXE_EARLY_ACCESS=1`,
   `ROXXE_INVITE_CODE`): no payment, an invite code instead; Stripe stays for later. Tested by calling the functions
   directly (no Netlify tool on this Mac); every code passed Roxxe's own check.

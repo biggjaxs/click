@@ -11,7 +11,7 @@ def _owner(tmp_path, name="o"):
     d = Database(tmp_path / f"{name}.db", "ab" * 32)
     d.set_setting("business_mode", True)
     code = team.make_seat("manager", "RBQ7")
-    team.activate_seat(d, code, team.verify_seat(code), "Maya Lopez", company="Sweet Crumbs")
+    team.activate_seat(d, code, asyncio.run(team.check_seat(d, code)), "Maya Lopez", company="Sweet Crumbs")
     return d
 
 
@@ -165,7 +165,7 @@ def test_a_shared_workflow_reaches_employees(tmp_path):
     emp = Database(tmp_path / "e.db", "ab" * 32)
     emp.set_setting("business_mode", True)
     code = team.make_seat("employee", "RBQ7")
-    team.activate_seat(emp, code, team.verify_seat(code), "Sam", "Sales")
+    team.activate_seat(emp, code, asyncio.run(team.check_seat(emp, code)), "Sam", "Sales")
     c = team.info(emp)
     c["joined"] = True
     team._save(emp, c)

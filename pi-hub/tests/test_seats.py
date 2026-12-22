@@ -1,5 +1,5 @@
-"""Seat codes: every Roxxe needs one before it works. The code decides manager or employee; Roxxe checks it on the
-Mac itself (no internet). A Roxxe that was set up before codes existed keeps everything and only needs the code."""
+"""Seat codes: every Roxxe needs one before it works. The code decides manager or employee; Roxxe checks it with the
+Roxxe website once (tests use a pretend website, conftest.py). A Roxxe that was set up before keeps everything."""
 import asyncio
 
 import pytest
@@ -19,17 +19,34 @@ def _check(db, code):
     return asyncio.run(team.check_seat(db, code))
 
 
-def test_real_codes_pass_and_made_up_ones_dont():
+def test_codes_are_checked_with_the_website_once(tmp_path, pretend_seat_website):
+    db = _db(tmp_path)
     m = team.make_seat("manager", "K7QX")
-    e = team.make_seat("employee", "K7QX")
-    assert m.startswith("RXM-K7QX-") and e.startswith("RXE-K7QX-") and len(m) == 18
-    assert team.verify_seat(m.lower().replace("-", ""))["seat"] == "manager"
-    assert team.verify_seat(e)["seat"] == "employee"
-    assert team.verify_seat(m)["team_code"] == team.verify_seat(e)["team_code"]  # same batch, same company
-    assert team.verify_seat(team.make_seat("employee"))["team_code"] != team.verify_seat(e)["team_code"]
-    fake = m[:-1] + ("A" if m[-1] != "A" else "B")
-    assert team.verify_seat(fake) is None and team.verify_seat("RXE-K7QX-AAAA-BBBB") is None
-    assert team.verify_seat("RXX" + e[3:]) is None  # turning an employee code into a manager one doesn't work
+    assert m.startswith("RXM-K7QX-") and len(m) == 18 and team.seat_kind(m) == "manager"
+    seat = _check(db, m.lower().replace("-", ""))
+    assert seat["seat"] == "manager" and seat["team_code"] == "ROXXE-K7QX-TEAM"
+    _check(db, m)                                         # setup checks, then activates: still one question
+    assert len(pretend_seat_website) == 1
+    code, device = pretend_seat_website[0]
+    assert code == team.normalize_seat(m) and device == team.device_id(db) and len(device) == 32
+    with pytest.raises(ValueError, match="isn't right"):
+        _check(db, "RXE-K7QX-AAAA-ZZZZ")                  # a code that was never sold
+    with pytest.raises(ValueError, match="look like"):
+        _check(db, "RXX-K7QX-AAAA-BBBB")
+    assert not hasattr(team, "_SEAT_KEY") and not hasattr(team, "verify_seat")   # no secret inside the app
+
+
+def test_no_internet_says_so(tmp_path, monkeypatch):
+    import httpx
+
+    class Down:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, *a, **k): raise httpx.ConnectError("offline")
+    monkeypatch.setattr(httpx, "AsyncClient", Down)
+    with pytest.raises(ValueError, match="internet once"):
+        asyncio.run(team._ask_website("RXMK7QXAAAABBBB", "ab12"))
 
 
 def test_nothing_works_until_a_code_is_in(tmp_path):
@@ -56,7 +73,7 @@ def test_a_new_employee_joins_the_managers_company(tmp_path):
     db = _db(tmp_path)
     seat = _check(db, team.make_seat("employee", "K7QX"))
     c = team.activate_seat(db, team.make_seat("employee", "K7QX"), seat, "Sam", "Sales")
-    assert c["role"] == "employee" and c["join_code"] == team.verify_seat(team.make_seat("manager", "K7QX"))["team_code"]
+    assert c["role"] == "employee" and c["join_code"] == _check(_db(tmp_path, "m"), team.make_seat("manager", "K7QX"))["team_code"]
     assert not team.needs_seat(db)
 
 

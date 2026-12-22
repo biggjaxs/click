@@ -11,7 +11,7 @@ def _employee(tmp_path):
     d = Database(tmp_path / "e.db", "cd" * 32)
     d.set_setting("business_mode", True)
     code = team.make_seat("employee", "RBQ7")
-    team.activate_seat(d, code, team.verify_seat(code), "Sam Park", job_role="Front counter")
+    team.activate_seat(d, code, asyncio.run(team.check_seat(d, code)), "Sam Park", job_role="Front counter")
     return d
 
 

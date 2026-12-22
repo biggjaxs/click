@@ -94,12 +94,7 @@ def setup_employee(db, code: str, your_name: str, job_role: str) -> dict:
 # same company, so an employee code finds the Roxxe of the manager with a code from the same batch.
 # (Later the Roxxe website will hand out codes after payment; website/payments aren't part of this yet.)
 SEAT_RE = re.compile(r"^RX([ME])([A-Z0-9]{12})$")
-_SEAT_KEY = b"removed-secret"  # temporary: the website will sign codes later
-
-
-def _mac(text: str, n: int) -> str:
-    d = hmac.new(_SEAT_KEY, text.encode(), hashlib.sha256).digest()
-    return "".join(_ALPHABET[b % len(_ALPHABET)] for b in d[:n])
+SITE = os.environ.get("ROXXE_SITE", "https://roxxe.online").rstrip("/")
 
 
 def normalize_seat(code: str) -> str:
@@ -112,31 +107,49 @@ def pretty_seat(code: str) -> str:
 
 
 def make_seat(kind: str, group: str | None = None) -> str:
-    """A new seat code: 4 letters for the company batch, 3 for the seat, 5 that prove it's real."""
+    """A code with the right shape (for tests and examples). Real codes only come from the Roxxe website, which is the
+    only place that can say a code was really bought."""
     group = (group or "").upper() or "".join(secrets.choice(_ALPHABET) for _ in range(4))
     if not re.fullmatch(f"[{_ALPHABET}]{{4}}", group):
         raise ValueError("A batch is 4 letters or digits (no 0, O, 1, I or L).")
     letter = "M" if kind == "manager" else "E"
-    seat = "".join(secrets.choice(_ALPHABET) for _ in range(3))
-    return pretty_seat(f"RX{letter}{group}{seat}{_mac(letter + group + seat, 5)}")
-
-
-def verify_seat(code: str) -> dict | None:
-    """{'seat': 'manager'|'employee', 'group', 'team_code'} for a real code, None for anything else."""
-    m = SEAT_RE.match(normalize_seat(code))
-    if not m:
-        return None
-    letter, body = m.groups()
-    group, seat, check = body[:4], body[4:7], body[7:]
-    if not hmac.compare_digest(check, _mac(letter + group + seat, 5)):
-        return None
-    return {"seat": "manager" if letter == "M" else "employee", "group": group,
-            "team_code": f"ROXXE-{group}-{_mac('team' + group, 4)}"}
+    return pretty_seat(f"RX{letter}{group}" + "".join(secrets.choice(_ALPHABET) for _ in range(8)))
 
 
 def seat_kind(code: str) -> str | None:
     m = SEAT_RE.match(normalize_seat(code))
     return {"M": "manager", "E": "employee"}[m.group(1)] if m else None
+
+
+def device_id(db) -> str:
+    """A random id for this computer (so one seat code works on one computer). Nothing personal is in it."""
+    d = db.get_setting("device_id", None)
+    if not d:
+        d = secrets.token_hex(16)
+        db.set_setting("device_id", d)
+    return d
+
+
+async def _ask_website(code: str, device: str) -> dict:
+    """Ask the Roxxe website whether this code was really bought. Only the code and the random computer id are sent."""
+    import httpx
+
+    try:
+        async with httpx.AsyncClient(timeout=20) as c:
+            r = await c.post(SITE + "/api/activate", json={"code": pretty_seat(code), "device": device})
+    except httpx.HTTPError as exc:
+        raise ValueError("Roxxe needs the internet once to check your code. Connect to Wi-Fi and try again.") from exc
+    try:
+        data = r.json()
+    except ValueError:
+        data = {}
+    if r.status_code != 200 or not data.get("ok"):
+        raise ValueError(data.get("error") or "Roxxe couldn't check your code just now. Try again in a minute.")
+    return data
+
+
+ASK_WEBSITE = _ask_website   # tests swap this for a pretend website
+_checked: dict[str, tuple[float, dict]] = {}   # setup checks the code, then activates it: one question to the website
 
 
 def needs_seat(db) -> bool:
@@ -146,20 +159,28 @@ def needs_seat(db) -> bool:
 
 
 async def check_seat(db, code: str) -> dict:
-    """Check a seat code (on this Mac, no internet). Raises ValueError with words for the person."""
-    if not seat_kind(code):
+    """Check a seat code with the Roxxe website (once, while setting up). Raises ValueError with words for the person."""
+    kind = seat_kind(code)
+    if not kind:
         raise ValueError("That doesn't look like a Roxxe seat code. It starts with RXM or RXE, like RXM-AB12-CD34-EF56.")
-    got = verify_seat(code)
-    if not got:
-        raise ValueError("That code isn't right. Check each letter and try again.")
     c = info(db)
     if c.get("role"):  # this Roxxe is set up already: the code has to match what it is
         mine = "manager" if c["role"] == "owner" else "employee"
-        if got["seat"] != mine:
-            raise ValueError(f"That's {'a manager' if got['seat'] == 'manager' else 'an employee'} code, but this Roxxe "
+        if kind != mine:
+            raise ValueError(f"That's {'a manager' if kind == 'manager' else 'an employee'} code, but this Roxxe "
                              f"is set up as {'the manager' if mine == 'manager' else 'an employee'} of "
                              f"{c.get('company_name') or 'your company'}. Type {'a manager (RXM)' if mine == 'manager' else 'an employee (RXE)'} code.")
-    return {**got, "company": c.get("company_name") or "", "known_name": c.get("your_name") or ""}
+    n = normalize_seat(code)
+    hit = _checked.get(n)
+    if hit and time.time() - hit[0] < 900:
+        got = hit[1]
+    else:
+        got = await ASK_WEBSITE(n, device_id(db))
+        _checked[n] = (time.time(), got)
+    seat = got.get("seat") if got.get("seat") in ("manager", "employee") else kind
+    team_code = str(got.get("team_code") or "") or f"ROXXE-{n[3:7]}"
+    return {"seat": seat, "group": n[3:7], "team_code": team_code, "company_id": str(got.get("company_id") or ""),
+            "company": c.get("company_name") or str(got.get("company") or ""), "known_name": c.get("your_name") or ""}
 
 
 def activate_seat(db, code: str, seat: dict, your_name: str = "", job_role: str = "", company: str = "") -> dict:
