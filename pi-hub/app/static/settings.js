@@ -333,7 +333,7 @@ const PANE_DRAW = {
       }, name)))),
       heading("Chats"),
       group(row("All your chats", el("button", { class: "as-btn", type: "button", text: "Open\u2026", onclick: () => openPanel("chats") }),
-        "The side menu shows your 5 newest chats; every chat is on the Chats page")));
+        "Every chat is on the Chats page, at the top of the side menu")));
   },
 
   async cursor(body, s, acct, save) {

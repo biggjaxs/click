@@ -2587,3 +2587,7 @@ html body .tl-build .input.input, html body.tile .tl-build .input.input { flex: 
 .tl-mine { display: flex; align-items: center; gap: 12px; padding: 11px 14px; background: var(--surface); }
 .tl-mine + .tl-mine { border-top: 1px solid var(--hair); }
 .tl-mine em { font-size: 11.5px; color: var(--muted); font-style: normal; }
+
+/* Settings > Side Menu: pages you switch off really leave the menu (an older rule forced every item to show) */
+html body .sidebar .nav-btn.user-hidden, html body.tile .sidebar .nav-btn.user-hidden,
+html body.tile aside.sidebar nav.side-nav .nav-btn.user-hidden { display: none !important; }
