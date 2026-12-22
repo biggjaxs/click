@@ -637,7 +637,7 @@ async def owner_post(db, path: str, body: dict, auth: bool = True, timeout: floa
         except Exception:  # noqa: BLE001
             pass
     try:
-        code, data = await teamrelay.ask(c["join_code"], path, body, headers, timeout=max(timeout, 30))
+        code, data = await teamrelay.ask(c["join_code"], path, body, headers, timeout=max(timeout, 45))
     except Exception as exc:  # noqa: BLE001
         raise ConnectionError(str(exc)) from exc
     if code == 504:
@@ -675,7 +675,7 @@ async def join(db, address: str | None = None) -> tuple[bool, str]:
         from . import teamrelay  # not on the office Wi-Fi: try the team's private mailbox (Remote employees)
         log.info("team join on the Wi-Fi failed (%s): trying the remote mailbox", exc)
         try:
-            status, data = await teamrelay.ask(c["join_code"], "/team/join", ask, timeout=30)
+            status, data = await teamrelay.ask(c["join_code"], "/team/join", ask, timeout=45)
             via = "relay"
         except Exception:  # noqa: BLE001
             status, data = 504, {}

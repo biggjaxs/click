@@ -30,10 +30,11 @@ Honest limits:
   in Plugins. QuickBooks' live (production) keys need an https address Intuit approves, so for now it works with
   Intuit's development keys. Google reviews need Google to approve the Business Profile API for the Google project.
   None of these sign-ins were tried with real accounts.
-- Remote employees needs the new website function (netlify/functions/relay.mjs) to be put on roxxe.online. It was
-  tested on this Mac with pretend storage, and end to end with a pretend mailbox in the hub tests, not with two Macs.
-- A remote employee's Team Hub page can take a few seconds to load (the manager's Roxxe checks the mailbox every 2-5
-  seconds), and only works while the manager's Roxxe is open.
+- Remote employees: the mailbox is live on roxxe.online (Dec 22). Checked with a pretend manager and employee through
+  the real website (join: about 2 s when busy, up to about 25 s after a quiet spell), not with two real Macs.
+- The manager's Roxxe checks the mailbox every 2 s while it's in use, every 20 s when quiet (teamrelay.IDLE_S). Each
+  check counts towards Netlify's free monthly limit, so look at the plan before many companies turn this on.
+  It only works while the manager's Roxxe is open.
 
 ## Dictation, calmer AI helpers, a spacing pass and chat memory (Dec 22, evening)
 
@@ -118,7 +119,6 @@ Done:
 Not done / limits:
 - The website changes aren't published, and the seat key still lives in the app's code (fine while Roxxe checks codes
   offline; a stolen key could make codes). Codes aren't emailed; buyers keep the codes page.
-- Remote employees (outside the office Wi-Fi): later, as the owner asked.
 - Only tested on this 2018 Intel Mac. Apple Silicon and a second Mac wait for the owner's new Mac.
 
 ## Roxxe 1.36: rules and training, accounts and feedback, updates inside the app, a start-up animation (Dec 22)

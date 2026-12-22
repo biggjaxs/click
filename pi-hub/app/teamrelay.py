@@ -25,6 +25,8 @@ log = logging.getLogger("click.teamrelay")
 SITE = os.environ.get("ROXXE_SITE", "https://roxxe.online").rstrip("/")
 SETTING = "team_remote"          # the manager's switch
 MAX_BYTES = 3_000_000
+IDLE_S = 20                      # between checks when nobody's using it: every check counts towards the website's
+                                 # monthly limit (5 s was ~500,000 a month per company). Must stay below ask()'s wait
 
 
 def keys(join_code: str) -> dict:
@@ -67,7 +69,7 @@ CALL = _call  # tests swap this for a pretend website
 
 
 # ------------------------------------------------------------------------------------------- the employee's side
-async def ask(join_code: str, path: str, body: dict, headers: dict | None = None, timeout: float = 35) -> tuple[int, dict]:
+async def ask(join_code: str, path: str, body: dict, headers: dict | None = None, timeout: float = 45) -> tuple[int, dict]:
     """Send one team request through the mailbox and wait for the manager's Roxxe to answer it."""
     k = keys(join_code)
     rid = secrets.token_hex(12)
@@ -134,7 +136,7 @@ async def loop(services) -> None:
             if team.info(db).get("role") == "owner" and db.get_setting(SETTING, False):
                 n = await serve_once(db, team.TEAM_PORT)
                 idle = 0 if n else idle + 1
-                await asyncio.sleep(2 if idle < 15 else 5)  # quicker while someone is talking to it
+                await asyncio.sleep(2 if idle < 15 else IDLE_S)  # quicker while someone is talking to it
                 continue
         except asyncio.CancelledError:
             raise
