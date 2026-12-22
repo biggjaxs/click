@@ -274,3 +274,17 @@ def test_reset_asks_first():
     assert orch.deps.db.s["ai_license"] == {}
     assert "don't have an AI License" in say(orch, "my AI license")
     assert "no AI License progress" in say(orch, "reset my AI license")
+
+
+def test_an_unfinished_course_pauses_after_two_hours(tmp_path):
+    from app import ailicense as al
+    from app.db import Database
+
+    db = Database(tmp_path / "x.db", "ab" * 32)
+    al._save(db, {"stage": "drill", "lesson": 2})
+    assert al.active(db)
+    s = al._state(db)
+    s["at"] = 0  # days ago (also states saved before this rule)
+    db.set_setting(al.KEY, s)
+    assert not al.active(db)
+    assert al._state(db)["stage"] == "paused" and al._state(db)["resume"] == "drill" and al._state(db)["lesson"] == 2

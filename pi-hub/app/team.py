@@ -23,12 +23,16 @@ import secrets
 import socket
 import time
 
+from . import workkit
+
 log = logging.getLogger("click.team")
 
 KEY = "company"
 TEAM_PORT = int(os.environ.get("ROXXE_TEAM_PORT") or 47400)  # a test copy can use another
 SERVICE = "_roxxe-team._tcp.local."
-ROLES = ["Owner or manager", "Sales", "Admin and office", "Customer service", "Marketing", "Operations", "Other"]
+ROLES = ["Owner or manager", "Sales", "Customer service", "Marketing", "Admin and office", "Operations", "Tech and IT",
+         "Finance and bookkeeping", "HR and hiring", "Other"]
+ONLINE_S = 150  # an employee's Roxxe checks in every minute: seen in the last 2.5 minutes = online
 _ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L: easy to read out loud
 EXPIRING_DAYS = 30
 
@@ -83,6 +87,102 @@ def setup_employee(db, code: str, your_name: str, job_role: str) -> dict:
     return c
 
 
+# ---------------------------------------------------------------------------------------------------- seat codes
+# Every Roxxe needs a seat code before anything works: RXM-.... for a manager, RXE-.... for an employee. The code
+# decides which one; nobody picks. For now Roxxe checks codes by itself, with no internet: each code carries a check
+# that only real codes pass (made with tools/make_seat_codes.py). All codes from one batch ("group") belong to the
+# same company, so an employee code finds the Roxxe of the manager with a code from the same batch.
+# (Later the Roxxe website will hand out codes after payment; website/payments aren't part of this yet.)
+SEAT_RE = re.compile(r"^RX([ME])([A-Z0-9]{12})$")
+_SEAT_KEY = b"removed-secret"  # temporary: the website will sign codes later
+
+
+def _mac(text: str, n: int) -> str:
+    d = hmac.new(_SEAT_KEY, text.encode(), hashlib.sha256).digest()
+    return "".join(_ALPHABET[b % len(_ALPHABET)] for b in d[:n])
+
+
+def normalize_seat(code: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+
+
+def pretty_seat(code: str) -> str:
+    n = normalize_seat(code)
+    return "-".join([n[:3]] + [n[i:i + 4] for i in range(3, len(n), 4)])
+
+
+def make_seat(kind: str, group: str | None = None) -> str:
+    """A new seat code: 4 letters for the company batch, 3 for the seat, 5 that prove it's real."""
+    group = (group or "").upper() or "".join(secrets.choice(_ALPHABET) for _ in range(4))
+    if not re.fullmatch(f"[{_ALPHABET}]{{4}}", group):
+        raise ValueError("A batch is 4 letters or digits (no 0, O, 1, I or L).")
+    letter = "M" if kind == "manager" else "E"
+    seat = "".join(secrets.choice(_ALPHABET) for _ in range(3))
+    return pretty_seat(f"RX{letter}{group}{seat}{_mac(letter + group + seat, 5)}")
+
+
+def verify_seat(code: str) -> dict | None:
+    """{'seat': 'manager'|'employee', 'group', 'team_code'} for a real code, None for anything else."""
+    m = SEAT_RE.match(normalize_seat(code))
+    if not m:
+        return None
+    letter, body = m.groups()
+    group, seat, check = body[:4], body[4:7], body[7:]
+    if not hmac.compare_digest(check, _mac(letter + group + seat, 5)):
+        return None
+    return {"seat": "manager" if letter == "M" else "employee", "group": group,
+            "team_code": f"ROXXE-{group}-{_mac('team' + group, 4)}"}
+
+
+def seat_kind(code: str) -> str | None:
+    m = SEAT_RE.match(normalize_seat(code))
+    return {"M": "manager", "E": "employee"}[m.group(1)] if m else None
+
+
+def needs_seat(db) -> bool:
+    """Nothing works until this Roxxe has a seat code (only while the business features are on)."""
+    from . import business
+    return business.is_on(db) and not info(db).get("seat_code") and not os.environ.get("ROXXE_NO_SEAT")
+
+
+async def check_seat(db, code: str) -> dict:
+    """Check a seat code (on this Mac, no internet). Raises ValueError with words for the person."""
+    if not seat_kind(code):
+        raise ValueError("That doesn't look like a Roxxe seat code. It starts with RXM or RXE, like RXM-AB12-CD34-EF56.")
+    got = verify_seat(code)
+    if not got:
+        raise ValueError("That code isn't right. Check each letter and try again.")
+    c = info(db)
+    if c.get("role"):  # this Roxxe is set up already: the code has to match what it is
+        mine = "manager" if c["role"] == "owner" else "employee"
+        if got["seat"] != mine:
+            raise ValueError(f"That's {'a manager' if got['seat'] == 'manager' else 'an employee'} code, but this Roxxe "
+                             f"is set up as {'the manager' if mine == 'manager' else 'an employee'} of "
+                             f"{c.get('company_name') or 'your company'}. Type {'a manager (RXM)' if mine == 'manager' else 'an employee (RXE)'} code.")
+    return {**got, "company": c.get("company_name") or "", "known_name": c.get("your_name") or ""}
+
+
+def activate_seat(db, code: str, seat: dict, your_name: str = "", job_role: str = "", company: str = "") -> dict:
+    """Save a checked seat. A Roxxe that was set up already keeps everything (company, team, memories); it only gets
+    its seat. A new manager seat sets up the company; a new employee seat joins the manager's."""
+    c = info(db)
+    if c.get("role"):
+        if seat["seat"] == "manager":
+            c["join_code"] = seat["team_code"]  # employees with codes from this batch find this Roxxe
+    elif seat["seat"] == "manager":
+        if not _clean(your_name, 60) or not _clean(company, 60):
+            raise ValueError("Please type your company's name and your name.")
+        c = setup_owner(db, company, your_name)
+        c["join_code"] = seat["team_code"]
+    else:
+        if not _clean(your_name, 60):
+            raise ValueError("Please type your name.")
+        c = setup_employee(db, seat["team_code"], your_name, job_role)
+    c.update({"seat": seat["seat"], "seat_code": pretty_seat(code), "seat_group": seat["group"], "seat_at": time.time()})
+    _save(db, c)
+    return c
+
+
 def leave(db) -> None:
     _save(db, {})
     for k in ("hub", "hub_cache", "hub_seen", "hub_draft", "hub_caught_up"):  # the Team Hub goes with the company
@@ -97,7 +197,7 @@ def public(db) -> dict:
     """What the app's screens may show (never the secret keys)."""
     c = info(db)
     out = {k: c.get(k) for k in ("role", "company_name", "your_name", "job_role", "joined", "owner_address",
-                                 "last_report", "last_error")}
+                                 "last_report", "last_error", "seat", "seat_code")}
     if c.get("role") == "owner":
         out["join_code"] = c.get("join_code")
         out["address"] = f"{local_ip()}:{TEAM_PORT}"
@@ -118,7 +218,27 @@ def progress(db) -> dict:
             "lessons_done": len(s.get("done") or []), "lessons_total": len(ailicense.LESSONS),
             "license": {k: lic[k] for k in ("number", "issued", "expires", "quiz", "practical")} if lic else None,
             "paused": stage == "paused", "week_asks": week_asks(db), "done": sorted(s.get("done") or []),
-            "lesson_titles": [L["title"] for L in ailicense.LESSONS]}
+            "lesson_titles": [L["title"] for L in ailicense.LESSONS], "stats": workkit.summary(db),
+            **_extras(db)}
+
+
+def _extras(db) -> dict:
+    """Company training, answer ratings and rule reminders: counts only, never what anyone typed."""
+    out = {}
+    try:
+        from . import rulebook
+
+        out["training"] = rulebook.progress_summary(db)
+        out["reminders"] = int(db.get_setting(rulebook.REMINDED, 0) or 0)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from . import feedback
+
+        out["feedback"] = feedback.counts(db)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 def week_asks(db) -> int | None:
@@ -244,6 +364,13 @@ def owner_report(db, auth: str, body: dict) -> tuple[int, dict]:
     p = body.get("progress") if isinstance(body.get("progress"), dict) else {}
     member["progress"] = {k: p.get(k) for k in ("stage", "lesson", "lessons_done", "lessons_total", "license", "paused",
                                                 "week_asks")}
+    tr = p.get("training") if isinstance(p.get("training"), dict) else {}
+    member["progress"]["training"] = {k: tr.get(k) for k in ("done", "total", "score")
+                                      if isinstance(tr.get(k), int) and not isinstance(tr.get(k), bool)}
+    fb = p.get("feedback") if isinstance(p.get("feedback"), dict) else {}
+    member["progress"]["feedback"] = {k: int(fb.get(k) or 0) for k in ("up", "down") if isinstance(fb.get(k), int)}
+    member["progress"]["reminders"] = int(p.get("reminders") or 0) if isinstance(p.get("reminders"), int) else 0
+    member["stats"] = workkit.clean_summary(p.get("stats"))  # counts only: what kind of work, time saved, safety alerts
     if isinstance(body.get("license_file"), dict):
         lf = body["license_file"]
         if hmac.compare_digest(sign(token, lf.get("payload", {})), str(lf.get("sig", ""))):
@@ -258,11 +385,14 @@ def team_view(db) -> dict:
     """The Control Center: everyone on the team (the owner too) and how far each has got."""
     c = info(db)
     now = time.time()
+    me = progress(db)
     people = [{"id": "owner", "name": c.get("your_name", "You"), "job_role": c.get("job_role", ""), "you": True,
-               "progress": progress(db), "last_seen": now, "verified": True}]
+               "progress": me, "stats": me.get("stats") or {}, "last_seen": now, "online": True, "verified": True}]
     for did, m in (c.get("members") or {}).items():
+        seen = m.get("last_seen") or 0
         people.append({"id": did, "name": m["name"], "job_role": m.get("job_role", ""), "progress": m.get("progress") or {},
-                       "last_seen": m.get("last_seen"), "verified": bool(m.get("verified_license"))})
+                       "stats": m.get("stats") or {}, "last_seen": seen, "online": now - seen < ONLINE_S,
+                       "verified": bool(m.get("verified_license"))})
     counts: dict[str, int] = {}
     for p in people:
         p["status"], p["status_words"] = status_of(p["progress"], now)
@@ -270,7 +400,8 @@ def team_view(db) -> dict:
     order = {"expired": 0, "expiring": 1, "not_started": 2, "in_progress": 3, "test": 4, "licensed": 5}
     people.sort(key=lambda p: (order.get(p["status"], 9), p["name"].lower()))
     return {"company_name": c.get("company_name"), "join_code": c.get("join_code"),
-            "address": f"{local_ip()}:{TEAM_PORT}", "people": people, "counts": counts}
+            "address": f"{local_ip()}:{TEAM_PORT}", "people": people, "counts": counts,
+            "totals": workkit.totals(db, people)}
 
 
 def remove_member(db, device_id: str) -> bool:
@@ -309,6 +440,13 @@ def team_app(db_getter):
     async def report(request: Request):
         body = await _body(request)
         code, out = owner_report(db_getter(), request.headers.get("authorization", ""), body)
+        return JSONResponse(out, status_code=code)
+
+    @app.post("/team/brain")
+    async def brain_door(request: Request):
+        from . import companybrain
+        body = await _body(request)
+        code, out = companybrain.door(db_getter(), request.headers.get("authorization", ""), body)
         return JSONResponse(out, status_code=code)
 
     @app.post("/team/hub")
@@ -373,7 +511,10 @@ class TeamServer:
         return self.task is not None and not self.task.done()
 
     async def ensure(self) -> None:
-        if info(self.db).get("role") == "owner" and not self.running:
+        c = info(self.db)
+        if c.get("role") == "owner" and self.running and c.get("join_code") != getattr(self, "announced", None):
+            await self.stop()  # the team code changed (a seat code came in): announce the new one
+        if c.get("role") == "owner" and not self.running:
             await self.start()
         elif info(self.db).get("role") != "owner" and self.running:
             await self.stop()
@@ -399,6 +540,7 @@ class TeamServer:
                                   addresses=[socket.inet_aton(local_ip())], port=TEAM_PORT,
                                   properties={"cid": code_id(c["join_code"]), "v": "1"})
             await self.zc.async_register_service(self.si)
+            self.announced = c["join_code"]
         except Exception:  # noqa: BLE001
             log.warning("team: couldn't announce on the network (employees can type the address instead)",
                         exc_info=True)
@@ -554,11 +696,19 @@ async def loop(services) -> None:
                 if not c.get("joined") and n % 30 == 0:
                     await join(db)
                 elif c.get("joined") and n % 3 == 0:
-                    await report(db, force=n % 60 == 0)
+                    await report(db, force=n % 6 == 0)  # a check-in every minute, so the owner sees who's online
             if c.get("role") == "owner" or c.get("joined"):
                 from . import hub
                 await hub.check(services)  # pop-up cards for new announcements, tasks, messages
-            card = reminder(db)
+            if c.get("role") == "employee" and c.get("joined") and n % 30 == 1:
+                from . import companybrain
+                await companybrain.sync(db)  # a fresh copy of the Company Brain every 5 minutes
+            if c.get("role") == "owner" and getattr(services, "orchestrator", None):
+                from . import companystudy
+                if companystudy.due(services.orchestrator):  # one small piece of studying, when it's in nobody's way
+                    services.orchestrator._spawn(companystudy.step(services.orchestrator))
+            from . import teamcoach
+            card = reminder(db) or teamcoach.cards(db)  # renewal reminders, the owner's Monday report, a welcome tour
             if card and getattr(services, "memory", None) and getattr(services.memory, "suggest", None):
                 await services.memory.suggest(card)
         except asyncio.CancelledError:
@@ -618,19 +768,18 @@ def journey(db) -> dict:
     view = team_view(db)
     people = view["people"]
     staff = [p for p in people if not p.get("you")]
-    me = [p for p in people if p.get("you")][0]
-    licensed = [p for p in people if p["status"] in ("licensed", "expiring")]
+    licensed = [p for p in staff if p["status"] in ("licensed", "expiring")]  # managers don't take the course
     call = c.get("call") or {}
     steps = [
         {"key": "setup", "title": "Set up your company", "done": True},
         {"key": "call", "title": f"Your {CALL_MINUTES}-minute kickoff call", "done": bool(call.get("done")),
          "note": "Booked. Enter your call code at the end of the call." if call.get("booked") and not call.get("done")
          else "Your AI plan, a live demo on your own work, and your questions."},
-        {"key": "owner", "title": "Get your own AI License", "done": me["status"] in ("licensed", "expiring")},
         {"key": "invite", "title": "Invite your team", "done": bool(staff),
-         "note": f"{len(staff)} joined" if staff else "Share your join code"},
-        {"key": "team", "title": "Everyone licensed", "done": bool(staff) and len(licensed) == len(people),
-         "note": f"{len(licensed)} of {len(people)} licensed"},
+         "note": f"{len(staff)} joined" if staff else ("Give each person their RXE seat code from your codes page"
+                                                       if c.get("seat") else "Share your join code")},
+        {"key": "team", "title": "Everyone licensed", "done": bool(staff) and len(licensed) == len(staff),
+         "note": f"{len(licensed)} of {len(staff)} licensed"},
     ]
     certified = all(s["done"] for s in steps)
     if certified and not c.get("certified_at"):
@@ -642,7 +791,7 @@ def journey(db) -> dict:
         _save(db, c)
     return {"steps": steps, "certified": certified, "certified_at": c.get("certified_at"),
             "certified_number": c.get("certified_number"), "booking_url": booking_url(db),
-            "licensed": len(licensed), "people": len(people)}
+            "licensed": len(licensed), "people": len(staff)}
 
 
 def company_certificate_html(db) -> str:

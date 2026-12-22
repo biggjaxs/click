@@ -3,6 +3,133 @@
 Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
+## Roxxe 1.36: rules and training, accounts and feedback, updates inside the app, a start-up animation (Dec 22)
+
+What's new:
+- **Rules & Training** (sidebar). The owner writes the company's rules, one per line (or says "add a rule: ..." in the
+  chat). Every Roxxe on the team follows them, and when someone asks for something that breaks one (for example 25% off
+  when the rule says no more than 10%), Roxxe adds a "Company rule" reminder under the answer. Numbers are checked
+  plainly; other rules go to the AI only when they share words with the request. "Check my screen against our rules"
+  checks a draft that's on screen.
+- **Training program**: the owner pastes or adds a document (handbook, checklist). Roxxe turns it into short modules with
+  a 2-question quiz each, using only that material (made-up numbers are dropped). Without the AI it still makes a plain
+  program from the document's own sections. Employees say "start my training" in the chat; the owner sees who finished
+  (counts and scores only).
+- **Team workflows** (feature 11): "share <a task Roxxe learned> with the team" (or the Workflows tab) sends a task the
+  owner showed Roxxe once to every employee's Roxxe, which saves it so "do it" / "show me how" work there too.
+- **Value report** (feature 10, owners): time and money saved, tasks done, answers rated helpful, rule reminders,
+  training finished, facts learned, 8 weeks of bars and a per-person table (counts only). Print / save as PDF.
+- **Settings redone in the style of Apple's System Settings** (macOS Tahoe): search, your account at the top, coloured
+  tiles, grouped rows with notes. Panes: Account, General, Software Update, Appearance, Cursor, Personality, Privacy,
+  Roxxe for Business, Your Computer, Feedback & Support.
+- **Accounts**: "Sign in to Roxxe" with your seat code, an account card (name, optional email kept on the Mac, seat,
+  company, member since), Sign Out (asks for the code again, keeps everything).
+- **Feedback**: thumbs up/down under each answer (with "what went wrong?"), ideas and problems in Settings (can go to
+  the manager), and "Make Report": a problem report on the Desktop with version, permissions and only Roxxe's own
+  warnings/errors (secrets and emails hidden, never chats or typing).
+- **Software Update inside the app**: checks the releases page once a day, says when a new version is ready, downloads,
+  checks it's really Roxxe, and swaps it in on restart (permissions stay on thanks to the self-signing).
+- **Start-up animation** after each install/update: ring, orb, "Roxxe" letter by letter, then it glides to the orb's
+  corner. Click to skip; Reduce Motion gets a simple fade.
+- **Website study reads only the website**: no more web searches by company name (they found other companies with the
+  same name). Sites built with JavaScript are read the way a browser shows them (pagereader.py). Old held "web:" leads
+  are retired on the next Research.
+
+Limits (honest):
+- In-app updates only find releases on GitHub (`build-N`). Builds installed by hand never see an update older than them.
+- Training made by the small model is checked against the material, but the quiz questions can still be plain.
+- Rule reminders are a second look after the answer, not a block: the person can still send it.
+- The Value report's hours are estimates (minutes per kind of task at the hourly rate set in the Control Center).
+
+## Roxxe for Business: speed, resting when idle, and a much deeper study of the company (Dec 21, later)
+
+Why it was slow (measured on this Mac): three models held about 10 GB all day; the dictation app was mistaken for a call,
+so models were unloaded and reloaded; there were two versions of the standing instructions; the algebra engine loaded
+for every question; and the Mac itself was slowed down by heat, sometimes to 20% speed (Spotlight indexing and photo
+analysis by macOS, not Roxxe).
+- **The worst one**: every message looked into Documents/Roxxe/Plugins. After an update macOS holds that until its "Roxxe
+  would like to access files in your Documents folder" box is answered, so every question hung. `plugins.current` now
+  never waits more than 0.4 s. It only shows in the installed app: always time a question there right after an update.
+- **Resting** (pc-companion/companion/rest.py): the Smart model leaves memory after 10 minutes unused, everything after
+  30 (10 if nobody is at the Mac). Opening Roxxe or typing wakes it and re-reads the instructions. Background AI work
+  never counts as use and never wakes the models. The chat page's endless animations pause when it isn't in front.
+- **Answers**: one set of instructions for every lane; a question interrupts any warm-up; under 45% Mac speed there is no
+  Smart model and answers are shorter (`quiet.slow`). "I'm doing X" answers at once with buttons.
+- **Company study** (pi-hub/app/companystudy.py): the whole website (site map, up to 60 pages, robots.txt respected),
+  exact details from schema.org (hours, address, prices, FAQs), company documents (PDF, Word, Excel, CSV, text; owner-only
+  unless shared), reviews/news/competitors as leads the owner confirms, a weekly re-check that only re-reads changed
+  pages, and close reading by the AI one piece at a time when the Mac is cool, in use and nobody is waiting. Every AI fact
+  must be backed by the text it came from (`grounded`). Announcements are remembered too.
+- **The talk** asks what the team couldn't get answered first, follows up on very short answers, and after the 31
+  questions asks new ones made from what it knows. **How <company> works**: one page made only of facts.
+
+Honest limits: at 20% Mac speed the first word still takes 10-14 s (up to a minute in the first minute after opening), and one page takes the AI about a minute to read, so
+a big site takes a day or more of normal use to read closely (the obvious facts are there right away). A site that
+only shows its text with JavaScript gives little. Scanned PDFs can't be read. Fine print pages only give their exact
+details. The close reading was tried on sample text, not yet on a real owner's site from start to finish.
+
+## Roxxe for Business: the Company Brain, talking to teach, practice and the owner's insights (Dec 21)
+
+- **Company Brain** (pi-hub/app/companybrain.py, new side-menu screen): Roxxe's own memory of how the company runs,
+  in 13 sections (the basics, what we sell, customers, team, how things are done, policies, tools, suppliers, how we
+  talk, goals, history, money (owner only), great examples). Every fact keeps where it came from (owner talk, website,
+  handbook, a team member, the web), when, and how sure Roxxe is. The same fact again counts as a confirmation; two
+  facts that disagree are flagged for the owner to pick. Passwords, card numbers and ID numbers are never saved.
+- **Talk to teach**: "interview me about my company" asks 31 questions one at a time (skip / stop). On the Mac, press
+  the mic and say "let's talk about my company": Roxxe keeps listening after each answer like a phone call until you
+  say "end the call". Answers are saved at once, then tidied into clean facts by the AI in the background.
+- **Research**: type the website in Company Brain; Roxxe reads the site (see above), plus what web
+  search says (marked "a guess" until the owner confirms). **Ideas**: 10 specific ideas from what it knows.
+- **Anyone can ask**: "what's our refund policy?" answers only from the Company Brain, with numbered sources. If it
+  doesn't know, it says so and the question goes to the owner's "Needs you" list; one answer and everyone knows.
+  Employees' Roxxes get a fresh copy over the office Wi-Fi (every 5 minutes, and before a company question).
+- **The team teaches Roxxe**: "remember for the company: ...", "teach Roxxe about <topic>" (4 questions), and the owner
+  can say "Sam is leaving" / "ask Sam to teach Roxxe about X" to capture know-how as tasks. Owner confirms or removes.
+- "show me around" gives a new person a tour; "save that as an example" keeps a great answer as a team example.
+- **Practice partner** (teamcoach.py): "practice with an angry customer", "practice a cold call", "practice a hard
+  talk with an employee"... Roxxe plays the other person, then "end practice" scores it out of 10 with tips.
+- **My record**: "my record" / "write a summary for my review": tasks, time saved, license, practice scores, tools
+  built, things taught.
+- **Owner insights** (Control Center "What Roxxe noticed") and **"weekly report"** (also a Monday pop-up card):
+  time saved, where the time goes, who may need a check-in, training, safety, and what the Company Brain is missing.
+  Counts and patterns only, never what anyone typed.
+
+Honest limits: checked with two test copies (owner + employee) on this Mac with the small backup AI, so answers were
+quick lists of facts with sources rather than written answers, and the practice partner fell back to simple replies;
+the installed app uses the better model. Not checked: talk mode by voice on the Mac (it needs the microphone),
+website research on a real website, the Monday card. Not built: watching for repeated work to automate and "stuck"
+detection (both would need to watch the screen all day; left out on purpose for privacy).
+
+## Roxxe for Business: Roxxe does much more for each job, builds its own tools, and the owner sees it all (Dec 21)
+
+New in `pi-hub/app/workkit.py` (tests: `pi-hub/tests/test_workkit.py`).
+- **Job toolkits.** 9 jobs (new: Tech and IT, Finance and bookkeeping, HR and hiring) with 5-8 tools each, plus 6
+  for everyone. Examples: Sales gets Cold-call script, Handle an objection, Follow-up email, Discovery questions; Tech
+  gets Explain this code, Fix this error, Write a script. Say "use <tool>" (any job's tool works this way) or a tool's
+  exact name. Roxxe asks for what it needs, then the AI does it. "What can you do for me" lists them. Each job also
+  adds a short brief to Roxxe's instructions, so normal questions get job-smart answers too.
+- **Roxxe builds its own tools.** "Make me a tool that…" (or "build a tool called X that…", or the box in My
+  Training) saves a new tool. "Improve <tool> so it…" changes it, and "shorter" right after a tool runs teaches that
+  tool too. "Share <tool> with the team" puts it in everyone's toolkit (kept with the Team Hub's shared prompts).
+- **Roxxe learns each person.** "From now on…", "always…" or "never…" adds a rule. Asking for the same change 3
+  times in 2 weeks (shorter, more formal, friendlier, simpler, no emojis, bullets) adds it by itself, with a note.
+  My Training → What Roxxe learned shows and removes them.
+- **Owner's Control Center.** Money saved (time × average pay + a cloud AI plan per person, both editable), hours
+  saved, tasks this month, trend vs. last week, who's online (employees check in every minute), what kind of work
+  each person is doing right now, what the team uses Roxxe for, and safety alerts.
+- **Safety alerts.** A card number, Social Security number, password, secret key or bank account number typed into
+  Roxxe gives the person a warning and the owner an alert. Harmful requests (phishing, hacking in, fake reviews,
+  unfair hiring…) are refused and alerted. The owner sees who, what kind and when, never the words.
+
+Honest limits:
+- Counts and minutes saved are estimates by kind of request (an email ≈ 6 min, a document ≈ 12).
+- The "kind of work" and safety checks are word patterns, not AI: some requests will land in "Other", and unusual
+  harmful wording can slip past.
+- Tools Roxxe builds are saved instructions for the AI, not new code, so they can only do what Roxxe can already do.
+- Checked in a test copy with no Mac app attached, so answers came from the small backup model (12-21 s to first
+  words, weaker writing). Not yet checked with two real Macs over Wi-Fi.
+- After a tool runs, the chat history keeps the tool's full instructions as the person's message.
+
 ## Roxxe for Business: faster, business-smart answers and a livelier menu (Dec 20)
 
 - **Speed.** The slow answers (5-40 s to the first word) were Roxxe's own doing, not the model (warm, it starts in 0.1 s):
@@ -510,3 +637,19 @@ Need Ollama running locally with `qwen2.5:1.5b` (and `qwen2.5:7b` for Smart mode
 | `python engine/tests/bench.py MODEL.gguf` / `engine/tests/quality.py MODEL.gguf` | Roxxe Engine speed / 4-bit quality |
 
 Results at v1.26: 11/11, 10/12, 17/17, both full lessons OK, language 16/18 (smart) vs 9/18 (fast).
+
+## Selling Roxxe in seats (Dec 21, evening)
+- The website ("site for roxxe" folder, Netlify) sells seats: managers $70/month (1-5), employees $35/month. Payment on
+  Stripe's own page (monthly). Right after paying, the buyer lands on /codes with one code per seat (RXM-... manager,
+  RXE-... employee), can copy/print them, and can "Move" a code to another computer. Server pieces:
+  netlify/functions (checkout, codes, activate, release); codes are kept in Netlify Blobs.
+- Roxxe asks for the code first (Mac setup window and the chat window); nothing else works until then. It checks the
+  code with the website once (only the code and a random computer id are sent), then never again. The code decides
+  manager or employee; all codes from one purchase join the same company (the employee finds the manager's Roxxe on the
+  office Wi-Fi as before). Managers don't take the AI License course. Payments and billing live only on the website.
+- New first-run setup: welcome, seat code, permissions, download, done; smooth fade/slide, a progress bar; the cursor
+  demo that highlighted random spots is gone.
+- Honest limits: not live yet (needs the Stripe secret key added in Netlify, the site deployed, and Roxxe pointed at the
+  site's real address: team.STORE_URL). Codes aren't emailed (the codes page is the place; Stripe emails receipts).
+  Changing the number of seats after buying isn't built. Several managers in one company each run their own team door;
+  employees join whichever one they find first. Tested locally with pretend payments, not with Stripe test mode.

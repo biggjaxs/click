@@ -301,12 +301,24 @@ def _state(db) -> dict:
 
 
 def _save(db, s: dict) -> None:
+    if s:
+        s["at"] = time.time()
     db.set_setting(KEY, s)
+
+
+STALE_S = 2 * 3600  # an unfinished course pauses after two hours without an answer
 
 
 def active(db) -> bool:
     """The course is waiting on an answer (so the next message is theirs to the course, not a new request)."""
-    return _state(db).get("stage") in ("name", "drill", "quiz", "practical")
+    s = _state(db)
+    if s.get("stage") not in ("name", "drill", "quiz", "practical"):
+        return False
+    if time.time() - float(s.get("at") or 0) > STALE_S:  # left unfinished: it pauses, so it doesn't sit in the way of
+        s["resume"], s["stage"] = s["stage"], "paused"    # everyday requests ("continue my AI license" picks it up)
+        _save(db, s)
+        return False
+    return True
 
 
 def license_number(name: str, when: float) -> str:
@@ -606,6 +618,11 @@ async def handle(orch, text: str, send, conv) -> "object | None":
         who = f" for **{s['name']}**" if s.get("name") else ""
         return await R(f"This deletes the AI License progress and license{who} on this Mac. Reset it?", ["Yes", "No"])
 
+    if not stage and (START_RE.search(t) or RENEW_RE.search(t)):
+        from . import team
+        if team.info(db).get("role") == "owner":  # a manager seat: the course is for the team
+            return await R("The AI License course is for your team, so managers don't take it. You can see who's "
+                           "licensed, and who still needs to finish, in the **Control Center**.")
     if not stage or stage == "paused":
         if STATUS_RE.search(t) and not START_RE.search(t):
             if stage == "paused" and not s.get("license"):

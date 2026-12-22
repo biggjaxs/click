@@ -102,6 +102,7 @@ app = BUNDLE(
         # the real version, so macOS always knows which copy of Roxxe is the newest
         "CFBundleShortVersionString": _VERSION,
         "CFBundleVersion": f"{_VERSION}.{os.environ.get('GITHUB_RUN_NUMBER', '0')}",
+        "RoxxeBuilt": int(__import__("time").time()),  # Software Update: a release published later is newer
         "LSUIElement": True,                       # lives in the menu bar, no Dock icon
         "LSMinimumSystemVersion": "14.0",
         "NSHighResolutionCapable": True,

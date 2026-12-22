@@ -114,6 +114,7 @@ class Bridge(QObject):
     callSummary = Signal(str)   # the finished call summary, to show
     autoAction = Signal(object) # the brain did a small safe thing on its own: {"kind", "plan", "say"}
     heard = Signal(str, str)            # voice: (what you said, error)
+    talkNext = Signal()                 # a talk (like a phone call with Roxxe): listen again after it answers
     voiceLevel = Signal(float)          # how loud you're talking (0..1), for the mic button
     voiceStatus = Signal(str)           # e.g. "Downloading Roxxe's voice... 40%"
     rescueOffer = Signal(dict)          # a troubling pop-up appeared: offer help
@@ -121,6 +122,7 @@ class Bridge(QObject):
     botsChanged = Signal(object)        # your bots (for the mini orbs around the orb)
     botState = Signal(str, bool)        # a bot started / finished working
     captureHide = Signal(bool, object)  # (hide?, threading.Event): Roxxe's own layer out of its own screenshots
+    quitNow = Signal()                  # Software Update: quit so the new Roxxe can take its place
 
 
 GLASS = QColor(22, 22, 26, 235)   # dark translucent card used for captions and status

@@ -79,8 +79,10 @@ Still open:
 2. **Not checked on the Mac**: call summaries/dings in a real call, listen & take notes, video-to-action, pen
    homework, Ctrl+Alt+Esc and Cmd+Shift+Space (need the installed app's keyboard permission). To see the mini chat
    from the source run: `ROXXE_OPEN_TILE=1 tools/live/run-source.sh`.
-3. **Signing**: the installed app is ad-hoc signed (selfsign failed: "password box cancelled"), so macOS can drop
-   its permissions after an update. Worth fixing before the next release.
+3. **Signing** (fixed Dec 21): Roxxe signs each new build with this Mac's own key (selfsign.py, no password box), so
+   macOS sees every update as the same app and keeps its permissions. The bug was that it only tried once per
+   version number (1.34.0) and every later build shared that number. When installing a local build by hand, sign it
+   first (Signer.sign) or let Roxxe re-sign itself on first open from /Applications.
 4. Safari history needs Full Disk Access (Roxxe now says so). Time Machine isn't set up on this Mac.
 5. Round-2 features (math engine, flashcards, clarifying questions, coding, Safari helper, job applications, coupons,
    homework in any app) are in TODO.md "v1.35 round 2" with their honest limits. Weakest: guided lessons on complex
@@ -98,4 +100,7 @@ Still open:
 - v1.33: morning fortune cookie; call dings for your name/keywords; plans for big goals (Roxxe does its steps, yours
   go on the to-do list); "watched a how-to video, want to do it?"; homework (typed or pen).
 - v1.34: call dings in about 1 second (live on-device speech recognition, 3-second fallback).
+- v1.36 (Dec 22, business): seat codes, rules & reminders, training programs, team workflows, value report,
+  Apple-style Settings with accounts and feedback, in-app updates (updater.py), start-up animation (intro.py),
+  website-only company study (pagereader.py). See TODO.md.
 - Latest installer: https://github.com/biggjaxs/click/releases (newest `build-N`, file `Roxxe-Intel.dmg`).

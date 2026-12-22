@@ -99,6 +99,14 @@ class CallWatcher:
         if not callmode._hot and self._heat:
             log.info("%s: background extras rest until it cools down (answers keep full speed)", self._heat)
         callmode.set_hot(now < getattr(self, "_cool_until", 0))
+        try:  # rest when nobody is using Roxxe: free the memory, stop the background extras (rest.py)
+            from . import brain, rest
+
+            away_s = brain.idle_seconds()
+            callmode.set_away(away_s >= rest.AWAY_S)
+            rest.check(away_s, now)
+        except Exception:  # noqa: BLE001
+            log.debug("rest check failed", exc_info=True)
         who = callmode.on_call() or self.call
         if who:
             self._light_off_at, self._was_hot = None, False

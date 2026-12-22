@@ -127,7 +127,8 @@ def view(db, me: str, since: int = 0) -> dict:
         if m.get("by") != me and m.get("kind") in ("msg", "poll", "shoutout") and _can_see(m, me) and m["id"] > seen.get(ch, 0):
             unread[ch] = unread.get(ch, 0) + 1
     return {"me": me, "owner": me == OWNER, "company_name": team.info(db).get("company_name"), "seq": s["seq"],
-            "unread": unread, "rules": s["rules"],
+            "unread": unread, "rules": s["rules"], "rulebook": s.get("rulebook"), "workflows": s.get("workflows") or [],
+            "training": {k: v for k, v in (s.get("training") or {}).items() if k != "source"},
             "channels": s["channels"], "msgs": out_msgs, "tasks": tasks, "prompts": prompts, "handbook": s["handbook"],
             "people": [{"id": d, **p} for d, p in people.items()]}
 
@@ -238,8 +239,10 @@ def act(db, me: str, body: dict) -> tuple[int, dict]:
         title = _clean(body.get("title"), 80)
         if not title or not text:
             return 400, {"detail": "Give the prompt a name and the words."}
+        s["prompts"] = [p for p in s["prompts"] if not (body.get("tool") and p.get("tool") and p["title"].lower() == title.lower())]
         s["prompts"].append({"id": _next(s), "ts": now, "title": title, "text": text[:1500], "by": me, "name": name,
-                             "role": people[me].get("job_role", ""), "stars": {}, "pinned": 0})
+                             "role": people[me].get("job_role", ""), "stars": {}, "pinned": 0,
+                             **({"tool": True, "ask": _clean(body.get("ask"), 200)} if body.get("tool") else {})})
     elif a == "star":
         p = next((x for x in s["prompts"] if x["id"] == body.get("id")), None)
         if not p:
@@ -289,6 +292,14 @@ def act(db, me: str, body: dict) -> tuple[int, dict]:
     else:
         return 400, {"detail": "Unknown action."}
     _save(db, s)
+    if a == "announce" and len(text) >= 20:
+        from . import companybrain
+
+        companybrain.add_fact(db, "history", f"Announced {time.strftime('%b %-d, %Y')}: {text[:600]}", src="announcement", conf=3)
+    if a in ("handbook", "handbook_delete"):
+        from . import companybrain
+
+        companybrain.handbook_sync(db)  # the handbook is part of the Company Brain
     return 200, {"ok": True}
 
 
@@ -392,6 +403,13 @@ async def check(services) -> None:
     code, v = await local(db, {"action": "view"})
     if code != 200 or v.get("offline"):
         return
+    if c.get("role") == "employee":
+        try:
+            from . import rulebook
+
+            await rulebook.install_workflows(services)  # the team's workflows in this Mac's skill library
+        except Exception:  # noqa: BLE001
+            log.info("team workflows", exc_info=True)
     for card in cards_for(db, v):
         if getattr(services, "memory", None) and getattr(services.memory, "suggest", None):
             await services.memory.suggest(card)

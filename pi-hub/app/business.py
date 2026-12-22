@@ -55,7 +55,7 @@ def is_on(db) -> bool:
 
 def extras(db) -> dict:
     got = db.get_setting("extra_features", {}) or {}
-    return {k: bool(got.get(k, False)) for k in HIDDEN}
+    return {k: bool(got.get(k, True)) for k in HIDDEN}  # all on unless the owner switched one off
 
 
 def hidden(db) -> list[str]:

@@ -514,7 +514,9 @@ class Orchestrator:
             base = "You are Roxxe, a friendly private AI assistant."
         name = self.deps.db.get_setting("assistant_name", cfg.assistant_name)
         work = self._business_prompt(name, base)
-        parts = [work or base.replace("{name}", name)]
+        # Roxxe for Business: exactly the same standing instructions as the everyday lane (_lean_system), so whichever
+        # lane answers, the model has already read them (0.4 s instead of 6-14 s on this Mac, measured Dec 21)
+        parts = [self._lean_system() if work and backend_source == "pc" else work or base.replace("{name}", name)]
         if backend_source == "pi":
             parts.append(FALLBACK_NOTE)
         if has_tools:
@@ -580,6 +582,14 @@ class Orchestrator:
             rules = ""
         if rules:
             brief += f"\n\nCompany rules from {company} (always follow these):\n{rules[:1500]}"
+        try:
+            from . import workkit
+
+            extra = workkit.prompt_lines(db, job or ("Owner or manager" if c.get("role") == "owner" else "Other"))
+        except Exception:  # noqa: BLE001
+            extra = ""
+        if extra:
+            brief += "\n\n" + extra  # what this job needs, and what Roxxe has learned about how this person likes things
         return brief
 
     async def _refresh_live(self, conv_id) -> None:
@@ -775,6 +785,19 @@ class Orchestrator:
     # ---- main entry ---------------------------------------------------------------------------------
     async def handle(self, *, send, text: str, conversation_id: int | None, upload_ids: list[int],
                      incognito_key: str | None, state: TurnState) -> dict:
+        """One message. While it's being answered, background pre-reads wait (answers come first)."""
+        self._answering = getattr(self, "_answering", 0) + 1
+        self._last_question = time.time()
+        quiet.wake("a question")
+        quiet.touch()
+        try:
+            return await self._handle(send=send, text=text, conversation_id=conversation_id, upload_ids=upload_ids,
+                                      incognito_key=incognito_key, state=state)
+        finally:
+            self._answering -= 1
+
+    async def _handle(self, *, send, text: str, conversation_id: int | None, upload_ids: list[int],
+                      incognito_key: str | None, state: TurnState) -> dict:
         deps = self.deps
         perms = deps.permissions
         text = text.strip()
@@ -855,6 +878,23 @@ class Orchestrator:
             # the AI License course ("start my AI license", its drills and test): their own words, before anything else
             quick = await ailicense.handle(self, self._orig_text or text, send, conversation_id)
         if quick is None and not incognito and not in_license:
+            from . import companybrain, teamcoach, workkit
+
+            try:  # Roxxe for Business: safety first, then a talk or practice in progress, then Company Brain commands
+                quick = await workkit.observe(self, self._orig_text or text, conversation_id, send)
+                if quick is None:
+                    quick = await companybrain.handle(self, self._orig_text or text, conversation_id, send)
+                if quick is None:
+                    from . import rulebook  # company training in the chat, rules, sharing a workflow with the team
+
+                    quick = await rulebook.handle(self, self._orig_text or text, conversation_id, send)
+                if quick is None:
+                    quick = await teamcoach.handle(self, self._orig_text or text, conversation_id)
+                if quick is not None:
+                    quick.no_rules = True
+            except Exception:  # noqa: BLE001
+                log.warning("company brain", exc_info=True)
+        if quick is None and not incognito and not in_license:
             from . import hub  # the Team Hub in words: announce, catch me up, tasks, handbook questions
 
             try:
@@ -865,6 +905,24 @@ class Orchestrator:
             if said:
                 quick = Reply(said)
                 quick.no_rules = True
+        kit_used = quick is not None  # Roxxe's own company answers (rules, training, Team Hub) aren't facts about the person
+        if quick is None and not incognito and not in_license:
+            from . import companybrain, workkit  # the company's own answers, the job toolkit, tools it builds, learning
+
+            try:
+                quick = await companybrain.ask(self, self._orig_text or text, conversation_id)  # "what's our refund policy?"
+                if quick is None:
+                    kit = await workkit.route(self, self._orig_text or text, conversation_id, send)
+                    if isinstance(kit, Reply):  # (a Reply is text too: check it first)
+                        quick = kit
+                    elif isinstance(kit, str):
+                        text = kit  # a tool with its input: the AI does the work
+                        self._turn_text = text
+                        kit_used = True  # (its instructions aren't facts about the person: nothing to remember)
+                    else:
+                        workkit.track(deps.db, self._orig_text or text)
+            except Exception:  # noqa: BLE001
+                log.warning("work kit", exc_info=True)
         if quick is None and not incognito:
             from . import business
 
@@ -1288,7 +1346,8 @@ class Orchestrator:
             self.incognito_sessions[incognito_key].append({"role": "assistant", "content": answer, "meta": meta})
         else:
             asst_id = self._save_message(conversation_id, "assistant", answer, meta)
-            self._spawn(self._after_reply(conversation_id, user_msg_id, asst_id, text, answer, bool(m_rem or m_forget)))
+            self._spawn(self._after_reply(conversation_id, user_msg_id, asst_id, text, answer,
+                                                           bool(m_rem or m_forget or kit_used)))
             if answer.strip() and not state.cancel.is_set() and not tool_log["images"] and not getattr(state, "nested", False):
                 # a picture when it really helps: found after the answer is done (never slows it), shown under it,
                 # and kept with it
@@ -5335,9 +5394,9 @@ class Orchestrator:
 
         db = self.deps.db
         off = {str(x).lower() for x in (db.get_setting("plugins_off", []) or [])}
-        found = await asyncio.to_thread(plugins.load)
         t = (text or "").strip()
         m = self._PLUGIN_ADMIN.match(t)
+        found = await plugins.current(5 if m else 0.4)
         if m:
             if m.group("onoff"):
                 want = re.sub(r"\W+", "", m.group("name").lower())
@@ -5862,31 +5921,54 @@ class Orchestrator:
         except Exception:  # noqa: BLE001 - only a head start
             pass
 
-    async def warm_instructions(self) -> None:
+    async def warm_instructions(self, woke: bool = False) -> None:
         """When the computer connects: have both models read Roxxe's standing instructions once, so the first
         question doesn't wait for that (it's the slow part on processor-only Macs)."""
-        if getattr(self, "_warmed_at", 0) and time.time() - self._warmed_at < 600:
+        if not woke and getattr(self, "_warmed_at", 0) and time.time() - self._warmed_at < 600:
             return
         if quiet.light():
             return
         self._warmed_at = time.time()
-        await asyncio.sleep(3)  # let start-up finish first
+        await asyncio.to_thread(quiet.measure)
+        if not woke:
+            await asyncio.sleep(3)  # let start-up finish first
         chat = [{"role": "system", "content": self._system_prompt("pc", False)}, {"role": "user", "content": "hi"}]
         planner = [{"role": "system", "content": language.PLANNER_PROMPT.replace("{last_app}", "none")
                     .replace("{live}", "nothing running")}, {"role": "user", "content": "open notes"}]
         # every model and way of thinking that answers people reads its standing instructions once now, so the
         # first word of the first question of each kind comes in well under a second (they stay remembered)
         lean_chat = [{"role": "system", "content": self._lean_system()}, {"role": "user", "content": "hi"}]
-        jobs = ([(lean_chat, "medium", None), (chat, "chat", None)] if self.fast else
+        # (fast Macs: the short instructions on both everyday models, read LAST so they're what each model keeps:
+        # everyday answers use them, and a model only remembers one set at a time)
+        jobs = ([(chat, "chat", None), (lean_chat, "medium", None), (lean_chat, "chat", None)] if self.fast else
                 [(chat, "chat", None), (chat, "medium", None), (chat, "smart", None)]) + [(planner, "planner", "json"),
                 ([{"role": "system", "content": think.PAL_PROMPT}, {"role": "user", "content": "2 apples and 3 more"}],
                  "chat", "json"),
                 ([{"role": "system", "content": think.REASON_PROMPT}, {"role": "user", "content": "hi"}], "reason", None)]
+        if self.fast:  # the planner, math and reasoning instructions first, the everyday ones last (see above)
+            jobs = jobs[3:] + jobs[:3]
+            if woke or quiet.slow():  # somebody just opened Roxxe: only what the next question needs, that model first
+                jobs = [(lean_chat, "medium", None)] + ([] if quiet.slow() else [(lean_chat, "chat", None)])
         for msgs, role, fmt in jobs:
-            try:
+            for _ in range(120):  # a real question is being answered: it goes first, the pre-read waits
+                if not getattr(self, "_answering", 0):
+                    break
+                await asyncio.sleep(0.5)
+            async def read(msgs=msgs, role=role, fmt=fmt):
                 async for _ in self.deps.pc_backend.chat_stream(msgs, None, options={"num_predict": 1}, role=role,
                                                                 fmt=fmt):
                     pass
+            task = asyncio.ensure_future(read())
+            try:
+                while not task.done():  # a question arrives: the reading stops at once instead of making it wait
+                    if getattr(self, "_answering", 0):
+                        task.cancel()
+                    await asyncio.wait({task}, timeout=0.25)
+                if not task.cancelled():
+                    task.result()
+            except asyncio.CancelledError:
+                task.cancel()
+                raise
             except Exception:  # noqa: BLE001 - only an optimisation
                 return
 
@@ -5894,6 +5976,7 @@ class Orchestrator:
         """While the user types: have the model read the conversation so far, so pressing Enter only
         leaves the last few words to process (the model keeps what it already read)."""
         deps = self.deps
+        quiet.wake("typing")  # the models may be resting: load them while the person types
         if getattr(self, "_warming", False) or not deps.link.connected or len(partial.strip()) < 3:
             return
         if self.fast:
@@ -5944,8 +6027,7 @@ class Orchestrator:
         work = self._business_prompt(name, self._personality_text())
         if work:  # Roxxe for Business: the work brief (also the same all day, so it's read once and remembered)
             if getattr(self, "_work_key", None) != (today, work):
-                self._work_text = (work.replace("\n\nEach message may begin with a <context> block (time, memories, "
-                                                "screen). Use it when it helps; never repeat it.", "")
+                self._work_text = (work
                                    + f"\n\nToday is {today.strftime('%A, %B %-d, %Y')}. If something may have changed "
                                    "after 2024, say you can look it up. " + macfacts.SYSTEM_NOTE)
                 self._work_key = (today, work)
@@ -5978,6 +6060,14 @@ class Orchestrator:
         level = think.level_note(text, self.deps.db.get_setting("skill_levels", {}) or {})
         if level:  # they know this app well by now: skip the basics
             memory_note = (memory_note + "\n" if memory_note else "") + level
+        try:
+            from . import companybrain
+
+            bnote = "" if incognito_key else companybrain.context_note(self.deps.db, self._orig_text or text)
+        except Exception:  # noqa: BLE001
+            bnote = ""
+        if bnote:  # what Roxxe knows about this company that fits the question
+            memory_note = (memory_note + "\n" if memory_note else "") + bnote
         if kind and not getattr(state, "brief", False):
             note, route_role, cap = think.style_for(kind)
             if kind == "work":
@@ -6013,11 +6103,14 @@ class Orchestrator:
                      and not getattr(state, "brief", False))
         lean = work_lane or (source == "pc" and not tools and not screen and not images and not getattr(state, "brief", False)
                 and kind not in ("long", "format", "reasoning", "notes", "word_problem", "current", "personal", "create")
-                and not about_them_q(text) and not re.search(r"\bi\b", re.sub(r"\b(?:tell|give|show|help|teach)\s+me\b",
-                                                                              "", text, flags=re.I), re.I))
+                and not about_them_q(text) and not re.search(
+                    r"\bi\b", re.sub(r"\b(?:tell|give|show|help|teach)\s+me\b|\b(?:how|what|where|which)\b[^.?!]{0,40}?"
+                                     r"\b(?:do|can|could|should|would|must)\s+i\b|^\s*(?:can|could|should)\s+i\b",
+                                     "", text, flags=re.I), re.I))  # ("how do I sum a column": how people ask, not about them)
         # explanations and writing: the smart brain, with short instructions (it reads slowly). Not when the answer
         # needs the screen, their own things, or tools: that's a lot to read, so the quicker brain does it.
-        smart = (self.smart_on and source == "pc" and kind in think.SMART_KINDS and not tools and not screen
+        slow = quiet.slow()  # a very hot Mac: no Smart model and shorter answers, or this takes minutes
+        smart = (self.smart_on and not slow and source == "pc" and kind in think.SMART_KINDS and not tools and not screen
                  and not images and not about_them_q(_everyone(text))
                  and not re.search(r"\b(?:i|my|mine)\b", text, re.I))
         if smart and kind == "explain" and getattr(state, "brief", False):  # the small chat: short, or it takes a minute
@@ -6039,7 +6132,8 @@ class Orchestrator:
             core = [str(i.get("text") if isinstance(i, dict) else i) for i in recalled.get("core", [])][:4]
             more = [str(i.get("text") if isinstance(i, dict) else i) for i in recalled.get("relevant", [])
                     if not isinstance(i, dict) or i.get("kind", "fact") == "fact"] if about_them_q(text) else []
-            facts = [] if smart else list(dict.fromkeys(core + more))[:6]  # who they are, plus saved facts when it's about them
+            # (Roxxe for Business: a how-to question needs none of it, and each extra word is read before the first one)
+            facts = [] if smart or (kind != "work" and not about_them_q(text) and team.info(deps.db).get("role")) else list(dict.fromkeys(core + more))[:6]  # who they are, plus saved facts when it's about them
             # (never old chats on other topics: those made the small model drift back to them)
             from . import dialect
 
@@ -6054,6 +6148,9 @@ class Orchestrator:
             if not smart and team.info(deps.db).get("role") and options.get("num_predict", 0) < 320:
                 options["num_predict"] = 320  # Roxxe for Business: a whole email or plan, not one cut off half-way
             route_role = "smart" if smart else "medium"
+            if slow:
+                # (still the better model: the small one is twice as quick but got Excel wrong and promised a refund)
+                options["num_predict"] = min(options["num_predict"], 200)
             t_start = t_start or time.perf_counter()
             ctx = ToolContext(deps=deps, send=send, conversation_id=conversation_id, task_id=task_id,
                               user_text=text, incognito=incognito)
@@ -6097,7 +6194,7 @@ class Orchestrator:
             try:
                 # tool questions always use the fast model: the tool list makes the prompt long, and reading a long
                 # prompt is where the big model is slowest
-                role = "chat" if tools else (route_role or self._long_role(text))
+                role = "chat" if tools or slow else (route_role or self._long_role(text))
                 async for ev in backend.chat_stream(messages, tools or None, options=options, role=role):
                     if state.cancel.is_set():
                         break

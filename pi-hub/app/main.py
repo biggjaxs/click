@@ -279,6 +279,12 @@ async def lifespan(app: FastAPI):
     services = Services(cfg)
     s = services
 
+    from . import quiet
+
+    main_loop = asyncio.get_running_loop()
+    quiet.on_wake(lambda: main_loop.call_soon_threadsafe(
+        lambda: s.orchestrator._spawn(s.orchestrator.warm_instructions(woke=True))))
+
     def on_status():
         asyncio.create_task(s._broadcast(s.status()))
         if s.link.connected:
@@ -593,7 +599,7 @@ async def get_company():
     p = team.progress(s.db)
     key, words = team.status_of(p)
     out = {**team.public(s.db), "progress": p, "status": key, "status_words": words,
-           "has_license_file": team.license_file(s.db) is not None}
+           "has_license_file": team.license_file(s.db) is not None, "needs_seat": team.needs_seat(s.db)}
     if out.get("role") == "owner":
         out["journey"] = team.journey(s.db)  # the owner's checklist: kickoff call, licenses, AI-Certified Business
     return out
@@ -688,6 +694,273 @@ async def company_setup(body: dict):
     return {**(await get_company()), "message": msg}
 
 
+@app.post("/api/company/check")
+async def company_check(body: dict):
+    """Step 1 of setup: check a seat code (on this Mac). Says whether it's a manager or employee seat, and whether this
+    Roxxe was set up before (then it keeps everything and only needs the code)."""
+    s = S()
+    try:
+        seat = await team.check_seat(s.db, str(body.get("code", "")))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"seat": seat["seat"], "company": seat["company"], "known_name": seat["known_name"],
+            "code": team.pretty_seat(str(body.get("code", ""))), "roles": team.ROLES}
+
+
+@app.post("/api/company/activate")
+async def company_activate(body: dict):
+    """Step 2: save the seat. A Roxxe set up before keeps everything; a new manager seat sets up the company; a new
+    employee seat joins the manager's Roxxe (found on the office Wi-Fi)."""
+    s = S()
+    code = str(body.get("code", ""))
+    was_joined = bool(team.info(s.db).get("joined"))
+    try:
+        seat = await team.check_seat(s.db, code)
+        team.activate_seat(s.db, code, seat, str(body.get("your_name", "")), str(body.get("job_role", "")),
+                           str(body.get("company_name", "")))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    msg = ""
+    if seat["seat"] == "employee" and not was_joined:
+        ok, msg = await team.join(s.db, body.get("address"))
+    await s.team_server.ensure()
+    return {**(await get_company()), "message": msg}
+
+
+async def _rule_watch(s, send, question: str, answer: str) -> None:
+    """After an answer: a reminder when the request or the answer would break a company rule."""
+    from . import rulebook
+
+    try:
+        found = await rulebook.watch(s.orchestrator, question, answer)
+        if found:
+            await send({"type": "notice", "icon": "shield", "text": rulebook.reminder_text(found)})
+    except Exception:  # noqa: BLE001
+        log.info("rule watch", exc_info=True)
+
+
+# ---------------------------------------------------------------------------------- rules, training and workflows
+def _owner_only(db, what: str) -> None:
+    if team.info(db).get("role") != "owner":
+        raise HTTPException(403, f"Only a manager can {what}.")
+
+
+@app.get("/api/rulebook")
+async def get_rulebook():
+    from . import rulebook
+    s = S()
+    if team.info(s.db).get("role") == "employee":
+        try:
+            from . import hub
+            await hub.local(s.db, {"action": "view"})  # a fresh copy from the manager's Roxxe when it can
+        except Exception:  # noqa: BLE001
+            pass
+    return rulebook.view(s.db)
+
+
+@app.post("/api/rulebook")
+async def rulebook_action(body: dict):
+    from . import rulebook
+    s = S()
+    a = body.get("action")
+    if a == "add":
+        _owner_only(s.db, "change the company rules")
+        rulebook.add_rules(s.db, str(body.get("text") or ""))
+    elif a == "edit":
+        _owner_only(s.db, "change the company rules")
+        rulebook.edit_rule(s.db, int(body.get("id") or 0), str(body.get("text") or ""))
+    elif a == "remove":
+        _owner_only(s.db, "change the company rules")
+        rulebook.remove_rule(s.db, int(body.get("id") or 0))
+    elif a == "build":
+        _owner_only(s.db, "build the training")
+        if rulebook._building.get("on"):
+            raise HTTPException(409, "Roxxe is already building the training. Give it a minute.")
+        s.orchestrator._spawn(rulebook.build(s.orchestrator, str(body.get("text") or ""), str(body.get("title") or ""),
+                                             bool(body.get("use_brain", True))))
+        await asyncio.sleep(0.05)
+    elif a == "edit_module":
+        _owner_only(s.db, "change the training")
+        pts = body.get("points")
+        rulebook.edit_module(s.db, int(body.get("id") or 0), str(body.get("title") or "") or None,
+                             [str(p) for p in pts] if isinstance(pts, list) else None)
+    elif a == "remove_module":
+        _owner_only(s.db, "change the training")
+        rulebook.remove_module(s.db, int(body.get("id") or 0))
+    elif a == "unshare":
+        _owner_only(s.db, "change team workflows")
+        rulebook.unshare_workflow(s.db, int(body.get("id") or 0))
+    elif a == "share":
+        _owner_only(s.db, "share workflows")
+        if not s.link.connected:
+            raise HTTPException(409, "Roxxe's Mac app isn't connected.")
+        found = (await s.link.request("skills", "library", {"op": "get", "query": str(body.get("name") or "")},
+                                      timeout=20)).get("skill")
+        if not found or not found.get("steps"):
+            raise HTTPException(404, "I couldn't find that recording.")
+        rulebook.share_workflow(s.db, found, team.info(s.db).get("your_name") or "")
+    elif a == "my_skills":
+        if not s.link.connected:
+            return {"skills": []}
+        return await s.link.request("skills", "library", {"op": "list"}, timeout=20)
+    else:
+        raise HTTPException(400, "Unknown action.")
+    return rulebook.view(s.db)
+
+
+@app.post("/api/rulebook/file")
+async def rulebook_file(file: UploadFile = File(...)):
+    """Training material from a document (PDF, Word, Excel, text): its text comes back to go in the box."""
+    s = S()
+    _owner_only(s.db, "add training material")
+    data = await file.read(25 * 1024 * 1024 + 1)
+    if len(data) > 25 * 1024 * 1024:
+        raise HTTPException(413, "That file is over 25 MB.")
+    text = await asyncio.to_thread(extract_text, file.filename or "document", data)
+    if not text or text.startswith("(Could not read") or len(text.strip()) < 20:
+        raise HTTPException(400, "Roxxe can read PDF, Word, Excel, CSV and text files. A scanned PDF has no text to read.")
+    return {"name": file.filename, "text": text[:20000]}
+
+
+# --------------------------------------------------------------------------------------------- feedback and account
+@app.get("/api/feedback")
+async def get_feedback():
+    from . import feedback
+    return feedback.view(S().db)
+
+
+@app.post("/api/feedback")
+async def post_feedback(body: dict):
+    from . import feedback, hub
+    s = S()
+    kind = body.get("kind")
+    if kind == "rate":
+        return feedback.rate(s.db, bool(body.get("up")), str(body.get("reason") or ""), str(body.get("note") or ""),
+                             body.get("conversation_id"))
+    text = str(body.get("text") or "").strip()
+    if len(text) < 3:
+        raise HTTPException(400, "Write a few words first.")
+    item = feedback.note(s.db, str(kind or "idea"), text, bool(body.get("to_manager")))
+    sent = False
+    if item["to_manager"] and team.info(s.db).get("role") == "employee":
+        label = "Problem report" if item["kind"] == "problem" else "Idea"
+        code, _ = await hub.local(s.db, {"action": "post", "to": "owner", "text": f"{label} for Roxxe: {text[:1500]}"})
+        sent = code == 200
+    try:
+        await team.report(s.db, force=True)
+    except Exception:  # noqa: BLE001
+        pass
+    return {"ok": True, "sent_to_manager": sent}
+
+
+@app.post("/api/report")
+async def make_report(body: dict):
+    """Report a problem: a file on the Desktop (no chats, no typing), shown in Finder."""
+    from . import feedback
+    s = S()
+    perms, version, build = {}, "", ""
+    try:
+        if s.link.connected:
+            info = await s.link.request("app", "about", {}, timeout=15)
+            version, build, perms = info.get("version", ""), info.get("build", ""), info.get("permissions") or {}
+    except Exception:  # noqa: BLE001
+        pass
+    text = feedback.report_text(s.db, version, build, perms, str(body.get("what") or ""))
+    path = await asyncio.to_thread(feedback.save_report, text)
+    if sys.platform == "darwin":
+        await asyncio.to_thread(subprocess.run, ["open", "-R", str(path)], capture_output=True)
+    return {"path": str(path), "name": path.name}
+
+
+@app.get("/api/account")
+async def get_account():
+    from . import feedback
+    return feedback.account(S().db)
+
+
+@app.put("/api/account")
+async def put_account(body: dict):
+    from . import feedback
+    try:
+        return feedback.update_account(S().db, body.get("name"), body.get("email"), body.get("job_role"))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/api/account/signout")
+async def account_signout():
+    from . import feedback
+    s = S()
+    feedback.sign_out(s.db)
+    return {"ok": True, "needs_seat": team.needs_seat(s.db)}
+
+
+# ------------------------------------------------------------------------------------------------ the app itself
+@app.get("/api/app")
+async def get_app_info():
+    """Version, build, Mac permissions and software update state, from Roxxe's Mac app."""
+    s = S()
+    if not s.link.connected:
+        return {"connected": False}
+    try:
+        return {"connected": True, **(await s.link.request("app", "about", {}, timeout=15))}
+    except Exception as exc:  # noqa: BLE001
+        return {"connected": False, "error": str(exc)[:200]}
+
+
+@app.post("/api/app/update")
+async def app_update(body: dict):
+    """Software Update: "check" now, or "install" the update that's ready (Roxxe restarts)."""
+    s = S()
+    if not s.link.connected:
+        raise HTTPException(409, "Roxxe's Mac app isn't connected.")
+    op = "install" if body.get("op") == "install" else "auto" if body.get("op") == "auto" else "check"
+    return await s.link.request("app", "update", {"op": op, "on": bool(body.get("on", True))}, timeout=60)
+
+
+@app.get("/api/value")
+async def get_value():
+    """The manager's value report: what Roxxe did for the team (counts only, never anyone's words)."""
+    from . import feedback, rulebook, workkit
+    s = S()
+    _owner_only(s.db, "see the value report")
+    tv = team.team_view(s.db)
+    people = tv.get("people") or []
+    totals = workkit.totals(s.db, people)
+    weeks = [0] * 8
+    rows = []
+    for p in people:
+        st = p.get("stats") or {}
+        for i, v in enumerate((st.get("weeks") or [])[-8:]):
+            weeks[8 - len((st.get("weeks") or [])[-8:]) + i] += v
+        pr = p.get("progress") or {}
+        tr, fb = pr.get("training") or {}, pr.get("feedback") or {}
+        if p.get("you"):
+            tr, fb = rulebook.progress_summary(s.db), feedback.counts(s.db)
+        rows.append({"name": p.get("name"), "you": bool(p.get("you")), "job": p.get("job_role") or "",
+                     "tasks": sum((st.get("week") or {}).values()), "month_tasks": st.get("month_tasks") or 0,
+                     "minutes": st.get("month_minutes") or 0, "licensed": bool(pr.get("license")),
+                     "training": tr, "up": fb.get("up", 0), "down": fb.get("down", 0),
+                     "reminders": pr.get("reminders", 0) if not p.get("you") else int(s.db.get_setting(rulebook.REMINDED, 0) or 0)})
+    ups, downs = sum(r["up"] for r in rows), sum(r["down"] for r in rows)
+    t = rulebook.training(s.db)
+    trained = [r for r in rows if not r["you"] and r["training"].get("total")]
+    return {"company": tv.get("company_name"), "totals": totals, "weeks": weeks, "people": rows,
+            "helpful": round(100 * ups / (ups + downs)) if ups + downs else None, "ratings": ups + downs,
+            "reminders": sum(r["reminders"] for r in rows), "modules": len(t.get("modules") or []),
+            "trained_done": sum(1 for r in trained if r["training"].get("done") == r["training"].get("total")),
+            "trained_of": len(trained), "rules": len(rulebook.rules(s.db)),
+            "workflows": len(rulebook.workflows(s.db)), "brain": _brain_count(s.db)}
+
+
+def _brain_count(db) -> int:
+    try:
+        from . import companybrain
+        return sum(1 for f in companybrain.facts(db) if f.get("status") != "removed" and not f.get("hold"))
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 @app.post("/api/company/join")
 async def company_join(body: dict):
     s = S()
@@ -720,6 +993,157 @@ async def get_team():
     if team.info(s.db).get("role") != "owner":
         raise HTTPException(403, "Only the owner's Roxxe has a Control Center.")
     return team.team_view(s.db)
+
+
+@app.post("/api/team/savings")
+async def team_savings(body: dict):
+    """The owner sets the numbers behind 'money saved': average hourly pay, and what a cloud AI plan costs per person."""
+    from . import workkit
+    s = S()
+    if team.info(s.db).get("role") != "owner":
+        raise HTTPException(403, "Only the owner's Roxxe has a Control Center.")
+    workkit.set_savings(s.db, body.get("wage"), body.get("cloud"))
+    return team.team_view(s.db)
+
+
+@app.get("/api/brain")
+async def get_brain():
+    """The Company Brain screen: what Roxxe knows about this company, and (for the owner) what needs them."""
+    from . import companybrain
+    s = S()
+    if team.info(s.db).get("role") == "employee" and not s.db.get_setting(companybrain.CACHE, None):
+        await companybrain.sync(s.db)
+    return companybrain.view(s.db)
+
+
+@app.post("/api/brain")
+async def brain_action(body: dict):
+    from . import companybrain
+    s = S()
+    db, a = s.db, body.get("action")
+    role = team.info(db).get("role")
+    if not role:
+        raise HTTPException(409, "Set up your company first.")
+    orch = s.orchestrator
+    if a == "add":
+        text = str(body.get("text") or "").strip()
+        if len(text) < 3:
+            raise HTTPException(400, "Write the fact first.")
+        if companybrain._secret(text):
+            raise HTTPException(400, "Passwords, card numbers and ID numbers never go in the Company Brain.")
+        n = await companybrain.teach(orch, [{"sec": str(body.get("sec") or companybrain.guess_section(text)), "text": text}],
+                                     src="owner" if role == "owner" else "employee", by=team.info(db).get("your_name", ""))
+        if not n:
+            raise HTTPException(503, "Couldn't reach your company's Roxxe. Are you on the office Wi-Fi?")
+        return companybrain.view(db)
+    if role != "owner":
+        raise HTTPException(403, "Only the owner can change that.")
+    fid = int(body.get("id") or 0)
+    if a == "remove":
+        companybrain.remove_fact(db, fid)
+    elif a == "confirm":
+        companybrain.confirm_fact(db, fid)
+    elif a == "keep":
+        companybrain.resolve(db, fid)
+    elif a == "edit":
+        companybrain.edit_fact(db, fid, str(body.get("text") or ""))
+    elif a == "answer_gap":
+        if not companybrain.answer_gap(db, fid, str(body.get("text") or "")):
+            raise HTTPException(400, "Write the answer first.")
+    elif a == "dismiss_gap":
+        st = companybrain._store(db)
+        for g in st["gaps"]:
+            if g["id"] == fid:
+                g["done"] = True
+        companybrain._save(db, st)
+    elif a == "research":
+        url = str(body.get("url") or "").strip()
+        if not url and not companybrain._store(db)["research"].get("url"):
+            raise HTTPException(400, "Type your website address.")
+        orch._spawn(companybrain.research(orch, url))
+    elif a == "reset":
+        if companybrain.busy(db):
+            raise HTTPException(409, "Roxxe is reading right now. Try again in a minute.")
+        companybrain.reset(db)
+    elif a == "ideas":
+        if not await companybrain.ideas(orch):
+            raise HTTPException(503, "Roxxe needs a few facts first, or the AI is busy. Try again in a minute.")
+    else:
+        raise HTTPException(400, "Unknown action.")
+    return companybrain.view(db)
+
+
+@app.post("/api/brain/files")
+async def brain_files(files: list[UploadFile] = File(...), share: bool = False):
+    """Documents for the Company Brain (only you see their facts unless you share them with the team)."""
+    from . import companybrain, companystudy
+    s = S()
+    if team.info(s.db).get("role") != "owner":
+        raise HTTPException(403, "Only the owner can add company documents.")
+    out = []
+    for f in files[:20]:
+        data = await f.read(25 * 1024 * 1024 + 1)
+        out.append({"name": f.filename, "ok": False, "why": "It's over 25 MB."} if len(data) > 25 * 1024 * 1024 else
+                   await asyncio.to_thread(companystudy.add_document, s.db, f.filename or "document", data, share))
+    return {"files": out, "brain": companybrain.view(s.db)}
+
+
+@app.get("/api/insights")
+async def get_insights():
+    """The owner's insights and weekly report (patterns and counts, never anyone's words)."""
+    from . import teamcoach
+    s = S()
+    if team.info(s.db).get("role") != "owner":
+        raise HTTPException(403, "Only the owner's Roxxe has insights.")
+    return {"insights": teamcoach.insights(s.db), "report": teamcoach.weekly_report(s.db)}
+
+
+@app.get("/api/coach")
+async def get_coach():
+    """This person's practice scenarios, practice scores and work record."""
+    from . import teamcoach
+    s = S()
+    c = team.info(s.db)
+    role = c.get("job_role") or ("Owner or manager" if c.get("role") == "owner" else "Other")
+    return {"scenarios": teamcoach.scenarios_for(role), "practice": (s.db.get_setting(teamcoach.LOG, None) or [])[-10:],
+            "record": teamcoach.record(s.db)}
+
+
+@app.get("/api/kit")
+async def get_kit():
+    """This person's toolkit: their job's tools, the ones Roxxe built for them, the team's, and what Roxxe learned."""
+    from . import workkit
+    s = S()
+    c = team.info(s.db)
+    role = c.get("job_role") or ("Owner or manager" if c.get("role") == "owner" else "Other")
+    tools = workkit.all_tools(s.db, role)
+    return {"role": role, "tools": [{k: t.get(k) for k in ("name", "what", "ask", "source", "uses", "learned")} for t in tools],
+            "learned": workkit.learned(s.db), "stats": workkit.summary(s.db),
+            "cat_names": {k: v[0] for k, v in workkit.CATS.items()}}
+
+
+@app.post("/api/kit")
+async def kit_action(body: dict):
+    from . import workkit
+    s = S()
+    a = body.get("action")
+    if a == "make":
+        what = str(body.get("what") or "").strip()
+        if len(what) < 6:
+            raise HTTPException(400, "Say what the tool should do.")
+        t = workkit.make_tool(s.db, what, str(body.get("name") or "").strip() or None)
+        return {"ok": True, "name": t["name"]}
+    if a == "delete":
+        return {"ok": workkit.delete_tool(s.db, str(body.get("name") or ""))}
+    if a == "forget":
+        return {"ok": workkit.forget_rule(s.db, str(body.get("text") or ""))}
+    if a == "learn":
+        text = str(body.get("text") or "").strip()
+        if len(text) < 4:
+            raise HTTPException(400, "Write what Roxxe should always do.")
+        workkit.add_rule(s.db, text[:1].upper() + text[1:200])
+        return {"ok": True}
+    raise HTTPException(400, "Unknown action.")
 
 
 @app.delete("/api/team/{device_id}")
@@ -1386,6 +1810,10 @@ async def unpair():
 
 
 # ---- chat WebSocket ------------------------------------------------------------------------------------------------
+def _needs_seat(db) -> bool:
+    return team.needs_seat(db)
+
+
 @app.websocket("/ws")
 async def chat_ws(ws: WebSocket):
     if UI_HASH and not _valid_session(ws.cookies.get("click_session")):
@@ -1441,6 +1869,10 @@ async def chat_ws(ws: WebSocket):
                     if running:
                         await send({"type": "error", "message": "Still working on the last one. Press Stop first."})
                         continue
+                if kind == "send" and _needs_seat(s.db):  # nothing works until a seat code is typed in
+                    await send({"type": "token", "text": "Type your Roxxe seat code first: open the full chat and type it in. It starts with RXM or RXE, and it's on the page you got after buying on the Roxxe website (or ask your manager)."})
+                    await send({"type": "done", "source": "", "model": ""})
+                    continue
                 state = TurnState()
                 state.brief = bool(msg.get("brief"))  # the small Ask box: short answers
                 state.routine = bool(msg.get("routine"))  # a routine you set up (approved when you made it)
@@ -1475,6 +1907,8 @@ async def chat_ws(ws: WebSocket):
                             conversation_id=m.get("conversation_id"),
                             upload_ids=[int(u) for u in m.get("uploads", [])][:10],
                             incognito_key=ik, state=st)
+                        if not ik:
+                            asyncio.create_task(_rule_watch(s, send, live["question"], live["answer"]))
                     except asyncio.CancelledError:
                         await turn_send({"type": "done", "source": "", "model": "", "stopped": True})
                     except Exception as exc:  # noqa: BLE001

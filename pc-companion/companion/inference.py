@@ -26,7 +26,7 @@ def free_gb() -> float:
         return 99.0
 
 
-KEEP_ALIVE = "24h"  # keep the model loaded all day: reloading it after a break costs many seconds
+KEEP_ALIVE = "45m"  # rest.py unloads unused models sooner; this is only the backstop if Roxxe itself stops
 def _physical_cores() -> int:
     """The AI engine runs fastest with one thread per REAL core. Intel chips report twice as many
     (hyper-threading); using those extra threads makes answers slower, not faster. A 2018 i9 = 6."""
@@ -173,9 +173,8 @@ class Inference:
                 med = self.medium_model()
                 if med and not callmode.active():  # the mid-size model for facts and puzzles stays ready too
                     await c.post(f"{self.url}/api/generate", json={"model": med, "keep_alive": KEEP_ALIVE, "options": same})
-                smart = self.smart_model()
-                if smart and not callmode.active():  # keep the smart model ready too (both fit easily in memory)
-                    await c.post(f"{self.url}/api/generate", json={"model": smart, "keep_alive": KEEP_ALIVE, "options": same})
+                # the Smart model (about 6 GB) is no longer loaded ahead of time: it loads on its first question and
+                # leaves memory after 10 minutes without one (rest.py), so an idle Roxxe doesn't hold it all day
             if callmode.active():  # a call started while they were loading: out again
                 await asyncio.to_thread(self.call_mode, True)
         except Exception:  # noqa: BLE001 - Ollama not running yet; the first question will load it
@@ -244,8 +243,27 @@ class Inference:
         async with self._turn:  # light mode: one brain at a time, so it never takes more than its few cores
             return await self._chat(payload, emit)
 
+    def unload(self, models: list[str] | None = None) -> None:
+        """Take Roxxe's own models (or just these) out of memory. Blocking: run in a thread."""
+        mine = set(getattr(self, "_installed", set())) & ({str(v) for v in self.models.values()} | {
+            "qwen2.5-coder:3b", "qwen2.5:3b", "qwen3.5:4b", str(self.settings.get("code_model")), str(self.settings.get("big_model"))})
+        want = set(models) if models else mine
+        try:
+            for m in httpx.get(f"{self.url}/api/ps", timeout=5).json().get("models", []):
+                if m["name"] in want and (models or m["name"] in mine):
+                    httpx.post(f"{self.url}/api/generate", json={"model": m["name"], "keep_alive": 0}, timeout=120)
+        except Exception:  # noqa: BLE001
+            log.debug("couldn't unload", exc_info=True)
+
     async def _chat(self, payload: dict, emit: Callable[[dict], Awaitable[None]]) -> dict:
+        from . import rest
+
         role = payload.get("role")
+        warm = (payload.get("options") or {}).get("num_predict") == 1  # a warm-up read, not a question
+        if warm and rest.resting():
+            return {"model": "", "tool_calls": []}  # resting: don't load models back just to pre-read
+        if not warm:
+            rest.note_used(role)
         inst = getattr(self, "_installed", set())
         # code: a fast model, so programs and pages finish quickly. Measured on this Mac, a one-page app: Qwen2.5 3B
         # finished in 35 s; Qwen3.5 4B took 116 s and still hadn't finished. The coder version of the 3B is used when

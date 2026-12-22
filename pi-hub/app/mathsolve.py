@@ -337,11 +337,11 @@ def _rewrite(t: str, kind: str) -> dict | None:
 
 
 def _evaluate(t: str) -> dict | None:
-    sympy, _, _ = _sym()
-    t = _clean(t)
+    t = _clean(t)  # (checked before _sym(): loading the math engine takes seconds, and most messages aren't math)
     if not re.search(r"\d", t) or re.search(r"[a-wyz]{2,}", re.sub(r"\b(?:sqrt|sin|cos|tan|log|ln|pi|exp)\b", "", t,
                                                                     flags=re.I)):
         return None
+    sympy, _, _ = _sym()
     f = _parse(t)
     if f.free_symbols:
         return None

@@ -671,9 +671,17 @@ class MacPlatform(Platform):
         subprocess.run(["open", f"x-apple.systempreferences:com.apple.preference.security?{pane}"], capture_output=True)
 
     def request_permissions(self) -> None:
+        """macOS's own requests, only for what's missing. Accessibility first: when both pop up at the same moment,
+        macOS shows the Screen Recording one and quietly drops the Accessibility one."""
         try:
-            Quartz.CGRequestScreenCaptureAccess()
-            AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True})
+            access = self.screen_access()
+        except Exception:  # noqa: BLE001
+            access = {}
+        try:
+            if not access.get("read", False):
+                AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True})
+            if not access.get("screen", False):
+                Quartz.CGRequestScreenCaptureAccess()
         except Exception:  # noqa: BLE001
             pass
 

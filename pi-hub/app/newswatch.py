@@ -135,6 +135,8 @@ async def judge(items: list[dict], topic: str | None, model) -> list[dict]:
         return []
     for it in items:
         it["score"] = rule_score(it, topic)
+    if model is None:
+        return items
     try:
         about = (f"The person asked to follow: {topic}. A headline only matters if it's about that." if topic else
                  "The person wants only big general news (national/world events).")
@@ -197,7 +199,8 @@ class NewsWatch:
                 seen.add(_key(it["link"], it["title"]))
             if first or not fresh:
                 continue
-            await judge(fresh, topic, self.model)
+            with quiet.background():  # nobody at the Mac, or the models are resting: the rules alone
+                await judge(fresh, topic, None if quiet.calm() or quiet.resting() else self.model)
             bar = 8 if topic else 9
             for it in sorted(fresh, key=lambda x: -x.get("score", 0)):
                 if it.get("score", 0) >= bar:

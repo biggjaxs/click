@@ -71,6 +71,8 @@ class App:
         _screen_mod.HIDE_SELF = _hide_self
         self.files = FileService(self.settings)
         self.inference = Inference(self.settings, self.models)
+        from . import rest
+        rest.attach(self.inference)  # Roxxe rests (frees memory) when nobody uses it, and wakes when you come back
         from .engine import EngineManager
 
         self.engine = EngineManager(self.settings, config.config_dir())
@@ -167,6 +169,7 @@ class App:
         from .quickask import QuickAsk
 
         self.ask = QuickAsk(self.tile.url, self.settings["cursor"]["color"])
+        self.ask.on_spoken = self._after_spoken
         self.tile.typing_elsewhere = lambda: bool(self.ask and self.ask.isVisible())
         # your bots, as mini orbs floating around the big one
         from .botswarm import BotSwarm
@@ -188,6 +191,8 @@ class App:
         self.ask.stop_fn = self.stop_everything
         self.ask.keep_fn = lambda: bool(self.lesson.get("active"))
         self.bridge.heard.connect(self._on_heard)
+        self.bridge.talkNext.connect(self._talk_next)
+        self.talking = False  # a talk with Roxxe, like a phone call: it keeps listening after each answer
         from .wakeword import WakeWord
 
         self.wakeword = WakeWord(self, config.config_dir())
@@ -208,6 +213,10 @@ class App:
 
         self.recorder = Recorder(self)
         self.library = Library(self.settings.dir)
+        from .updater import Updater
+
+        self.updater = Updater(self.settings, self.notify)
+        self.bridge.quitNow.connect(self.quit)
         if not self.selftest and sys.platform == "darwin":
             self.screen.start_index()  # keep an up-to-date list of the Dock and menu bar items
         from .brain import Brain
@@ -284,11 +293,46 @@ class App:
 
         # The welcome shows the first time and once after each update (menu bar > Show the welcome again
         # brings it back any time). Otherwise Roxxe opens straight to the orb and Ask box.
-        if self.settings.get("welcome_version") != __version__ or not self.settings.get("setup_done") \
-                or not self._models_present():
-            self._onboard()
-        else:
-            self._normal_launch()
+        def go():
+            if self.settings.get("welcome_version") != __version__ or not self.settings.get("setup_done") \
+                    or not self._models_present():
+                self._onboard()
+            else:
+                self._normal_launch()
+        self._intro_then(go)
+        self._update_timer = QTimer()  # Software Update: a quiet daily look for a newer Roxxe
+        self._update_timer.timeout.connect(self.updater.maybe_check)
+        self._update_timer.start(3600 * 1000)
+        QTimer.singleShot(90000, self.updater.maybe_check)
+
+    def _intro_then(self, then) -> None:
+        """The start-up animation, the first time each new build opens (a fresh download or an update)."""
+        build = _this_build()
+        if self.settings.get("intro_seen_build") == build or os.environ.get("ROXXE_NO_INTRO"):
+            then()
+            return
+        self.settings.set("intro_seen_build", build)
+        from PySide6.QtCore import QPointF
+
+        from . import __version__
+        from .intro import show_intro
+
+        name = ""
+        try:
+            name = str(self.settings.get("user_name") or "").split()[0]
+        except Exception:  # noqa: BLE001
+            name = ""
+        first = not self.settings.get("onboarded")
+        line = ("Welcome to Roxxe" if first else
+                (f"Welcome back, {name}" if name else "Welcome back") + f" \u00b7 Roxxe {'.'.join(__version__.split('.')[:2])}")
+        target = None
+        try:
+            g = self.bubble.frameGeometry()
+            if g.width() > 0 and (g.x() or g.y()):
+                target = QPointF(g.center())
+        except Exception:  # noqa: BLE001
+            target = None
+        self._intro = show_intro(self.settings["cursor"]["color"], line, target, then)
 
     def _own_rects(self):
         """Where Roxxe's own windows are (in screen coordinates), so 'find' never points at them.
@@ -348,6 +392,29 @@ class App:
             self.fortune.watch()
             QTimer.singleShot(7000, self.fortune.show)
         QTimer.singleShot(2500, self._report_permissions)
+        QTimer.singleShot(3000, self._ask_for_seat)
+
+    def _ask_for_seat(self, tries: int = 0) -> None:
+        """No seat code yet (a new Roxxe, or one set up before codes existed): open the chat window on the code screen.
+        Everything already on this Mac stays; Roxxe just needs the code before it works."""
+        if self.selftest or not self.tile or not self.tile.url:
+            return
+        try:
+            import httpx
+
+            c = httpx.get(self.tile.url.rstrip("/") + "/api/company", timeout=1.5).json()
+        except Exception:  # noqa: BLE001  (the hub is still starting: look again shortly)
+            if tries < 10:
+                QTimer.singleShot(3000, lambda: self._ask_for_seat(tries + 1))
+            return
+        if c.get("your_name"):
+            self.settings.set("user_name", str(c["your_name"])[:60])  # the start-up animation says hello by name
+        if c.get("needs_seat"):
+            log.info("no seat code yet: opening the code screen")
+            if not self.tile.isVisible():
+                self.toggle_tile()
+            if self.ask:
+                self.ask.set_status("Type your Roxxe seat code to start (RXM or RXE).")
 
     def _report_permissions(self) -> None:
         problems = self.platform.check_permissions()
@@ -396,6 +463,7 @@ class App:
 
     def _open_full_chat(self) -> None:
         """Small chat -> Full chat: the same conversation opens there, even while the answer is still coming in."""
+        from . import rest as _rest; _rest.wake("you opened Roxxe")  # noqa: E702
         conv = getattr(self.ask, "conversation_id", None)
         self.ask.hide()
         if not self.tile.isVisible():
@@ -513,11 +581,10 @@ class App:
             access = {}
         if all(access.get(k, True) for k in ("screen", "read")):
             return
-        from . import __version__
-
-        if self.settings.get("permissions_asked") == __version__:
+        build = _this_build()
+        if self.settings.get("permissions_asked") == build:
             return
-        self.settings.set("permissions_asked", __version__)
+        self.settings.set("permissions_asked", build)
         self.platform.request_permissions()
 
     def _relaunch(self) -> None:
@@ -554,9 +621,7 @@ class App:
         from PySide6.QtWidgets import QMessageBox
 
         names = [n for _, n, _ in missing]
-        from . import __version__
-
-        seen_key = f"{__version__}:{','.join(sorted(k for k, _, _ in missing))}"
+        seen_key = f"{_this_build()}:{','.join(sorted(k for k, _, _ in missing))}"
         if self.settings.get("permission_box_seen") == seen_key:
             return  # already told you for this version: Settings > Mac permissions has it any time, no nagging
         self.settings.set("permission_box_seen", seen_key)
@@ -799,7 +864,8 @@ class App:
 
         view = SetupView()
         self.onboarding = Onboarding(self.settings["cursor"]["color"], view,
-                                     lambda: mac_permission_rows(self.platform))
+                                     lambda: mac_permission_rows(self.platform),
+                                     hub_url_fn=lambda: self.tile.url if self.tile else None)
         self.onboarding.show_cursor.connect(self.ghost.demo)
 
         def setup_done(ok: bool, message: str):
@@ -909,6 +975,7 @@ class App:
 
     def toggle_ask(self) -> None:
         """Clicking the orb opens the Ask panel (or the setup screen until Roxxe is ready)."""
+        from . import rest as _rest; _rest.wake("you opened Roxxe")  # noqa: E702
         if not self.settings.get("setup_done") and self.tile:
             self.toggle_tile()
             return
@@ -931,6 +998,7 @@ class App:
         self.ask.input.end(False)
 
     def toggle_tile(self) -> None:
+        from . import rest as _rest; _rest.wake("you opened Roxxe")  # noqa: E702
         if not self.tile:
             return
         if self.tile.isVisible():
@@ -1194,6 +1262,7 @@ class App:
     def stop_everything(self, from_pi: bool = False) -> None:
         """Stop: the lesson, any task Roxxe is doing, speaking and listening. (Timers and music you started
         keep going; say "stop the music" or "stop the focus timer" for those.)"""
+        self.talking = False  # a talk with Roxxe ends too
         calls = getattr(self, "calls", None)
         if calls is not None and calls.recording:  # Stop stops listening to a call too (what was heard is summarized)
             threading.Thread(target=calls.finish, name="click-call-finish", daemon=True).start()
@@ -1261,6 +1330,7 @@ class App:
     # ---- voice -------------------------------------------------------------------------------------------------------
     def talk(self) -> None:
         """Control + Space or the mic button: listen (again to stop). Everything stays on this Mac."""
+        from . import rest as _rest; _rest.wake("you opened Roxxe")  # noqa: E702
         import threading
 
         from .voice import stop_speaking
@@ -1318,9 +1388,46 @@ class App:
             text, err = "", str(exc)
         self.bridge.heard.emit(text, err)
 
+    # ---- talking with Roxxe like a phone call ("let's talk", "interview me about my company", "end the call") --------
+    TALK_START = __import__("re").compile(
+        r"\b(?:let'?s\s+(?:talk|chat|have\s+a\s+(?:call|chat))|talk\s+mode|(?:start|begin)\s+(?:a|the|my)\s+(?:call|talk|"
+        r"interview)|teach\s+(?:you|roxxe)\s+(?:about\s+)?(?:my|our|the)\s+(?:company|business)|interview\s+me)\b", 2)
+    TALK_END = __import__("re").compile(
+        r"\b(?:end|stop|finish|hang\s+up)\s+(?:the\s+|our\s+|this\s+)?(?:call|talk|interview)\b|^\s*(?:ok(?:ay)?\s+)?"
+        r"(?:bye|goodbye|that'?s\s+all(?:\s+for\s+now)?|talk\s+later)\b", 2)
+
+    def _after_spoken(self, answer: str) -> None:
+        if not self.talking:
+            return
+        import threading
+        import time as _t
+
+        from .voice import speaking
+
+        def wait():
+            end = _t.time() + 120
+            _t.sleep(0.3)
+            while speaking() and _t.time() < end and self.talking:
+                _t.sleep(0.2)
+            if self.talking:
+                self.bridge.talkNext.emit()
+        threading.Thread(target=wait, daemon=True).start()
+
+    def _talk_next(self) -> None:
+        if self.talking and not self.voice.recording and not (self.ask and self.ask.busy):
+            self.talk()
+
     def _on_heard(self, text: str, err: str) -> None:
         from .voice import lesson_command
 
+        if self.talking and not err and not text:
+            self.talking = False  # nobody answered: the talk ends quietly
+            self.ask.set_listening(False, "Talk ended. Press the mic to talk again.")
+            return
+        if text and self.TALK_END.search(text):
+            self.talking = False
+        elif text and self.TALK_START.search(text) and not getattr(self, "_text_only", False):
+            self.talking = True  # Roxxe keeps listening after each answer until "end the call"
         if err:
             self.ask.set_listening(False, f"Couldn't hear you: {err}")
             return
@@ -1936,8 +2043,16 @@ end tell"""
 
     async def skills_library(self, p):
         op = p.get("op")
-        if op == "find":
+        if op in ("find", "get"):
             return {"skill": self.library.find(str(p.get("query", "")))}
+        if op == "save":  # a workflow the manager shared with the team (just steps, never code)
+            from .recorder import clean_step
+
+            steps = [s for s in (clean_step(x) for x in (p.get("steps") or []) if isinstance(x, dict)) if s]
+            if not steps or not str(p.get("name") or "").strip():
+                return {"saved": False}
+            self.library.save(str(p["name"])[:60], steps[:30], "team")
+            return {"saved": True}
         if op == "delete":
             return {"deleted": self.library.delete(str(p.get("name", "")))}
         if op == "export":
@@ -2008,6 +2123,44 @@ end tell"""
         from .pagecheck import check
 
         return await check(str(p.get("html") or ""))
+
+    async def app_about(self, p):
+        """Settings > General > About: version, build, Mac permissions and Software Update."""
+        from . import __version__
+
+        try:
+            access = await asyncio.to_thread(self.platform.all_access)
+        except Exception:  # noqa: BLE001
+            access = {}
+        names = {k: n for k, n, _ in self.PERMISSIONS}
+        mac = ""
+        try:
+            import platform as _pf
+
+            mac = _pf.mac_ver()[0]
+        except Exception:  # noqa: BLE001
+            pass
+        upd = self.updater.view()
+        return {"version": __version__, "build": str(upd["current"].get("build") or "local"),
+                "build_id": _this_build()[:12], "macos": mac, "permissions": {names.get(k, k): bool(v) for k, v in access.items()
+                                                                            if k in names},
+                "update": upd}
+
+    async def app_update(self, p):
+        op = p.get("op")
+        if op == "auto":
+            self.settings.set("auto_update_check", bool(p.get("on", True)))
+            return self.updater.view()
+        if op == "install":
+            return self.updater.install(lambda: self.bridge.quitNow.emit())
+        return await asyncio.to_thread(self.updater.check)
+
+    async def mac_read_site(self, p):
+        """Company Brain: the company's website as a browser shows it (sites built as JavaScript apps have no words
+        until the page runs). {"pages": [{"url", "title", "html"}]}"""
+        from .pagereader import read_site
+
+        return {"pages": await read_site(str(p.get("url") or ""), int(p.get("limit") or 40), list(p.get("also") or []))}
 
     async def mac_permissions(self, p):
         """Settings > Mac permissions: is each permission Roxxe uses really on? With "open": open that page;
@@ -2109,6 +2262,15 @@ end tell"""
 
 
 _INSTANCE = "app.roxxe.assistant.instance"
+
+
+def _this_build() -> str:
+    """This exact build of Roxxe (many builds share one version number), so "once per update" really is per update."""
+    me = _bundle_path()
+    if me:
+        return _build_id(me)
+    from . import __version__
+    return __version__
 
 
 def _bundle_path():
@@ -2226,6 +2388,21 @@ def _reset_old_permissions() -> None:
     marker.write_text("done")
 
 
+def _build_id(app) -> str:
+    """This exact build (not just its version number: several builds can share one, and each must get stamped)."""
+    import subprocess
+
+    try:
+        r = subprocess.run(["codesign", "-dvvv", str(app)], capture_output=True, text=True, timeout=30)
+        for line in (r.stderr + r.stdout).splitlines():
+            if line.startswith("CDHash="):
+                return line.split("=", 1)[1].strip()
+    except Exception:  # noqa: BLE001
+        pass
+    from . import __version__
+    return __version__
+
+
 def _finish_install() -> None:
     """Running from Applications but not yet stamped with this Mac's signature (a fresh download):
     make a stamped copy, swap it in after Roxxe quits, and reopen. Takes a few seconds, once per update."""
@@ -2239,12 +2416,11 @@ def _finish_install() -> None:
 
     if Signer.signed_by_us(me):
         return
-    from . import __version__
-
     tried = config.config_dir() / "install-attempt"
-    if tried.exists() and tried.read_text().strip() == __version__:
-        return  # already tried for this version (e.g. the password box was cancelled): never nag or loop
-    tried.write_text(__version__)
+    build = _build_id(me)
+    if tried.exists() and tried.read_text().strip() == build:
+        return  # already tried for this exact build: never loop
+    tried.write_text(build)
     staging = me.with_name(".Roxxe-installing.app")
     try:
         subprocess.run(["chmod", "-R", "u+w", str(staging)], timeout=60, capture_output=True)
@@ -2447,6 +2623,11 @@ def main() -> int:
         from .pagecheck import main as try_page
 
         try_page(sys.argv[sys.argv.index("--pagecheck") + 1])
+        return 0
+    if "--pageread" in sys.argv:  # reads a website as a browser shows it, out of sight (see pagereader.py)
+        from .pagereader import main as read_pages
+
+        read_pages(sys.argv[sys.argv.index("--pageread") + 1:])
         return 0
     if "--selftest-sign" in sys.argv:  # build check: can this Mac stamp Roxxe with its own signature?
         from .selfsign import selftest

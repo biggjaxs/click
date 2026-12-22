@@ -407,6 +407,7 @@ class QuickAsk(QWidget):
 
     def stop_all(self):
         """The Stop button: stop the answer AND whatever Roxxe is doing on this computer."""
+        self._voice_turn = False  # (and a talk with Roxxe doesn't start listening again)
         self.link.send({"type": "stop"})
         try:
             self.stop_fn()
@@ -581,6 +582,9 @@ class QuickAsk(QWidget):
                 from .voice import speak as say_it
 
                 say_it(answer)  # you asked out loud: Roxxe answers out loud
+                cb = getattr(self, "on_spoken", None)
+                if cb and self._voice_turn:
+                    cb(answer)  # a talk with Roxxe: it listens again once it has finished speaking
             self._voice_turn = False
 
 

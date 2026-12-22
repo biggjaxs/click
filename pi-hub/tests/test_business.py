@@ -24,7 +24,10 @@ def test_hidden_features_are_caught_and_work_ones_are_not(db):
                       "find 20 youtubers who make fitness videos": "youtubers",
                       "what was the link i copied": "history"}.items():
         assert business.which(text) == key, text
+        assert business.gate(db, text) is None, text  # every feature is on by default
+        business.set_extra(db, key, False)  # the owner can switch one off
         assert "turned off in Roxxe for Business" in business.gate(db, text)[0], text
+        business.set_extra(db, key, True)
     for text in ["play the training video", "write an email to my team about friday", "summarize this pdf",
                  "remind me to call the supplier at 3", "make a spreadsheet of my invoices", "what's on my screen",
                  "start my AI license", "turn off the music", "open safari"]:
@@ -32,7 +35,9 @@ def test_hidden_features_are_caught_and_work_ones_are_not(db):
 
 
 def test_switches_bring_features_back(db):
-    assert business.hidden(db) == list(business.HIDDEN)
+    assert business.hidden(db) == []  # all on by default
+    business.gate(db, "turn off the music feature")
+    assert business.hidden(db) == ["music"] and business.gate(db, "play drake")
     msg, changed = business.gate(db, "turn on the music feature")
     assert changed and "Music is on" in msg
     assert business.gate(db, "play drake") is None
@@ -43,7 +48,7 @@ def test_switches_bring_features_back(db):
     assert business.hidden(db) == [] and business.gate(db, "draw a cat") is None
     assert business.patterns(db) == []
     business.gate(db, "turn on business mode")
-    assert business.patterns(db)
+    assert business.patterns(db) == [business.HIDDEN["music"][2]]
 
 
 # ------------------------------------------------------------------------------------------- company and licenses
@@ -208,14 +213,14 @@ def test_journey_to_ai_certified_business(tmp_path):
     owner = _db(tmp_path, "j")
     c = team.setup_owner(owner, "Sweet Crumbs", "Maya")
     j = team.journey(owner)
-    assert [s["key"] for s in j["steps"]] == ["setup", "call", "owner", "invite", "team"] and not j["certified"]
+    assert [s["key"] for s in j["steps"]] == ["setup", "call", "invite", "team"] and not j["certified"]
     team.confirm_call(owner, team.call_code(c["join_code"]))
     now = time.time()
     lic = {"number": "n", "issued": now, "expires": now + 300 * 86400, "quiz": 9, "practical": 10}
     owner.set_setting(ailicense.KEY, {"license": {"name": "Maya", **lic}})
     assert not team.journey(owner)["certified"]  # nobody invited yet
     _, joined = team.owner_join(owner, "1.1.1.1", {"code": c["join_code"], "name": "Sam"})
-    assert team.journey(owner)["steps"][-1]["note"] == "1 of 2 licensed"
+    assert team.journey(owner)["steps"][-1]["note"] == "0 of 1 licensed"  # managers don't take the course
     team.owner_report(owner, "Bearer " + joined["token"], {"device_id": joined["device_id"], "progress": {"license": lic}})
     j = team.journey(owner)
     assert j["certified"] and j["certified_number"].startswith("RXB-")

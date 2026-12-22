@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import asyncio
+import threading
+import time
 import logging
 import random
 import re
@@ -143,6 +146,28 @@ def load(folder: Path | None = None) -> list[dict]:
             p["file"] = f.name
             out.append(p)
     return out
+
+
+_known: list[dict] | None = None   # the plugins as last read
+_reader: threading.Thread | None = None
+
+
+async def current(wait: float = 0.4) -> list[dict]:
+    """The plugins, never making a message wait. After an update macOS holds every look into Documents until the person
+    answers its "Roxxe would like to access..." box (Dec 21: every question hung until then), so the folder is read on
+    its own thread, one read at a time; until it answers, the last known list (or the built-in ones) is used."""
+    global _reader
+
+    def read():
+        global _known
+        _known = load()
+    if _reader is None or not _reader.is_alive():
+        _reader = threading.Thread(target=read, name="plugins", daemon=True)
+        _reader.start()
+    end = time.monotonic() + wait
+    while _reader.is_alive() and time.monotonic() < end:
+        await asyncio.sleep(0.005)
+    return _known if _known is not None else [p for p in (_check(dict(b), "built-in") for b in BUILT_IN) if p]
 
 
 def match(text: str, plugins: list[dict], off: set[str]) -> tuple[dict, str] | None:

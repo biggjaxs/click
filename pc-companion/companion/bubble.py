@@ -26,9 +26,10 @@ QUIET_S = float(os.environ.get("ROXXE_TUCK_S", "30"))  # quiet seconds before it
 PEEK_PX = 24       # how much of it still shows when it's tucked away (so you always know where it is)
 PEEK_OPACITY = 0.6
 FRAME_MS = 10      # 100 frames a second while it's moving or the mouse is on it
-CALM_MS = 33       # ~30 while it just floats there: it drifts so slowly it looks the same, for a third of the work
-TUCKED_MS = 66     # ~15 while it's tucked away
-CALL_MS = 200      # 5 during a call (callmode.py): the call needs the Mac more
+CALM_MS = 66       # ~15 while it just floats there: it drifts so slowly it looks the same (every frame is drawn
+                   # by Python: at 30 a second the resting orb alone took about 40% of a core on the 2018 MacBook Pro)
+TUCKED_MS = 250    # 4 while it's tucked into the wall (only a sliver shows)
+CALL_MS = 500      # 2 during a call, when the Mac is hot or while you're away from the Mac (callmode.calm())
 HOLD_S = 3.0       # hold the orb still this long (seconds) and Roxxe listens; let go and it answers in text
 DRAG_START_PX = 4  # a press that moves further than this is a drag, not a click
 CORNER_PX = 48     # the mouse this close to the corner pulls it back out

@@ -21,7 +21,9 @@ log = logging.getLogger("click.callmode")
 THREADS = 2          # processor cores the AI may use during a call (of 6 on this Mac)
 HOT_LIMIT = 70       # macOS runs the processor below this % of its speed: it's too hot, so Roxxe goes light too
 # listening that isn't a call: Siri, dictation, the Mac's own speech service
-_NOT_CALLS = re.compile(r"corespeech|siri|dictation|speechrecognition|assistant|audiomxd|roxxe", re.I)
+# (and dictation apps people speak into all day: Wispr Flow, Superwhisper, MacWhisper, Aqua Voice, Dragon, Talon...)
+_NOT_CALLS = re.compile(r"corespeech|siri|dictation|speechrecognition|assistant|audiomxd|roxxe|wispr|whisper|aqua\.?voice|"
+                        r"voiceink|dragon|talon|willow|voicetype|letterly|spokenly|typeless", re.I)
 
 _on = False
 
@@ -33,14 +35,40 @@ def active() -> bool:
 _hot = False  # the Mac is too hot: background extras rest, but answers keep their speed (see calls._stay_light)
 
 
+_speed = 100   # how fast macOS lets the processor run right now, in % (checked every half minute)
+SLOW_LIMIT = 45  # below this the bigger everyday model writes 2-3 words a second: the small one answers instead
+
+
+def set_speed(pct: int) -> None:
+    global _speed
+    _speed = int(pct)
+
+
+def slow() -> bool:
+    return _speed < SLOW_LIMIT
+
+
 def set_hot(on: bool) -> None:
     global _hot
     _hot = bool(on)
 
 
+_away = False
+
+
+def set_away(on: bool) -> None:
+    """No mouse or keyboard for a few minutes (rest.py): background extras rest and the orb barely draws."""
+    global _away
+    _away = bool(on)
+
+
+def away() -> bool:
+    return _away
+
+
 def calm() -> bool:
-    """True when Roxxe should do nothing extra in the background: a call is on or the Mac is too hot."""
-    return _on or _hot
+    """True when Roxxe should do nothing extra in the background: a call is on, the Mac is too hot, or you're away."""
+    return _on or _hot or _away
 
 
 def set_active(on: bool) -> None:
@@ -138,4 +166,5 @@ def speed_limit() -> int:
 
 def too_hot() -> str | None:
     n = speed_limit()
+    set_speed(n)
     return f"the Mac is too hot: it runs at {n}% speed" if n < HOT_LIMIT else None
