@@ -68,3 +68,14 @@ def test_any_rate_becomes_16k():
     out = mic.to_16k(tone, 48000)
     assert out.shape == (800, 1) and out.dtype == np.int16 and np.abs(out).max() > 7000
     assert mic.to_16k(tone[:800], 16000).shape == (800, 1)
+
+
+def test_each_piece_of_sound_is_its_own_copy():
+    """The mic library hands over the same buffer every time: keeping it without a copy turns a recording into one
+    tiny slice repeated (loud, but no words)."""
+    buf = np.zeros((800, 1), dtype=np.int16)
+    kept = []
+    for v in (1, 2, 3):
+        buf[:] = v
+        kept.append(mic.to_16k(buf, 16000))
+    assert [int(k[0, 0]) for k in kept] == [1, 2, 3]

@@ -110,7 +110,7 @@ def to_16k(chunk, rate: int):
 
     a = chunk.reshape(-1)
     if rate == RATE or not len(a):
-        return a.reshape(-1, 1)
+        return a.reshape(-1, 1).copy()  # a copy: the mic library reuses its buffer for the next piece of sound
     n = max(1, int(round(len(a) * RATE / rate)))
     out = np.interp(np.linspace(0, len(a) - 1, n), np.arange(len(a)), a.astype(np.float32))
     return out.astype(np.int16).reshape(-1, 1)
