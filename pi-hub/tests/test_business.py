@@ -193,28 +193,12 @@ def test_wifi_finds_the_owner(tmp_path):
     assert asyncio.run(go()).endswith(f":{team.TEAM_PORT}")
 
 
-# ------------------------------------------------------------------- the owner's journey and the kickoff call
-def test_call_code_matches_the_founders_tool(tmp_path):
-    import importlib.util
-    from pathlib import Path
-
-    spec = importlib.util.spec_from_file_location("cc", Path(__file__).resolve().parents[2] / "tools" / "call_code.py")
-    cc = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cc)
-    owner = _db(tmp_path, "cc")
-    c = team.setup_owner(owner, "Sweet Crumbs", "Maya")
-    assert cc.call_code(c["join_code"]) == team.call_code(c["join_code"]) and len(team.call_code("X")) == 6
-    assert not team.confirm_call(owner, "WRONG1")[0]
-    assert team.confirm_call(owner, cc.call_code(c["join_code"]).lower())[0]
-    assert team.call_state(owner)["done"]
-
-
+# ------------------------------------------------------------------- the owner's journey
 def test_journey_to_ai_certified_business(tmp_path):
     owner = _db(tmp_path, "j")
     c = team.setup_owner(owner, "Sweet Crumbs", "Maya")
     j = team.journey(owner)
-    assert [s["key"] for s in j["steps"]] == ["setup", "call", "invite", "team"] and not j["certified"]
-    team.confirm_call(owner, team.call_code(c["join_code"]))
+    assert [s["key"] for s in j["steps"]] == ["setup", "invite", "team"] and not j["certified"]
     now = time.time()
     lic = {"number": "n", "issued": now, "expires": now + 300 * 86400, "quiz": 9, "practical": 10}
     owner.set_setting(ailicense.KEY, {"license": {"name": "Maya", **lic}})
@@ -229,10 +213,3 @@ def test_journey_to_ai_certified_business(tmp_path):
     assert not team.journey(owner)["certified"]  # a new person: certified again once they're licensed
 
 
-def test_booking_link_only_https(db, monkeypatch):
-    monkeypatch.delenv("ROXXE_BOOKING_URL", raising=False)
-    assert team.booking_url(db) == ""
-    db.set_setting("booking_url", "javascript:alert(1)")
-    assert team.booking_url(db) == ""
-    db.set_setting("booking_url", "https://cal.example.com/roxxe-kickoff")
-    assert team.booking_url(db) == "https://cal.example.com/roxxe-kickoff"

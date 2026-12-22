@@ -1416,19 +1416,9 @@ async function renderAcademy(content) {
 
   if (c.role === "owner") {
     const j = c.journey;
-    const codeIn = el("input", { class: "input", placeholder: "Call code", maxlength: "8", style: "max-width:140px" });
-    const callBox = j.steps.find(x => x.key === "call").done ? null : el("div", { class: "row" },
-      el("button", { class: "btn primary", text: "Book your call", onclick: async () => {
-        const r = await api("/api/company/book", { method: "POST" });
-        if (!r.ok) return toast(r.message, 6000);
-        if (!r.opened) window.open(r.url, "_blank");
-        toast("Booking page opened. Pick a time that works for you.", 5000, "check"); openPanel("academy"); } }),
-      codeIn, el("button", { class: "btn", text: "Enter call code", onclick: async () => {
-        try { const r = await api("/api/company/call", { method: "POST", body: { code: codeIn.value } }); toast(r.message, 4000, "check"); openPanel("academy"); }
-        catch (e) { toast(e.message, 6000); } } }));
     const steps = el("ol", { class: "journey" }, ...j.steps.map(st => el("li", { class: st.done ? "done" : "" },
       el("span", { class: "tick", text: st.done ? "\u2713" : "" }), el("div", {}, el("b", { text: st.title }),
-        st.note ? el("div", { class: "help", text: st.note }) : null, st.key === "call" ? callBox : null,
+        st.note ? el("div", { class: "help", text: st.note }) : null,
         st.key === "owner" && !st.done && action ? el("button", { class: "btn", text: action[0], onclick: () => sendNow(action[1]) }) : null,
         st.key === "invite" && !c.seat ? el("div", { class: "code-box small", text: c.join_code }) : null))));
     const road = el("div", { class: "home-card journey-card" + (j.certified ? " certified" : "") },

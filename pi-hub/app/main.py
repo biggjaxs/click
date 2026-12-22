@@ -631,7 +631,7 @@ async def get_company():
     out = {**team.public(s.db), "progress": p, "status": key, "status_words": words,
            "has_license_file": team.license_file(s.db) is not None, "needs_seat": team.needs_seat(s.db)}
     if out.get("role") == "owner":
-        out["journey"] = team.journey(s.db)  # the owner's checklist: kickoff call, licenses, AI-Certified Business
+        out["journey"] = team.journey(s.db)  # the owner's checklist: team and licenses, AI-Certified Business
     return out
 
 
@@ -668,33 +668,6 @@ async def hub_phone(body: dict):
         return {"ok": True}
     await s.team_server.ensure()
     return hub.phone_pin(s.db)
-
-
-@app.post("/api/company/book")
-async def company_book():
-    """Open the founder's booking page for the one-hour kickoff call, and remember it was booked."""
-    s = S()
-    url = team.booking_url(s.db)
-    if not url:
-        return {"ok": False, "message": "Your booking link is on its way: you'll get it by email when you sign up."}
-    opened = False
-    try:
-        res = await s.link.request("skills", "run", {"plan": [{"skill": "open_url", "url": url}],
-                                                     "summary": "Book your kickoff call", "preapproved": True}, timeout=20)
-        opened = bool(res.get("steps"))
-    except Exception:  # noqa: BLE001
-        pass
-    team.mark_call_booked(s.db)
-    return {"ok": True, "opened": opened, "url": url}
-
-
-@app.post("/api/company/call")
-async def company_call(body: dict):
-    s = S()
-    ok, msg = team.confirm_call(s.db, str(body.get("code", "")))
-    if not ok:
-        raise HTTPException(400, msg)
-    return {**(await get_company()), "message": msg}
 
 
 @app.post("/api/company/certificate")

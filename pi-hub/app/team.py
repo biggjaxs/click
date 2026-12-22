@@ -719,47 +719,6 @@ async def loop(services) -> None:
         await asyncio.sleep(10)
 
 
-# ------------------------------------------------------------------------- the owner's journey and the kickoff call
-# Every company gets a one-hour kickoff call with the Roxxe founder: their AI plan, a live demo on their own work and
-# their questions. The owner books it from the Academy; at the end of the call the founder gives them a call code
-# (tools/call_code.py makes it from the company's join code), which marks the call done.
-import os  # noqa: E402
-
-CALL_MINUTES = 60
-
-
-def booking_url(db) -> str:
-    """Where owners book the call (the founder's scheduling page). Set with ROXXE_BOOKING_URL or the
-    'booking_url' setting; until then the Academy says the link will be sent."""
-    url = os.environ.get("ROXXE_BOOKING_URL") or db.get_setting("booking_url", "") or ""
-    return url if re.match(r"^https://\S+$", url) else ""
-
-
-def call_code(join_code: str) -> str:
-    """The code the founder reads out at the end of the call (6 easy letters/numbers)."""
-    h = hashlib.sha256(("roxxe-kickoff|" + normalize(join_code)).encode()).digest()
-    return "".join(_ALPHABET[b % len(_ALPHABET)] for b in h[:6])
-
-
-def call_state(db) -> dict:
-    return dict(info(db).get("call") or {})
-
-
-def mark_call_booked(db) -> None:
-    c = info(db)
-    c["call"] = {**(c.get("call") or {}), "booked": time.time()}
-    _save(db, c)
-
-
-def confirm_call(db, code: str) -> tuple[bool, str]:
-    c = info(db)
-    if c.get("role") != "owner":
-        return False, "Only the owner's Roxxe records the kickoff call."
-    if not hmac.compare_digest(normalize(code), call_code(c["join_code"])):
-        return False, "That call code isn't right. It's the 6-character code you get at the end of your call."
-    c["call"] = {**(c.get("call") or {}), "done": time.time()}
-    _save(db, c)
-    return True, "Kickoff call done. \u2713"
 
 
 def journey(db) -> dict:
@@ -769,12 +728,8 @@ def journey(db) -> dict:
     people = view["people"]
     staff = [p for p in people if not p.get("you")]
     licensed = [p for p in staff if p["status"] in ("licensed", "expiring")]  # managers don't take the course
-    call = c.get("call") or {}
     steps = [
         {"key": "setup", "title": "Set up your company", "done": True},
-        {"key": "call", "title": f"Your {CALL_MINUTES}-minute kickoff call", "done": bool(call.get("done")),
-         "note": "Booked. Enter your call code at the end of the call." if call.get("booked") and not call.get("done")
-         else "Your AI plan, a live demo on your own work, and your questions."},
         {"key": "invite", "title": "Invite your team", "done": bool(staff),
          "note": f"{len(staff)} joined" if staff else ("Give each person their RXE seat code from your codes page"
                                                        if c.get("seat") else "Share your join code")},
@@ -790,7 +745,7 @@ def journey(db) -> dict:
         c.pop("certified_at", None)  # someone's license lapsed or a new person joined: certified again once they're done
         _save(db, c)
     return {"steps": steps, "certified": certified, "certified_at": c.get("certified_at"),
-            "certified_number": c.get("certified_number"), "booking_url": booking_url(db),
+            "certified_number": c.get("certified_number"),
             "licensed": len(licensed), "people": len(staff)}
 
 

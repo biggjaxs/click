@@ -227,12 +227,10 @@ Honest limits:
 
 ## Roxxe for Business: built for owners and employees (Dec 20, branch feature/ai-license, not in a release yet)
 
-- **Owner ("My Company")**: a checklist to AI-Certified Business: set up, the 60-minute kickoff call with the founder,
+- **Owner ("My Company")**: a checklist to AI-Certified Business: set up,
   their own license, invite the team, everyone licensed. Then "Get your certificate" (company certificate in
   Documents/Roxxe, numbered RXB-...). Certification drops when a license lapses or a new person joins.
-- **Kickoff call**: "Book your call" opens the founder's booking page. **The booking link isn't set yet**: set
-  ROXXE_BOOKING_URL (or the `booking_url` setting) to an https link; until then owners see "your link is on its way".
-  At the end of the call the founder reads out the call code: `python3 tools/call_code.py <JOIN-CODE>`.
+- **Kickoff call**: removed Dec 22 at the owner's request (step, booking button, call code and tools/call_code.py).
 - **Employee ("My Training")**: the license first, then an AI toolkit of ready-made requests for their job (sales,
   admin, customer service, marketing, operations, owner).
 - **Chat welcome screen**: "<Company>'s private AI. Nothing leaves this computer.", buttons for the person (start or
