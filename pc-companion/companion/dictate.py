@@ -157,6 +157,7 @@ class Recorder:
 
     def start(self) -> None:
         self.chunks, self.levels, self.error, self._on = [], [], "", True
+        self.peak_db = -120.0
         self._thread = threading.Thread(target=self._run, name="roxxe-dictate-mic", daemon=True)
         self._thread.start()
 
@@ -170,6 +171,7 @@ class Recorder:
             db = 20 * math.log10(max(rms, 1e-6))
             self.level = max(0.0, min(1.0, (db + 52) / 40))
             self.levels.append(self.level)
+            self.peak_db = max(getattr(self, "peak_db", -120.0), db)
 
         t0 = time.time()
         try:
@@ -409,6 +411,7 @@ class DictationPill(QWidget):
             self._temp = True
             self.show()
         self._down_at = now
+        log.info("dictation: listening (key down)")
         self.start()                       # listening starts the moment the key goes down
 
     def key_up(self) -> None:
@@ -426,6 +429,7 @@ class DictationPill(QWidget):
         """Only one quick press: nothing to type (hold the key to talk, or double-press for hands-free)."""
         if self._await_second and self.state == "listening" and not self.hands_free:
             self._await_second = False
+            log.info("dictation: cancelled (the key was only tapped once)")
             self.rec.cancel()
             self.notify_hint()
 
@@ -433,6 +437,7 @@ class DictationPill(QWidget):
         """Stop listening without a message (the key was part of another shortcut, or only tapped once)."""
         if self.state != "listening":
             return
+        log.info("dictation: cancelled (another key was pressed with it)")
         self.rec.cancel()
         self.state, self.message = "done", ""
         self._back_to_idle()
@@ -455,6 +460,7 @@ class DictationPill(QWidget):
     def cancel(self) -> None:
         if self.state != "listening":
             return
+        log.info("dictation: cancelled (Esc, Stop or the x)")
         self.rec.cancel()
         self._show("done", "Cancelled")
 
@@ -509,6 +515,7 @@ class DictationPill(QWidget):
 
     def stop(self) -> None:
         self.rec.halt()
+        log.info("dictation: stopped after %.1fs (hands-free: %s)", len(self.rec.chunks) * 0.05, self.hands_free)
         if self.rec.error:
             return self._show("error", self.rec.error)
         if not self.rec.chunks or len(self.rec.chunks) * 800 < 16000 * 0.4:
@@ -536,8 +543,13 @@ class DictationPill(QWidget):
                 return
             raw = " ".join(self._parts).strip()
             t1 = time.monotonic()
+            secs, peak = len(self.rec.chunks) * 0.05, getattr(self.rec, "peak_db", -120.0)
+            log.info("dictation heard %.1fs of sound, loudest %.0f dB, %d words", secs, peak, len(raw.split()))
             if not raw:
-                self._done.emit("done", "Didn't catch anything")
+                if peak < -85:   # pure silence: macOS gave Roxxe no sound at all
+                    self._done.emit("error", "No sound from the mic. Check System Settings \u203a Sound \u203a Input")
+                else:
+                    self._done.emit("done", "Didn't catch anything")
                 return
             text, how = raw, "plain"
             url = (self.hub_url_fn() or "").rstrip("/")

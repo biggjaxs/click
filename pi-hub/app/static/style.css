@@ -2591,3 +2591,54 @@ html body .tl-build .input.input, html body.tile .tl-build .input.input { flex: 
 /* Settings > Side Menu: pages you switch off really leave the menu (an older rule forced every item to show) */
 html body .sidebar .nav-btn.user-hidden, html body.tile .sidebar .nav-btn.user-hidden,
 html body.tile aside.sidebar nav.side-nav .nav-btn.user-hidden { display: none !important; }
+
+/* ---------- AI tools: the built-in tool screens (pages.js TOOL_VIEWS) ---------- */
+.tt-back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 14px; font-size: 13px; }
+.tt-head { display: flex; align-items: center; gap: 14px; margin: 0 0 20px; }
+.tt-head h3 { margin: 0 0 2px; font-size: 19px; font-weight: 650; }
+.tt-head p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.tt-body { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
+.tt-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tt-field > span, .tt-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.tt-field > small { color: var(--muted); font-size: 12px; }
+.tt-body .input { width: 100%; box-sizing: border-box; }
+.tt-area { resize: vertical; min-height: 84px; line-height: 1.5; font: inherit; }
+.tt-out { min-height: 120px; }
+.tt-go { display: flex; gap: 8px; }
+.tt-result { display: flex; flex-direction: column; gap: 8px; }
+.tt-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tt-note { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.tt-muted { color: var(--muted); }
+.tt-src { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 12.5px; color: var(--muted); }
+.tt-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tt-rows { display: flex; flex-direction: column; gap: 8px; }
+.tt-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 110px 32px; gap: 8px; align-items: center; }
+.tt-row .icon-btn { width: 32px; height: 32px; display: grid; place-items: center; }
+.tt-body .input.n { text-align: right; }
+.tt-add { align-self: flex-start; font-size: 13px; }
+.tt-total { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.tt-total span { color: var(--muted); font-size: 13px; }
+.tt-total b { font-size: 20px; font-weight: 650; }
+.tt-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 34px 16px;
+  border: 1.5px dashed var(--border); border-radius: 16px; cursor: pointer; text-align: center; transition: border-color .15s, background-color .15s; }
+.tt-drop svg { width: 22px; height: 22px; opacity: .7; }
+.tt-drop small { color: var(--muted); }
+.tt-drop:hover, .tt-drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.tt-drop.busy { opacity: .7; pointer-events: none; }
+.tt-files { display: flex; flex-direction: column; gap: 8px; }
+.tt-file { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.tt-file .tl-text { flex: 1 1 auto; min-width: 0; }
+.tt-file .tl-text b, .tt-file .tl-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-file .tl-text small { color: var(--muted); font-size: 12px; }
+.tt-tasks { display: flex; flex-direction: column; gap: 8px; }
+.tt-task { display: grid; grid-template-columns: 18px minmax(0, 1fr) 130px; gap: 10px; align-items: center; }
+.tt-mail { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; margin: 0 0 8px; }
+.tt-mail.junk { opacity: .65; }
+.tt-mail-top { display: flex; justify-content: space-between; gap: 10px; }
+.tt-mail-top small { color: var(--muted); white-space: nowrap; }
+.tt-mail-subj { font-size: 13.5px; }
+.tt-mail .tt-actions { margin-top: 6px; }
+@media (max-width: 620px) { .tt-grid2 { grid-template-columns: 1fr; } .tt-row { grid-template-columns: minmax(0, 1fr) 56px 84px 28px; } }
+.tt-row-head { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: -6px; }
+.tt-row-head .n { text-align: right; padding-right: 12px; }
+.tt-narrow { max-width: 160px; }

@@ -1217,6 +1217,92 @@ async def get_coach():
             "record": teamcoach.record(s.db)}
 
 
+# ---- built-in AI tools (aitools.py): drafts and files only; nothing is sent by itself
+def _tool_err(exc: Exception):
+    raise HTTPException(400, str(exc) or "That didn't work. Try again.")
+
+
+@app.post("/api/tools/{name}")
+async def ai_tool(name: str, body: dict):
+    from . import aitools, connectors, workkit
+    s = S()
+    o, db = s.orchestrator, s.db
+    try:
+        if name == "reply":
+            r = await aitools.customer_reply(o, db, str(body.get("message") or ""), str(body.get("tone") or "friendly"))
+        elif name == "review":
+            r = await aitools.review_reply(o, db, str(body.get("review") or ""), int(body.get("stars") or 0))
+        elif name == "quote":
+            r = aitools.quote(db, str(body.get("customer") or "")[:80], list(body.get("items") or [])[:40],
+                              str(body.get("notes") or ""), float(body.get("tax") or 0))
+        elif name == "receipt":
+            import base64
+            import tempfile
+            data = str(body.get("image") or "")
+            data = data.split(",", 1)[1] if data.startswith("data:") else data
+            raw = base64.b64decode(data or b"", validate=False)
+            if len(raw) < 200:
+                raise ValueError("Choose a photo or screenshot of the receipt.")
+            if len(raw) > 25_000_000:
+                raise ValueError("That picture is too big (25 MB at most).")
+            suffix = "." + (str(body.get("ext") or "jpg").lower().strip(".")[:5] or "jpg")
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
+                f.write(raw)
+            try:
+                r = await asyncio.to_thread(aitools.read_receipt, Path(f.name))
+            finally:
+                Path(f.name).unlink(missing_ok=True)
+        elif name == "receipt-save":
+            r = {"path": aitools.save_receipt(body), **aitools.receipts_summary()}
+        elif name == "receipts":
+            return aitools.receipts_summary()
+        elif name == "find":
+            q = str(body.get("query") or "").strip()[:200]
+            if len(q) < 2:
+                raise ValueError("Say what you're looking for.")
+            got = await s.link.request("mac", "search", {"queries": aitools.search_words(q), "kinds": aitools.kinds_for(q)})
+            r = {"files": (got or {}).get("files", [])[:15]}
+        elif name == "reveal":
+            aitools.reveal(str(body.get("path") or ""))
+            return {"ok": True}
+        elif name == "open":
+            aitools.open_path(str(body.get("path") or ""))
+            return {"ok": True}
+        elif name == "tasks":
+            text = str(body.get("text") or "")[:6000]
+            if len(text.split()) < 3:
+                raise ValueError("Type or dictate your note first.")
+            r = {"tasks": await aitools.tasks_ai(o, text)}
+        elif name == "remind":
+            r = {"added": await aitools.add_reminders(list(body.get("tasks") or []))}
+        elif name == "meeting":
+            r = await aitools.meeting_times(db, str(body.get("who") or "")[:60], str(body.get("topic") or "")[:120],
+                                            int(body.get("minutes") or 30), int(body.get("days") or 5))
+        elif name == "inbox":
+            return await aitools.inbox(db, int(body.get("n") or 15))
+        elif name == "email-reply":
+            r = await aitools.email_reply(o, db, dict(body.get("mail") or {}))
+        elif name == "gmail-draft":
+            await aitools.save_gmail_draft(db, dict(body.get("mail") or {}), str(body.get("text") or "")[:8000])
+            return {"ok": True}
+        else:
+            raise HTTPException(404, "No such tool.")
+    except HTTPException:
+        raise
+    except (ValueError, connectors.ConnectError) as exc:
+        _tool_err(exc)
+    except asyncio.TimeoutError:
+        _tool_err(ValueError("Roxxe took too long. Try again in a moment."))
+    try:
+        cat = {"reply": "reply", "review": "reply", "email-reply": "email", "quote": "doc", "receipt-save": "numbers",
+               "find": "question", "tasks": "plan", "meeting": "plan"}.get(name)
+        if cat:
+            workkit.count(db, cat)
+    except Exception:  # noqa: BLE001
+        pass
+    return r
+
+
 @app.get("/api/kit")
 async def get_kit():
     """This person's toolkit: their job's tools, the ones Roxxe built for them, the team's, and what Roxxe learned."""

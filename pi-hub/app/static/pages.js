@@ -172,6 +172,22 @@ EXTRA_PANELS.terms = { title: "Terms", wide: false, render: docPage("doc", "Term
 // ---------- AI tools: paid AI apps, built into Roxxe for free, plus tools you make yourself ----------
 // Prices are rough monthly prices of the paid apps each one stands in for (they change; shown as "about").
 const AI_TOOLS = [
+  { key: "reply", icon: "chat", name: "Customer replies", what: "Paste a customer's message and get a reply that uses your real prices, hours and rules.",
+    instead: "AI customer service apps", price: 50, status: "ready", open: "reply", label: "Open" },
+  { key: "review", icon: "heart", name: "Review replies", what: "Paste a Google or Yelp review and get a kind reply in your company's voice.",
+    instead: "review reply services", price: 40, status: "ready", open: "review", label: "Open" },
+  { key: "quote", icon: "doc", name: "Quotes and estimates", what: "Add the jobs and prices, and get a clean quote to print or send as a PDF.",
+    instead: "quoting apps", price: 30, status: "ready", open: "quote", label: "Open" },
+  { key: "receipt", icon: "paperclip", name: "Receipt reader", what: "Drop in a receipt photo. Roxxe reads the store, date and total into your spreadsheet.",
+    instead: "receipt scanning apps", price: 20, status: "ready", open: "receipt", label: "Open" },
+  { key: "find", icon: "search", name: "File finder", what: "Describe a file in your own words and Roxxe finds it on this Mac.",
+    instead: "AI search apps", price: 8, status: "ready", open: "find", label: "Open" },
+  { key: "tasks", icon: "list", name: "Voice notes to tasks", what: "Talk or type a messy note and get a clean to-do list, added to Reminders.",
+    instead: "AI note apps", price: 10, status: "ready", open: "tasks", label: "Open" },
+  { key: "meeting", icon: "clock", name: "Meeting times", what: "Finds open times on your calendar and writes the \u201cdoes Tuesday work?\u201d message.",
+    instead: "scheduling apps", price: 12, status: "ready", open: "meeting", label: "Open" },
+  { key: "inbox", icon: "mail", name: "Inbox helper", what: "Sorts your newest emails into needs you, good to know and junk, with reply drafts.",
+    instead: "AI inbox apps", price: 30, status: "ready", open: "inbox", label: "Open" },
   { key: "dictation", icon: "mic", name: "Dictation", what: "Talk and Roxxe types clean, well-spelled text in any app.",
     instead: "paid dictation apps", price: 15, status: "ready", go: () => { settingsPane = "dictation"; openPanel("settings"); }, label: "Set up" },
   { key: "docs", icon: "file", name: "Ask your documents", what: "Ask questions about your PDFs, menus, price lists and handbooks.",
@@ -199,6 +215,216 @@ function prefill(text) {
   if (box) { box.value = text; box.focus(); box.setSelectionRange(text.length, text.length); box.dispatchEvent(new Event("input")); }
 }
 
+// ---------- the built-in tools (aitools.py): each opens in the AI tools page, with a way back
+let toolsHome = null;
+const tlField = (label, input, hint) => el("label", { class: "tt-field" }, el("span", { text: label }), input, hint ? el("small", { text: hint }) : null);
+const tlArea = (ph, rows = 6) => el("textarea", { class: "input tt-area", rows, placeholder: ph });
+const tlInput = (ph, type = "text") => el("input", { class: "input", type, placeholder: ph });
+function tlBusy(btn, text) { btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = text; }
+function tlDone(btn) { btn.disabled = false; btn.textContent = btn.dataset.label || btn.textContent; }
+async function tlCopy(text, what = "Copied") {
+  try { await navigator.clipboard.writeText(text); toast(what, 2200, "check"); }
+  catch { const t = el("textarea", {}); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); toast(what, 2200, "check"); }
+}
+function tlResult(text, extra = []) {
+  const box = el("textarea", { class: "input tt-area tt-out", rows: Math.min(16, Math.max(5, text.split("\n").length + 1)) });
+  box.value = text;
+  return el("div", { class: "tt-result" }, box,
+    el("div", { class: "tt-actions" }, el("button", { class: "btn small primary", text: "Copy", onclick: () => tlCopy(box.value) }), ...extra));
+}
+const tlNote = (text) => el("p", { class: "tt-note", text });
+
+const TOOL_VIEWS = {
+  reply(body) {
+    const msg = tlArea("Paste the customer's message here\u2026");
+    const tone = el("select", { class: "input" }, ...[["friendly", "Friendly"], ["professional", "Professional"], ["short", "Short"], ["sorry", "Apologetic"]]
+      .map(([v, t]) => el("option", { value: v, text: t })));
+    const out = el("div");
+    const go = el("button", { class: "btn primary", text: "Write reply", onclick: async () => {
+      tlBusy(go, "Writing\u2026");
+      try {
+        const r = await api("/api/tools/reply", { method: "POST", body: { message: msg.value, tone: tone.value } });
+        out.replaceChildren(tlResult(r.text),
+          r.missing ? tlNote("Roxxe didn't find this in your Company Brain, so the reply says you'll check. Add the answer to the Company Brain and it will know next time.")
+            : el("div", { class: "tt-src" }, el("small", { text: "Used from your Company Brain:" }), ...r.sources.map(f => el("div", { text: "\u2022 " + f.text }))));
+      } catch (e) { toast(e.message, 5000); } finally { tlDone(go); }
+    } });
+    body.append(tlField("Their message", msg), tlField("Tone", tone), el("div", { class: "tt-go" }, go), out);
+  },
+  review(body) {
+    const rev = tlArea("Paste the review here\u2026", 5);
+    const stars = el("select", { class: "input" }, el("option", { value: "0", text: "Not sure" }),
+      ...[5, 4, 3, 2, 1].map(n => el("option", { value: n, text: "\u2605".repeat(n) + "  " + n + (n === 1 ? " star" : " stars") })));
+    const out = el("div");
+    const go = el("button", { class: "btn primary", text: "Write reply", onclick: async () => {
+      tlBusy(go, "Writing\u2026");
+      try { const r = await api("/api/tools/review", { method: "POST", body: { review: rev.value, stars: +stars.value } }); out.replaceChildren(tlResult(r.text)); }
+      catch (e) { toast(e.message, 5000); } finally { tlDone(go); }
+    } });
+    body.append(tlField("The review", rev), tlField("Stars", stars), el("div", { class: "tt-go" }, go), out);
+  },
+  quote(body) {
+    const who = tlInput("Customer name");
+    const rows = el("div", { class: "tt-rows" });
+    const addRow = () => rows.append(el("div", { class: "tt-row" },
+      el("input", { class: "input", placeholder: "What (e.g. Bathroom repair, labor)" }),
+      el("input", { class: "input n", type: "number", min: "0", step: "any", placeholder: "Qty", value: "1" }),
+      el("input", { class: "input n", type: "number", min: "0", step: "0.01", placeholder: "Price $" }),
+      el("button", { class: "icon-btn", title: "Remove", onclick: e => e.currentTarget.parentElement.remove() }, icon("x"))));
+    addRow(); addRow();
+    const tax = el("input", { class: "input n", type: "number", min: "0", max: "30", step: "0.01", value: "0" });
+    const notes = tlArea("Notes (optional): what's included, when you can start\u2026", 3);
+    const out = el("div");
+    const go = el("button", { class: "btn primary", text: "Make quote", onclick: async () => {
+      const items = [...rows.children].map(r => { const [w, q, p] = r.querySelectorAll("input"); return { what: w.value, qty: q.value, price: p.value }; });
+      tlBusy(go, "Making\u2026");
+      try {
+        const r = await api("/api/tools/quote", { method: "POST", body: { customer: who.value, items, tax: +tax.value || 0, notes: notes.value } });
+        out.replaceChildren(el("div", { class: "tt-total" }, el("span", { text: r.number }), el("b", { text: "$" + r.total.toLocaleString(undefined, { minimumFractionDigits: 2 }) })),
+          tlResult(r.text, r.path ? [el("button", { class: "btn small", text: "Open to print or save as PDF", onclick: () => api("/api/tools/open", { method: "POST", body: { path: r.path } }) })] : []),
+          r.path ? tlNote("Saved in Documents \u203a Roxxe \u203a Quotes.") : null);
+      } catch (e) { toast(e.message, 5000); } finally { tlDone(go); }
+    } });
+    body.append(tlField("For", who),
+      el("div", { class: "tt-row tt-row-head" }, el("span", { text: "What" }), el("span", { class: "n", text: "Qty" }), el("span", { class: "n", text: "Price each" }), el("span")), rows,
+      el("button", { class: "link-btn tt-add", text: "+ Add a line", onclick: addRow }),
+      el("div", { class: "tt-narrow" }, tlField("Tax %", tax)), tlField("Notes", notes), el("div", { class: "tt-go" }, go), out);
+  },
+  async receipt(body) {
+    const sum = await api("/api/tools/receipts", { method: "POST", body: {} }).catch(() => null);
+    const pick = el("input", { type: "file", accept: "image/*,.heic,.pdf", style: "display:none" });
+    const drop = el("div", { class: "tt-drop" }, icon("paperclip"), el("b", { text: "Drop a receipt photo here" }), el("small", { text: "or click to choose one (photo or screenshot)" }));
+    const out = el("div");
+    const read = async (file) => {
+      if (!file) return;
+      drop.classList.add("busy"); drop.querySelector("b").textContent = "Reading\u2026";
+      try {
+        const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(file); });
+        const r = await api("/api/tools/receipt", { method: "POST", body: { image: data, ext: (file.name.split(".").pop() || "jpg") } });
+        const f = { store: tlInput("Store"), date: tlInput("", "date"), total: tlInput("0.00", "number"), tax: tlInput("0.00", "number"),
+          category: el("select", { class: "input" }, ...["Supplies", "Fuel", "Meals", "Office", "Software", "Travel", "Other"].map(c => el("option", { value: c, text: c }))) };
+        f.store.value = r.store; f.date.value = r.date; f.total.value = r.total.toFixed(2); f.tax.value = r.tax.toFixed(2); f.category.value = r.category;
+        const save = el("button", { class: "btn primary", text: "Save to spreadsheet", onclick: async () => {
+          const s2 = await api("/api/tools/receipt-save", { method: "POST", body: Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.value])) });
+          toast(`Saved. ${s2.count} receipt${s2.count === 1 ? "" : "s"}, $${s2.month.toFixed(2)} this month.`, 3500, "check"); out.replaceChildren();
+        } });
+        out.replaceChildren(el("div", { class: "tt-grid2" }, tlField("Store", f.store), tlField("Date", f.date), tlField("Total $", f.total),
+          tlField("Tax $", f.tax), tlField("Category", f.category)), tlNote("Check the numbers, then save."), el("div", { class: "tt-go" }, save));
+      } catch (e) { toast(e.message, 5000); }
+      finally { drop.classList.remove("busy"); drop.querySelector("b").textContent = "Drop a receipt photo here"; pick.value = ""; }
+    };
+    drop.onclick = () => pick.click();
+    pick.onchange = () => read(pick.files[0]);
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); read(e.dataTransfer.files[0]); };
+    body.append(drop, pick, out, sum && sum.count ? el("div", { class: "tt-actions" },
+      el("small", { class: "tt-muted", text: `${sum.count} saved, $${sum.month.toFixed(2)} this month` }),
+      el("button", { class: "btn small", text: "Open spreadsheet", onclick: () => api("/api/tools/open", { method: "POST", body: { path: sum.path } }) })) : null);
+  },
+  find(body) {
+    const q = tlInput("e.g. the invoice from Mike last month, or the logo with the blue background");
+    const out = el("div", { class: "tt-files" });
+    const go = el("button", { class: "btn primary", text: "Find", onclick: async () => {
+      tlBusy(go, "Looking\u2026");
+      try {
+        const r = await api("/api/tools/find", { method: "POST", body: { query: q.value } });
+        out.replaceChildren(...(r.files.length ? r.files.map(f => el("div", { class: "tt-file" },
+          el("div", { class: "tl-text" }, el("b", { text: f.name || f.path.split("/").pop() }), el("small", { text: f.path.replace(/^\/Users\/[^/]+/, "~") })),
+          el("button", { class: "btn small", text: "Open", onclick: () => api("/api/tools/open", { method: "POST", body: { path: f.path } }).catch(e => toast(e.message)) }),
+          el("button", { class: "link-btn", text: "Show in Finder", onclick: () => api("/api/tools/reveal", { method: "POST", body: { path: f.path } }).catch(e => toast(e.message)) })))
+          : [tlNote("Nothing found. Try other words, like part of the file name or a word inside it.")]));
+      } catch (e) { toast(e.message, 5000); } finally { tlDone(go); }
+    } });
+    q.onkeydown = e => { if (e.key === "Enter") go.click(); };
+    body.append(tlField("What are you looking for?", q), el("div", { class: "tt-go" }, go), out);
+  },
+  tasks(body) {
+    const note = tlArea("Type or dictate (hold your dictation key) everything on your mind\u2026 e.g. \u201cI need to call Sam tomorrow, order more flyers, and also send the Tidewell invoice by Friday\u201d", 6);
+    const out = el("div");
+    const go = el("button", { class: "btn primary", text: "Make my list", onclick: async () => {
+      tlBusy(go, "Sorting\u2026");
+      try {
+        const r = await api("/api/tools/tasks", { method: "POST", body: { text: note.value } });
+        if (!r.tasks.length) { out.replaceChildren(tlNote("Roxxe didn't find any to-dos. Try words like \u201cI need to\u2026\u201d or \u201cremember to\u2026\u201d.")); return; }
+        const rows = r.tasks.map(t => { const cb = el("input", { type: "checkbox", checked: true }); const ti = el("input", { class: "input", value: t.title });
+          const wh = el("input", { class: "input", value: t.when, placeholder: "when (optional)" }); return { cb, ti, wh, row: el("div", { class: "tt-task" }, cb, ti, wh) }; });
+        const add = el("button", { class: "btn primary", text: "Add to Reminders", onclick: async () => {
+          tlBusy(add, "Adding\u2026");
+          try { const x = await api("/api/tools/remind", { method: "POST", body: { tasks: rows.filter(x => x.cb.checked).map(x => ({ title: x.ti.value, when: x.wh.value })) } });
+            toast(`Added ${x.added} to Reminders`, 3000, "check"); }
+          catch (e) { toast(e.message, 6000); } finally { tlDone(add); }
+        } });
+        out.replaceChildren(el("div", { class: "tt-tasks" }, ...rows.map(x => x.row)),
+          el("div", { class: "tt-actions" }, add, el("button", { class: "btn small", text: "Copy list", onclick: () => tlCopy(rows.filter(x => x.cb.checked).map(x => "- " + x.ti.value + (x.wh.value ? ` (${x.wh.value})` : "")).join("\n")) })));
+      } catch (e) { toast(e.message, 5000); } finally { tlDone(go); }
+    } });
+    body.append(tlField("Your note", note), el("div", { class: "tt-go" }, go), out);
+  },
+  meeting(body) {
+    const who = tlInput("Who's it with? (e.g. Maria)"), topic = tlInput("What's it about? (optional)");
+    const len = el("select", { class: "input" }, ...[15, 30, 45, 60, 90].map(m => el("option", { value: m, text: m + " minutes", selected: m === 30 })));
+    const days = el("select", { class: "input" }, ...[[3, "Next 3 days"], [5, "Next 5 days"], [10, "Next 2 weeks"]].map(([v, t]) => el("option", { value: v, text: t, selected: v === 5 })));
+    const out = el("div");
+    const go = el("button", { class: "btn primary", text: "Find times", onclick: async () => {
+      tlBusy(go, "Checking your calendar\u2026");
+      try {
+        const r = await api("/api/tools/meeting", { method: "POST", body: { who: who.value, topic: topic.value, minutes: +len.value, days: +days.value } });
+        out.replaceChildren(r.slots.length ? tlResult(r.text) : tlNote("No open times found on weekdays between 9 and 5. Try a longer stretch of days."),
+          tlNote(`Checked ${r.source}` + (r.busy ? ` (${r.busy} event${r.busy === 1 ? "" : "s"}). ` : ". ") + "Roxxe only writes the message; nothing is sent or booked."));
+      } catch (e) { toast(e.message, 6000); } finally { tlDone(go); }
+    } });
+    body.append(el("div", { class: "tt-grid2" }, tlField("With", who), tlField("About", topic), tlField("How long", len), tlField("When", days)),
+      el("div", { class: "tt-go" }, go), out);
+  },
+  inbox(body) {
+    const out = el("div");
+    const kinds = { needs: ["Needs you", "alert"], fyi: ["Good to know", "info"], junk: ["Probably junk", "trash"] };
+    const load = async () => {
+      out.replaceChildren(tlNote("Reading your newest emails\u2026"));
+      try {
+        const r = await api("/api/tools/inbox", { method: "POST", body: { n: 15 } });
+        if (!r.mails.length) { out.replaceChildren(tlNote("Your inbox is empty.")); return; }
+        const row = m => {
+          const slot = el("div");
+          return el("div", { class: "tt-mail " + m.kind },
+            el("div", { class: "tt-mail-top" }, el("b", { text: m.name || m.from }), el("small", { text: (m.date || "").slice(0, 16).replace("T", " ") })),
+            el("div", { class: "tt-mail-subj", text: m.subject || "(no subject)" }),
+            el("small", { class: "tt-muted", text: (m.snippet || "").slice(0, 160) }),
+            m.kind === "needs" ? el("div", { class: "tt-actions" }, el("button", { class: "btn small", text: "Draft a reply", onclick: async e => {
+              const b = e.currentTarget; tlBusy(b, "Writing\u2026");
+              try {
+                const d = await api("/api/tools/email-reply", { method: "POST", body: { mail: m } });
+                const extra = r.source === "gmail" ? [el("button", { class: "btn small", text: "Save as Gmail draft", onclick: async () => {
+                  await api("/api/tools/gmail-draft", { method: "POST", body: { mail: m, text: slot.querySelector("textarea").value } }); toast("Saved in Gmail drafts", 3000, "check"); } })] : [];
+                slot.replaceChildren(tlResult(d.text, extra));
+              } catch (err) { toast(err.message, 5000); } finally { tlDone(b); }
+            } })) : null, slot);
+        };
+        out.replaceChildren(...Object.keys(kinds).filter(k => r.counts[k]).map(k => el("div", { class: "hp-section" },
+          el("h3", { text: `${kinds[k][0]} (${r.counts[k]})` }), ...r.mails.filter(m => m.kind === k).map(row))),
+          tlNote((r.source === "gmail" ? "From Gmail. " : "From the Mail app. ") + "Replies are drafts: nothing is sent unless you send it."));
+      } catch (e) { out.replaceChildren(tlNote(e.message)); }
+    };
+    body.append(el("div", { class: "tt-actions" }, el("button", { class: "btn small", text: "Refresh", onclick: load })), out);
+    load();
+  },
+};
+
+async function openTool(key) {
+  const t = AI_TOOLS.find(x => x.open === key);
+  const content = toolsHome;
+  if (!t || !content) return;
+  const body = el("div", { class: "tt-body" });
+  content.replaceChildren(
+    el("button", { class: "link-btn tt-back", onclick: () => openPanel("tools") }, "\u2039 AI tools"),
+    el("div", { class: "tt-head" }, el("span", { class: "hp-tile big" }, icon(t.icon)),
+      el("div", {}, el("h3", { text: t.name }), el("p", { text: t.what }))),
+    body);
+  content.scrollTop = 0;
+  await TOOL_VIEWS[key](body);
+}
+
 EXTRA_PANELS.tools = { title: "AI tools", wide: true, render: async (content) => {
   const kit = await api("/api/kit").catch(() => ({ tools: [] }));
   const ready = AI_TOOLS.filter(t => t.status === "ready");
@@ -210,7 +436,9 @@ EXTRA_PANELS.tools = { title: "AI tools", wide: true, render: async (content) =>
       el("div", { class: "tl-name" }, el("b", { text: t.name }), el("span", { class: "tl-chip " + chip[t.status][1], text: chip[t.status][0] })),
       el("p", { text: t.what }),
       el("small", { text: `Instead of ${t.instead}, about $${t.price} a month` })),
-    t.go ? el("button", { class: "btn small", text: t.label, onclick: t.go }) : null);
+    t.open ? el("button", { class: "btn small", text: t.label, onclick: () => openTool(t.open) })
+      : t.go ? el("button", { class: "btn small", text: t.label, onclick: t.go }) : null);
+  toolsHome = content;
   // make your own: Roxxe's toolkit ("make me a tool that...")
   const mine = (kit.tools || []).filter(t => t.source === "mine");
   const what = el("input", { class: "input", placeholder: "Make me a tool that\u2026  (e.g. turns my job notes into a quote)" });

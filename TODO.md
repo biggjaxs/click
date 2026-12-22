@@ -22,6 +22,16 @@ Done:
   with flagsChanged; Option+a letter (typing) cancels quietly. The pill click is hands-free too. Tested: a spoken test sentence -> text in 1.8 s with
   "Tidewell" spelled right; rules and the safety check have tests. **Not yet seen on the Mac**: the AI tidy-up on
   real speech, and the paste into another app (needs the installed app and its Accessibility permission).
+- **8 built-in AI tools** (AI tools page, aitools.py, /api/tools/*): customer replies (uses the Company Brain, says
+  "I'll check" instead of inventing), review replies (sign-off added by code), quotes (printable page in
+  Documents/Roxxe/Quotes), receipt reader (Apple Vision OCR -> Documents/Roxxe/Receipts.csv), file finder (Spotlight),
+  voice notes to tasks (rules first, then Reminders), meeting times (Google Calendar or the Calendar app; weekdays 9-5,
+  one time per day), inbox helper (Gmail or the Mail app; needs you / good to know / junk, reply drafts only).
+  Checked on this Mac: quotes, receipts, tasks, file finder, replies (~7 s), reviews (~4 s). NOT yet: meeting times and
+  the inbox wait for macOS to ask once for Calendar and Mail (Automation); adding to Reminders not tried (it would
+  create real reminders).
+- **Dictation: clicked away from the text box** -> the text is copied and the bar says to press Command+V; apps that
+  don't say where the cursor is get it typed and copied ("copied too"). Each step is logged ("dictation: ...").
 - **Faster, better dictation** (was up to ~20 s): measured whisper at ~2 s for 18 s of speech and the AI rewrite at
   4.5-10 s (the 3B rewriting every word at ~12 words/s on this Mac). Now: speech is transcribed at each pause while
   you talk (Recorder.pause_at), so after you stop only the last part is left (1.7 s for the 18 s sample); the instant
