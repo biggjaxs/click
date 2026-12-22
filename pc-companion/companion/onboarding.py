@@ -77,6 +77,49 @@ class Orb(QWidget):
         p.end()
 
 
+class Tile(QWidget):
+    """A rounded, coloured square with a white symbol, like the icons in Apple's setup screens."""
+
+    def __init__(self, symbol: str, color: str, size: int = 56):
+        super().__init__()
+        self.symbol, self.color = symbol, QColor(color)
+        self.setFixedSize(size, size)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = self.rect().adjusted(1, 1, -1, -1)
+        path = QPainterPath()
+        path.addRoundedRect(r, r.width() * 0.26, r.width() * 0.26)
+        top, bottom = QColor(self.color).lighter(118), QColor(self.color).darker(112)
+        from PySide6.QtGui import QFont, QLinearGradient
+        g = QLinearGradient(0, 0, 0, r.height())
+        g.setColorAt(0, top)
+        g.setColorAt(1, bottom)
+        p.fillPath(path, g)
+        f = QFont()
+        f.setPixelSize(int(r.height() * 0.46))
+        f.setWeight(QFont.DemiBold)
+        p.setFont(f)
+        p.setPen(QColor("white"))
+        p.drawText(r, Qt.AlignCenter, self.symbol)
+        p.end()
+
+
+def feature_row(symbol: str, color: str, title: str, text: str) -> QWidget:
+    """One line of a "here's what you get" list: a small tile, a bold title and a short line under it."""
+    w = QWidget()
+    h = QHBoxLayout(w)
+    h.setContentsMargins(0, 0, 0, 0)
+    h.setSpacing(14)
+    h.addWidget(Tile(symbol, color, 38), 0, Qt.AlignTop)
+    lbl = QLabel(f"<div style='font-size:14px; font-weight:600; color:#f4f4f5'>{title}</div>"
+                 f"<div style='font-size:12.5px; color:rgba(244,244,245,0.6); margin-top:2px'>{text}</div>")
+    lbl.setWordWrap(True)
+    h.addWidget(lbl, 1)
+    return w
+
+
 def _button(text: str, primary: bool, accent: str) -> QPushButton:
     b = QPushButton(text)
     b.setCursor(Qt.PointingHandCursor)
@@ -153,9 +196,9 @@ class Onboarding(QWidget):
         self.seat: dict | None = None
         self.who: dict = {}
         self._seat_result.connect(self._on_seat_result)
-        self.setFixedSize(560, 560)
+        self.setFixedSize(580, 620)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(36, 26, 36, 26)
+        outer.setContentsMargins(40, 26, 40, 28)
         outer.setSpacing(18)
         self.bar = Progress(accent)
         outer.addWidget(self.bar)
@@ -165,7 +208,7 @@ class Onboarding(QWidget):
         self.skip = QPushButton("Skip")
         self.skip.setCursor(Qt.PointingHandCursor)
         self.skip.setFlat(True)
-        self.skip.setStyleSheet("QPushButton { color: rgba(244,244,245,0.5); border: none; font-size: 13px; }"
+        self.skip.setStyleSheet("QPushButton { color: rgba(244,244,245,0.38); border: none; font-size: 12.5px; }"
                                 "QPushButton:hover { color: #fff; }")
         self.skip.clicked.connect(self._skip)
         nav.addWidget(self.skip)
@@ -179,12 +222,19 @@ class Onboarding(QWidget):
         outer.addLayout(nav)
 
         # 1 welcome
-        p1 = self._page("Welcome to Roxxe", "Your company's private AI. It lives on this computer, helps with your "
-                        "work and trains your team, and nothing you type leaves your company.", center=True)
-        p1.layout().insertWidget(0, Orb(170, accent), 0, Qt.AlignHCenter)
+        p1 = self._page("Welcome to Roxxe", "Your company's private AI, right on this Mac.", center=True)
+        p1.layout().insertWidget(0, Orb(128, accent), 0, Qt.AlignHCenter)
+        feats = QVBoxLayout()
+        feats.setContentsMargins(34, 14, 34, 0)
+        feats.setSpacing(16)
+        for row in (("\u2726", "#5e5ce6", "Knows your company", "Learns your website, rules and handbook, and answers like someone who works there."),
+                    ("\u2713", "#34c759", "Trains your team", "Turns your material into short lessons and helps with real work every day."),
+                    ("\u2302", "#0a84ff", "Private by design", "Its AI runs on this Mac. Nothing you type is sent to an AI company.")):
+            feats.addWidget(feature_row(*row))
+        p1.layout().insertLayout(p1.layout().count() - 1, feats)
         # 2 seat code
-        self.p2 = self._page("Enter your seat code", "Your manager gives you this code. It starts with RXM (manager) "
-                             "or RXE (employee).")
+        self.p2 = self._page("Enter your seat code", "From the Roxxe website, or from your manager. It starts with RXM "
+                             "(manager) or RXE (employee).", center=True, icon=("\u2318", "#ff9f0a"))
         self.code = QLineEdit()
         self.code.setPlaceholderText("RXM-XXXX-XXXX-XXXX")
         self.code.setMinimumHeight(56)
@@ -212,6 +262,8 @@ class Onboarding(QWidget):
         self.role.hide()
         self.code_msg = QLabel("Roxxe checks your code right here on this computer.")
         self.code_msg.setWordWrap(True)
+        self.code_msg.setAlignment(Qt.AlignHCenter)
+        self.pill.setAlignment(Qt.AlignHCenter)
         self.code_msg.setStyleSheet("color: rgba(244,244,245,0.45); font-size: 12.5px;")
         lay2 = self.p2.layout()
         at = lay2.count() - 1  # before the stretch
@@ -220,12 +272,12 @@ class Onboarding(QWidget):
             at += 1
         # 3 permissions
         self.p3 = self._page("A few permissions", "So Roxxe can see your screen when you ask and point things out. "
-                             "Turn Roxxe on in each list, then come back here.")
+                             "Turn Roxxe on in each list, then come back here.", center=True, icon=("\u25C9", "#0a84ff"))
         self.perm_box = QVBoxLayout()
         self.p3.layout().insertLayout(self.p3.layout().count() - 1, self.perm_box)
         recheck = _button("Check again", False, accent)
         recheck.clicked.connect(self._fill_permissions)
-        self.p3.layout().insertWidget(self.p3.layout().count() - 1, recheck, 0, Qt.AlignLeft)
+        self.p3.layout().insertWidget(self.p3.layout().count() - 1, recheck, 0, Qt.AlignHCenter)
         # 4 setup (the setup view does the real work; it started when the welcome opened)
         p4 = QWidget()
         l4 = QVBoxLayout(p4)
@@ -233,11 +285,12 @@ class Onboarding(QWidget):
         setup_view.setStyleSheet("QLabel { color: #f4f4f5; }")
         l4.addWidget(setup_view)
         # 5 ready
-        self.p5 = self._page("You're all set", "")
-        self.tips = QLabel()
-        self.tips.setStyleSheet(TEXT + "font-size: 14px;")
-        self.tips.setWordWrap(True)
-        self.p5.layout().insertWidget(self.p5.layout().count() - 1, self.tips)
+        self.p5 = self._page("You're all set", "", center=True, icon=("\u2713", "#34c759"))
+        self.tips_box = QWidget()
+        self.tips = QVBoxLayout(self.tips_box)
+        self.tips.setContentsMargins(34, 8, 34, 0)
+        self.tips.setSpacing(16)
+        self.p5.layout().insertWidget(self.p5.layout().count() - 1, self.tips_box)
         self._fill_tips()
         for page in (p1, self.p2, self.p3, p4, self.p5):
             self.stack.addWidget(page)
@@ -249,13 +302,17 @@ class Onboarding(QWidget):
             threading.Thread(target=self._already_seated, daemon=True, name="roxxe-seat-check").start()
 
     # ------------------------------------------------------------------ pages
-    def _page(self, title: str, body: str, center: bool = False) -> QWidget:
+    def _page(self, title: str, body: str, center: bool = False, icon: tuple | None = None) -> QWidget:
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 6, 0, 0)
-        lay.setSpacing(14)
+        lay.setSpacing(12)
+        if icon:
+            lay.addSpacing(10)
+            lay.addWidget(Tile(icon[0], icon[1], 60), 0, Qt.AlignHCenter)
+            lay.addSpacing(4)
         t = QLabel(title)
-        t.setStyleSheet(TEXT + "font-size: 26px; font-weight: 700;")
+        t.setStyleSheet(TEXT + "font-size: 27px; font-weight: 700; letter-spacing: -0.3px;")
         if center:
             t.setAlignment(Qt.AlignHCenter)
         lay.addWidget(t)
@@ -276,16 +333,22 @@ class Onboarding(QWidget):
         first = (self.who.get("your_name") or "").split(" ")[0]
         if first:
             self.p5.title.setText(f"You're all set, {first}")
-        lines = ["<b>Ask anything:</b> click the orb in the top-right corner.",
-                 "<b>Open or hide Roxxe:</b> Cmd + Shift + Space."]
-        if self.seat:
-            lines.append("<b>Your company:</b> open the full chat and go to <b>My Company</b>: your team, the Company "
-                         "Brain and the Control Center." if mgr else
-                         "<b>Your AI License:</b> say \u201cstart my AI license\u201d. About 15 minutes.")
-        lines += ["<b>Show me where\u2026:</b> Roxxe points with its own cursor.",
-                  "<b>Just say it:</b> open apps, write notes, email, set reminders, play music.",
-                  "<b>Stop everything:</b> Control + Option + Esc."]
-        self.tips.setText("<p style='line-height:160%'>" + "<br>".join(lines) + "</p>")
+        while self.tips.count():
+            item = self.tips.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        if not self.seat:
+            rows = []
+        elif mgr:
+            rows = [("1", "#5e5ce6", "Teach Roxxe your company", "The full chat opens on a short checklist: your website, your rules, your team."),
+                    ("2", "#34c759", "Give your team their codes", "One employee code per person. They type it when Roxxe starts.")]
+        else:
+            rows = [("1", "#34c759", "Start your training", "Say \u201cstart my training\u201d. A few minutes a part, with two quick questions."),
+                    ("2", "#5e5ce6", "Ask about your company", "Roxxe knows what your manager taught it, and says where each answer came from.")]
+        rows += [("\u25CF", "#0a84ff", "Ask anything", "Click the orb in the top-right corner, or press Cmd + Shift + Space."),
+                 ("\u25A0", "#ff453a", "Stop everything", "Press Control + Option + Esc, or say \u201cstop\u201d.")]
+        for r in rows:
+            self.tips.addWidget(feature_row(*r))
 
     def _fill_permissions(self):
         while self.perm_box.count():

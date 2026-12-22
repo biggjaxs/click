@@ -51,7 +51,27 @@ DEFAULT_SETTINGS = {
     "cursor_label": "Roxxe",
     "screenshot_history": False,
     "watch_interval_s": 30,
+    # more ways to make Roxxe yours (Settings > Appearance, Chat, Side menu, Personality)
+    "font_family": "system",      # system | rounded | serif | mono
+    "density": "comfortable",     # comfortable | compact
+    "corners": "round",           # round | soft | square
+    "message_width": "normal",    # normal | wide
+    "home_greeting": True,        # "Good morning, Jaxon" and the orb on a new chat
+    "home_suggestions": True,     # the three quick ideas under the message box
+    "answer_details": True,       # "Roxxe · 704 ms" under answers
+    "answer_ratings": True,       # thumbs under answers
+    "send_key": "enter",          # enter | cmd_enter
+    "menu_hidden": [],            # side menu pages you don't want to see
+    "reduce_motion": False,
+    "answer_length": "normal",    # short | normal | detailed
+    "tone": "friendly",           # friendly | professional | casual
+    "emoji": False,
 }
+SETTING_CHOICES = {"theme": {"system", "light", "dark"}, "chat_style": {"bubbles", "minimal"}, "font_size": {"small", "medium", "large"},
+                   "cursor_style": {"arrow", "dot", "ring"}, "font_family": {"system", "rounded", "serif", "mono"},
+                   "density": {"comfortable", "compact"}, "corners": {"round", "soft", "square"}, "message_width": {"normal", "wide"},
+                   "send_key": {"enter", "cmd_enter"}, "answer_length": {"short", "normal", "detailed"},
+                   "tone": {"friendly", "professional", "casual"}}
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 
@@ -561,8 +581,17 @@ async def put_settings(body: dict):
     s = S()
     current = s.db.get_setting("ui_settings", {})
     for k, v in body.items():
-        if k in DEFAULT_SETTINGS:
-            current[k] = v
+        if k not in DEFAULT_SETTINGS:
+            continue
+        if k in SETTING_CHOICES and v not in SETTING_CHOICES[k]:
+            raise HTTPException(400, f"{k} can't be {v!r}")
+        if isinstance(DEFAULT_SETTINGS[k], bool):
+            v = bool(v)
+        elif k == "menu_hidden":
+            v = [x for x in v if isinstance(x, str) and re.fullmatch(r"[a-z][a-z-]{1,29}", x)][:40] if isinstance(v, list) else []
+        elif k in ("accent_color", "cursor_color") and not re.fullmatch(r"#[0-9a-fA-F]{6}", str(v)):
+            raise HTTPException(400, "Pick a colour like #4c8dff")
+        current[k] = v
     s.db.set_setting("ui_settings", current)
     if "assistant_name" in body:
         s.db.set_setting("assistant_name", str(body["assistant_name"])[:40] or "Roxxe")
@@ -577,7 +606,8 @@ async def get_business():
     s = S()
     on = business.extras(s.db)
     return {"business_mode": business.is_on(s.db),
-            "extras": [{"key": k, "name": v[0], "desc": v[1], "on": on[k]} for k, v in business.HIDDEN.items()]}
+            "extras": [{"key": k, "name": v[0], "desc": v[1], "on": on[k]} for k, v in business.HIDDEN.items()],
+            "hidden_patterns": business.patterns(s.db)}  # the page skips suggestions for switched-off features
 
 
 @app.put("/api/business")
@@ -603,6 +633,17 @@ async def get_company():
     if out.get("role") == "owner":
         out["journey"] = team.journey(s.db)  # the owner's checklist: kickoff call, licenses, AI-Certified Business
     return out
+
+
+@app.get("/api/first-steps")
+async def get_first_steps():
+    """The getting-started card on the chat's start screen (managers: set up; employees: day one)."""
+    return team.first_steps(S().db)
+
+
+@app.post("/api/first-steps")
+async def post_first_steps(body: dict):
+    return team.mark_step(S().db, str(body.get("key") or ""))
 
 
 @app.post("/api/hub")
@@ -872,6 +913,36 @@ async def make_report(body: dict):
     return {"path": str(path), "name": path.name}
 
 
+@app.post("/api/contact")
+async def contact(body: dict):
+    """A message to the Roxxe team, saved as a file on the Desktop (Roxxe never sends anything on its own)."""
+    from . import feedback
+    s = S()
+    if body.get("reveal"):
+        p = Path(str(body["reveal"]))
+        if sys.platform == "darwin" and p.name.startswith("Roxxe message") and p.exists():
+            await asyncio.to_thread(subprocess.run, ["open", "-R", str(p)], capture_output=True)
+        return {"ok": True}
+    msg = str(body.get("text") or "").strip()[:8000]
+    if not msg:
+        raise HTTPException(400, "Write a message first.")
+    acct = feedback.account(s.db)
+    head = f"About: {str(body.get('about') or 'A question')[:40]}\nFrom: {acct.get('name') or 'Roxxe user'}" + \
+           (f" ({acct['company']}, {acct.get('seat') or 'seat'})" if acct.get("company") else "") + "\n\n" + msg + "\n"
+    if body.get("report"):
+        perms, version, build = {}, "", ""
+        try:
+            if s.link.connected:
+                info = await s.link.request("app", "about", {}, timeout=15)
+                version, build, perms = info.get("version", ""), info.get("build", ""), info.get("permissions") or {}
+        except Exception:  # noqa: BLE001
+            pass
+        head += "\n\n---- problem report ----\n" + feedback.report_text(s.db, version, build, perms, "")
+    feedback.note(s.db, "contact", msg[:500])
+    path = await asyncio.to_thread(feedback.save_report, head, "Roxxe message")
+    return {"path": str(path), "note": f"Saved on your Desktop as \u201c{path.name}\u201d. Attach it to an email to the Roxxe team."}
+
+
 @app.get("/api/account")
 async def get_account():
     from . import feedback
@@ -900,12 +971,34 @@ async def account_signout():
 async def get_app_info():
     """Version, build, Mac permissions and software update state, from Roxxe's Mac app."""
     s = S()
+    base = await asyncio.to_thread(_local_app_info)  # known even before the Mac side is ready
     if not s.link.connected:
-        return {"connected": False}
+        return {"connected": False, **base}
     try:
-        return {"connected": True, **(await s.link.request("app", "about", {}, timeout=15))}
+        got = await s.link.request("app", "about", {}, timeout=15)
+        return {"connected": True, **base, **{k: v for k, v in got.items() if v not in (None, "")}}
     except Exception as exc:  # noqa: BLE001
-        return {"connected": False, "error": str(exc)[:200]}
+        return {"connected": False, **base, "error": str(exc)[:200]}
+
+
+def _local_app_info() -> dict:
+    """Version, build and macOS as this process sees them (the hub runs inside the Roxxe app)."""
+    info: dict = {}
+    try:
+        import platform as _pf
+
+        info["macos"] = _pf.mac_ver()[0] or ""
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from companion import __version__ as v  # noqa: PLC0415 - only inside the Mac app
+        from companion.updater import this_build  # noqa: PLC0415
+
+        b = this_build()
+        info.update({"version": v, "build": str(b.get("build") or "local"), "built": b.get("built") or 0})
+    except Exception:  # noqa: BLE001
+        pass
+    return info
 
 
 @app.post("/api/app/update")
@@ -1180,14 +1273,17 @@ async def put_system_prompt(body: dict):
 
 # ---- conversations ----------------------------------------------------------------------------------------
 @app.get("/api/conversations")
-async def list_conversations(q: str | None = None):
+async def list_conversations(q: str | None = None, limit: int = 300, offset: int = 0):
+    """Chats, newest first. The side menu asks for a handful; the Chats page asks a page at a time, so thousands of
+    chats never slow the window down."""
     db = S().db
+    limit, offset = max(1, min(int(limit), 300)), max(0, int(offset))
     if q:
         like = f"%{q}%"
         return db.query(
             "SELECT DISTINCT c.* FROM conversations c LEFT JOIN messages m ON m.conversation_id = c.id "
-            "WHERE c.title LIKE ? OR m.content LIKE ? ORDER BY c.updated_at DESC LIMIT 200", (like, like))
-    return db.query("SELECT * FROM conversations ORDER BY updated_at DESC LIMIT 300")
+            "WHERE c.title LIKE ? OR m.content LIKE ? ORDER BY c.updated_at DESC LIMIT ? OFFSET ?", (like, like, limit, offset))
+    return db.query("SELECT * FROM conversations ORDER BY updated_at DESC LIMIT ? OFFSET ?", (limit, offset))
 
 
 @app.get("/api/conversations/{cid}/messages")
@@ -1922,6 +2018,13 @@ async def chat_ws(ws: WebSocket):
                 entry = (turn_task, state)
                 s.turns.add(entry)
             elif kind == "typing":
+                try:  # typing in the chat: wake Roxxe's brain now, so it's ready when you press Return
+                    from companion import rest as _rest  # noqa: PLC0415 - only inside the Mac app
+
+                    if _rest.resting():
+                        _rest.wake("you started typing")
+                except Exception:  # noqa: BLE001
+                    pass
                 if not (turn_task and not turn_task.done()):
                     partial = str(msg.get("text", ""))[:2000]
                     conv_id = msg.get("conversation_id")

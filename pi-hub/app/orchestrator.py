@@ -529,6 +529,15 @@ class Orchestrator:
         elif isinstance(style, str) and style.startswith("custom:"):
             parts.append(f"Your style (chosen by the user, for fun): talk like {style[7:]}. Keep the facts just as "
                          "accurate and the answers just as useful.")
+        ui = self.deps.db.get_setting("ui_settings", {}) or {}  # Settings > Personality: length, tone, emoji
+        how = {"short": "Keep answers short and to the point.",
+               "detailed": "Give thorough answers with the details and steps that help."}.get(ui.get("answer_length"), "")
+        how += {"professional": " Use a professional, polished tone.",
+                "casual": " Use a relaxed, casual tone."}.get(ui.get("tone"), "")
+        if ui.get("emoji"):
+            how += " A fitting emoji now and then is welcome."
+        if how.strip():
+            parts.append("How the user likes answers: " + how.strip())
         if not work:
             parts.append("Each user message may start with a <context> block (time, memories, screen). "
                          "Use it when relevant; never repeat it back.")

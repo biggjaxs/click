@@ -32,15 +32,17 @@ const SETTINGS_PANES = [
   null,
   ["general", "General", "settings", "#8e8e93", "about version name roxxe"],
   ["update", "Software Update", "download", "#8e8e93", "update new version install"],
-  ["appearance", "Appearance", "sun", "#0a84ff", "theme dark light colour color accent text size chat style"],
+  ["appearance", "Appearance", "sun", "#0a84ff", "theme dark light colour color accent text size font corners density compact motion"],
+  ["chat", "Chat", "chat", "#30b0c7", "messages send enter greeting suggestions width bubbles details thumbs ratings"],
+  ["menu", "Side Menu", "list", "#636366", "sidebar menu hide pages navigation"],
   ["cursor", "Roxxe's Cursor", "cursor", "#af52de", "pointer ghost cursor shape colour label"],
-  ["personality", "Personality", "chat", "#ff9f0a", "system prompt rules tone personality"],
+  ["personality", "Personality", "sparkle", "#ff9f0a", "system prompt rules tone personality length short detailed emoji"],
   null,
   ["privacy", "Privacy & Permissions", "shield", "#0a84ff", "permissions screen recording accessibility microphone screenshots watch privacy"],
   ["business", "Roxxe for Business", "team", "#34c759", "business mode features leave company"],
   ["computer", "Your Computer", "laptop", "#5e5ce6", "pair computer companion"],
   null,
-  ["feedback", "Feedback & Support", "heart", "#ff375f", "feedback report problem bug idea help"],
+  ["feedback", "Feedback & Support", "heart", "#ff375f", "feedback report problem bug idea help contact privacy terms legal"],
 ];
 
 async function renderSettings(content) {
@@ -127,13 +129,23 @@ const PANE_DRAW = {
     try { info = await api("/api/app"); } catch {}
     const name = el("input", { class: "as-input", value: s.assistant_name || "Roxxe", maxlength: "40" });
     name.onchange = () => save({ assistant_name: name.value.trim() || "Roxxe" });
+    const up = info.update || {};
+    const build = info.build && info.build !== "local" && info.build !== "0" ? info.build : "";
+    const builtOn = info.built || up.current?.built;
+    const upText = up.state === "available" ? "Update ready" : up.state === "current" ? "Up to date" : up.state === "error" ? "Couldn't check" :
+      up.last_check ? "Up to date" : "Not checked yet";
+    const upBtn = el("button", { class: "as-btn", type: "button", text: up.state === "available" ? "Update Now\u2026" : "Check\u2026",
+      onclick: () => { settingsPane = "update"; openPanel("settings"); } });
     body.append(
       el("div", { class: "as-about" }, el("div", { class: "as-orb" }),
-        el("h3", { text: "Roxxe" }), el("p", { text: info.version ? `Version ${info.version}${info.build && info.build !== "local" ? " (build " + info.build + ")" : ""}` : "Version unknown" })),
-      group(row("Name", name, "What Roxxe calls itself"),
-        row("macOS", el("span", { class: "as-value", text: info.macos || "\u2014" })),
-        row("This build", el("span", { class: "as-value mono", text: info.build_id || "\u2014" }))),
-      group(row("Software Update", el("button", { class: "as-btn", text: "Open\u2026", onclick: () => drawPane(document.querySelector(".as-pane"), "update", s, acct) }))),
+        el("h3", { text: "Roxxe" }), el("p", { text: info.version ? `Version ${info.version}` : "Version \u2014" })),
+      heading("About"),
+      group(row("Version", el("span", { class: "as-value", text: info.version || "\u2014" })),
+        row("Build", el("span", { class: "as-value", text: build ? `${build}${builtOn ? " \u00b7 " + sDate(builtOn) : ""}` : builtOn ? `Made on this Mac \u00b7 ${sDate(builtOn)}` : "\u2014" })),
+        row("macOS", el("span", { class: "as-value", text: info.macos ? `macOS ${info.macos}` : "\u2014" })),
+        row("Software Update", el("div", { class: "as-actions" }, el("span", { class: "as-value" + (up.state === "available" ? " as-ok" : ""), text: upText }), upBtn))),
+      heading("Name"),
+      group(row("Name", name, "What Roxxe calls itself")),
       note("Roxxe runs on this Mac. Your chats, memory and company knowledge never leave it."));
   },
 
@@ -181,19 +193,67 @@ const PANE_DRAW = {
   async appearance(body, s, acct, save) {
     const swatches = (key) => {
       const r = el("div", { class: "as-swatches" });
+      const custom = el("input", { type: "color", class: "as-color", value: state.settings[key] || "#4c8dff", "aria-label": "Any colour" });
+      custom.onchange = async () => { await save({ [key]: custom.value }); draw(); };
       const draw = () => r.replaceChildren(...ACCENTS.map(c => el("button", { class: "as-swatch" + (state.settings[key] === c ? " on" : ""), style: `--c:${c}`, "aria-label": c, type: "button",
-        onclick: async () => { await save({ [key]: c }); draw(); } })));
+        onclick: async () => { await save({ [key]: c }); draw(); } })), custom);
       draw();
       return r;
     };
-    const themeCard = (v, label) => el("button", { class: "as-theme t-" + v + (s.theme === v ? " on" : ""), type: "button", onclick: async () => { await save({ theme: v }); openPanel("settings"); } },
-      el("span", { class: "as-theme-pic" }), el("span", { text: label }));
+    const cards = el("div", { class: "as-themes" });
+    const drawCards = () => cards.replaceChildren(...[["light", "Light"], ["dark", "Dark"], ["system", "Auto"]].map(([v, label]) =>
+      el("button", { class: "as-theme t-" + v + ((state.settings.theme || "system") === v ? " on" : ""), type: "button",
+        onclick: async () => { await save({ theme: v }); drawCards(); } }, el("span", { class: "as-theme-pic" }), el("span", { text: label }))));
+    drawCards();
+    const seg = (key, options) => {
+      const r = el("div", { class: "as-seg" });
+      const draw = () => r.replaceChildren(...Object.entries(options).map(([v, t]) => el("button", { type: "button", class: (state.settings[key] || Object.keys(options)[0]) === v ? "on" : "",
+        text: t, onclick: async () => { await save({ [key]: v }); draw(); } })));
+      draw();
+      return r;
+    };
     body.append(
-      group(el("div", { class: "as-themes" }, themeCard("light", "Light"), themeCard("dark", "Dark"), themeCard("system", "Auto"))),
+      group(cards),
       note("Auto switches with your Mac's light and dark mode."),
-      group(row("Accent colour", swatches("accent_color")),
-        row("Text size", popup(s.font_size || "medium", { small: "Small", medium: "Medium", large: "Large" }, v => save({ font_size: v }))),
-        row("Chat style", popup(s.chat_style || "bubbles", { bubbles: "Bubbles", minimal: "Minimal" }, v => save({ chat_style: v })))));
+      heading("Colour"),
+      group(row("Accent colour", swatches("accent_color"), "Buttons, links and highlights")),
+      heading("Text"),
+      group(row("Text size", seg("font_size", { small: "Small", medium: "Medium", large: "Large" })),
+        row("Font", popup(s.font_family || "system", { system: "San Francisco", rounded: "Rounded", serif: "New York (serif)", mono: "Monospaced" }, v => save({ font_family: v })))),
+      heading("Layout"),
+      group(row("Spacing", seg("density", { comfortable: "Roomy", compact: "Compact" })),
+        row("Corners", seg("corners", { round: "Round", soft: "Soft", square: "Square" })),
+        row("Reduce motion", toggle(s.reduce_motion, on => save({ reduce_motion: on })), "No sliding or fading. On by itself when your Mac's Reduce Motion is on.")));
+  },
+
+  async chat(body, s, acct, save) {
+    body.append(
+      heading("Messages"),
+      group(row("Style", popup(s.chat_style || "bubbles", { bubbles: "Bubbles", minimal: "Minimal" }, v => save({ chat_style: v }))),
+        row("Width", popup(s.message_width || "normal", { normal: "Normal", wide: "Wide" }, v => save({ message_width: v })), "Wide uses more of a big screen"),
+        row("Send with", popup(s.send_key || "enter", { enter: "Return", cmd_enter: "\u2318 Return" }, v => save({ send_key: v })),
+          s.send_key === "cmd_enter" ? "Return makes a new line" : "Shift-Return makes a new line")),
+      heading("Under each answer"),
+      group(row("Details", toggle(s.answer_details !== false, on => save({ answer_details: on })), "Which brain answered and how long it took"),
+        row("Thumbs up and down", toggle(s.answer_ratings !== false, on => save({ answer_ratings: on })), "Tell Roxxe what helped")),
+      heading("New chat"),
+      group(row("Greeting", toggle(s.home_greeting !== false, on => save({ home_greeting: on })), "\u201cGood morning\u201d and the orb"),
+        row("Suggestions", toggle(s.home_suggestions !== false, on => save({ home_suggestions: on })), "Three quick ideas under the message box")));
+  },
+
+  async menu(body, s, acct, save) {
+    const pages = [...document.querySelectorAll(".main-nav .nav-btn[data-panel]")]
+      .filter(b => !b.classList.contains("hidden") || (s.menu_hidden || []).includes(b.dataset.panel))
+      .map(b => [b.dataset.panel, [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim()]);  // (not the unread badge)
+    const hidden = new Set(s.menu_hidden || []);
+    body.append(note("Choose what shows in the side menu. Hidden pages still work: find them with Search or in Settings."),
+      group(...pages.map(([key, name]) => row(name, toggle(!hidden.has(key), async on => {
+        on ? hidden.delete(key) : hidden.add(key);
+        await save({ menu_hidden: [...hidden] });
+      }, name)))),
+      heading("Chats"),
+      group(row("All your chats", el("button", { class: "as-btn", type: "button", text: "Open\u2026", onclick: () => openPanel("chats") }),
+        "The side menu shows your 5 newest chats; every chat is on the Chats page")));
   },
 
   async cursor(body, s, acct, save) {
@@ -219,10 +279,16 @@ const PANE_DRAW = {
         row("Label", label)));
   },
 
-  async personality(body) {
+  async personality(body, s, acct, save) {
     const sp = await api("/api/system-prompt");
-    const prompt = el("textarea", { class: "as-textarea", rows: "14" }, sp.text);
-    body.append(note("How Roxxe talks and behaves. Use {name} for its name. Company rules are set in Rules & Training."),
+    const prompt = el("textarea", { class: "as-textarea", rows: "12" }, sp.text);
+    body.append(
+      heading("How Roxxe answers"),
+      group(row("Answer length", popup(s.answer_length || "normal", { short: "Short", normal: "Normal", detailed: "Detailed" }, v => save({ answer_length: v }))),
+        row("Tone", popup(s.tone || "friendly", { friendly: "Friendly", professional: "Professional", casual: "Casual" }, v => save({ tone: v }))),
+        row("Emoji", toggle(s.emoji, on => save({ emoji: on })), "Now and then, where it fits")),
+      heading("Instructions"),
+      note("How Roxxe talks and behaves, in your own words. Use {name} for its name. Company rules are set in Rules & Training."),
       group(prompt),
       el("div", { class: "as-actions" }, el("button", { class: "as-btn primary", text: "Save", onclick: async () => {
         try { await api("/api/system-prompt", { method: "PUT", body: { text: prompt.value } }); toast("Saved.", 2200, "check"); } catch (e) { toast(e.message); } } })));
@@ -251,16 +317,21 @@ const PANE_DRAW = {
   },
 
   async business(body) {
+    const box = el("div", { class: "as-body flat" });
+    body.append(box);
     const draw = (b) => {
       const putBiz = async (patch) => { try { draw(await api("/api/business", { method: "PUT", body: patch })); businessStart(); } catch (e) { toast(e.message); } };
-      body.replaceChildren(
-        group(row("Business mode", toggle(b.business_mode, on => putBiz({ business_mode: on })), "Show work features only")),
-        b.business_mode ? heading("Extra features") : null,
-        b.business_mode ? group(...b.extras.map(x => row(x.name, toggle(x.on, on => putBiz({ extras: { [x.key]: on } })), x.desc))) : null,
-        b.business_mode ? note("Switch off anything you don't want your team to use. Nothing is deleted.") : null,
+      const anyOn = b.extras.some(x => x.on);
+      box.replaceChildren(...[
+        group(row("Business mode", toggle(b.business_mode, on => putBiz({ business_mode: on })), "Roxxe is set up for work: Company Brain, Team, Rules & Training")),
+        b.business_mode ? heading("Older personal features") : null,
+        b.business_mode ? group(row("Work features only", toggle(!anyOn, on => putBiz({ extras: Object.fromEntries(b.extras.map(x => [x.key, !on])) })),
+          "Hides music, homework, coupons, job applications, pictures and the other personal features from before Roxxe for Business"),
+          ...b.extras.map(x => row(x.name, toggle(x.on, on => putBiz({ extras: { [x.key]: on } })), x.desc))) : null,
+        b.business_mode ? note("Nothing is deleted. Switch a feature back on any time.") : null,
         group(row("Leave company", el("button", { class: "as-btn danger", text: "Leave\u2026", onclick: async () => {
           if (confirm("Leave your company on this Roxxe? Your AI License stays; you'll set up the company again next.")) {
-            await api("/api/company/leave", { method: "POST" }); await businessStart(); openPanel("academy"); } } }), "Set Roxxe up for a different company")));
+            await api("/api/company/leave", { method: "POST" }); await businessStart(); openPanel("academy"); } } }), "Set Roxxe up for a different company"))].filter(Boolean));
     };
     draw(await api("/api/business"));
   },
@@ -285,7 +356,7 @@ const PANE_DRAW = {
     const toMgr = role === "employee" ? toggle(true, () => {}, "Send to my manager too") : null;
     const send = el("button", { class: "as-btn primary", text: "Send Feedback", onclick: async () => {
       try { const r = await api("/api/feedback", { method: "POST", body: { kind: kind.value, text: text.value, to_manager: toMgr ? toMgr.querySelector("input").checked : false } });
-        text.value = ""; toast(r.sent_to_manager ? "Thanks! Saved, and sent to your manager." : "Thanks! Saved.", 3500, "check"); openPanel("settings"); }
+        text.value = ""; toast(r.sent_to_manager ? "Thanks! Saved, and sent to your manager." : "Thanks! Saved.", 3500, "check"); }
       catch (e) { toast(e.message, 5000); } } });
     const what = el("textarea", { class: "as-textarea", rows: "3", placeholder: "What happened? (optional)" });
     body.append(
@@ -304,6 +375,11 @@ const PANE_DRAW = {
           try { const r = await api("/api/report", { method: "POST", body: { what: what.value } }); toast(`Saved \u201c${r.name}\u201d on your Desktop. Send it to whoever helps you with Roxxe.`, 7000, "check"); }
           catch (er) { toast(er.message, 5000); } finally { e.target.disabled = false; } } }), "A file on your Desktop")),
       note("The report has Roxxe's version, your Mac and Roxxe's own warnings and errors. Never your chats, typing or files. Open it to see exactly what's in it before you send it."),
+      heading("Help"),
+      group(row("Help", el("button", { class: "as-btn", type: "button", text: "Open\u2026", onclick: () => openPanel("help") }), "Answers to common questions"),
+        row("Contact Roxxe", el("button", { class: "as-btn", type: "button", text: "Write\u2026", onclick: () => openPanel("contact") })),
+        row("Privacy", el("button", { class: "as-btn", type: "button", text: "Read\u2026", onclick: () => openPanel("privacy") }), "What stays on your Mac"),
+        row("Terms of use", el("button", { class: "as-btn", type: "button", text: "Read\u2026", onclick: () => openPanel("terms") }))),
       fb.notes?.length ? heading("What you sent") : null,
       fb.notes?.length ? group(...fb.notes.slice(0, 8).map(n => row(n.text.slice(0, 80) + (n.text.length > 80 ? "\u2026" : ""), el("span", { class: "as-value", text: ago(n.at) }), n.kind === "problem" ? "Problem" : "Idea"))) : null);
   },
@@ -322,6 +398,21 @@ async function drawAccountChip() {
       el("small", { text: a.seat ? `${a.seat === "manager" ? "Manager" : "Employee"}${a.company ? " \u00b7 " + a.company : ""}` : "Seat code needed" })));
 }
 drawAccountChip();
+
+// A new version is ready: a small card above your account in the side menu (Roxxe checks once a day by itself).
+async function checkUpdateCard() {
+  const foot = document.querySelector(".side-foot");
+  if (!foot) return;
+  let st = {};
+  try { st = (await api("/api/app")).update || {}; } catch { return; }
+  let card = document.getElementById("update-card");
+  if (st.state !== "available") { card?.remove(); return; }
+  if (!card) { card = el("button", { id: "update-card", class: "update-card", type: "button", onclick: () => { settingsPane = "update"; openPanel("settings"); } }); foot.prepend(card); }
+  card.replaceChildren(el("span", { class: "as-tile", style: "--c:#0a84ff" }, icon("download")),
+    el("span", { class: "as-who" }, el("b", { text: "Update ready" }), el("small", { text: `${st.name || st.tag || "A new Roxxe"} \u00b7 click to install` })));
+}
+setTimeout(checkUpdateCard, 4000);
+setInterval(checkUpdateCard, 30 * 60 * 1000);
 
 // ----------------------------------------------------------------------------------------- rate an answer
 function addRating(msg, convId) {

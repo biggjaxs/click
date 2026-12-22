@@ -817,3 +817,75 @@ Certified {when} \u00b7 No. {e(j['certified_number'] or '')}</div><ul>{names}</u
 <div class="m">Certification stays current while every team member's AI License is current.</div></div>
 <div class="p" style="text-align:center"><button onclick="window.print()">Print or save as PDF</button></div></div></body></html>
 """
+
+
+# ---------------------------------------------------------------------------------------------------- first steps
+# A short checklist on the chat's start screen. Managers: teach Roxxe the company, then bring in the team.
+# Employees: a few small "day one" touchpoints. Each step ticks itself off when it's really done; the person can
+# also hide the whole card. Nothing here is sent anywhere.
+FIRST_STEPS = "first_steps"
+
+
+def _seen(db) -> dict:
+    return dict(db.get_setting(FIRST_STEPS, None) or {})
+
+
+def mark_step(db, key: str) -> dict:
+    """Remember a touchpoint that can't be checked any other way (read the rules, said hello) or hide the card."""
+    s = _seen(db)
+    if key in ("hidden", "rules", "hello", "ask"):
+        s[key] = time.time()
+        db.set_setting(FIRST_STEPS, s)
+    return first_steps(db)
+
+
+def first_steps(db) -> dict:
+    c = info(db)
+    role, seen = c.get("role"), _seen(db)
+    if not role:
+        return {"steps": [], "hidden": True}
+    try:
+        from . import companybrain, rulebook
+
+        fs = companybrain.facts(db, "owner" if role == "owner" else "employee")
+        rules_n, mods = len(rulebook.rules(db)), len(rulebook.training(db).get("modules") or [])
+        mine = rulebook.my_progress(db)
+    except Exception:  # noqa: BLE001
+        fs, rules_n, mods, mine = [], 0, 0, {}
+    web = sum(1 for f in fs if (f.get("src") or "").startswith("website"))
+    if role == "owner":
+        staff = [p for p in team_view(db)["people"] if not p.get("you")]
+        steps = [
+            {"key": "website", "title": "Teach Roxxe your website", "done": web > 0,
+             "note": f"{web} fact{'' if web == 1 else 's'} from your website" if web else "Roxxe reads only your site and learns the basics.",
+             "do": ["Add my website", "panel:brain"]},
+            {"key": "rules", "title": "Write down your rules", "done": rules_n > 0,
+             "note": f"{rules_n} rule{'' if rules_n == 1 else 's'}. Roxxe reminds people when something would break one." if rules_n
+             else "Prices, refunds, what not to promise. Roxxe gently reminds people.",
+             "do": ["Add rules", "panel:rules"]},
+            {"key": "training", "title": "Build your training", "done": mods > 0,
+             "note": f"{mods} lesson{'' if mods == 1 else 's'} ready for new people" if mods
+             else "Paste your handbook or notes; Roxxe turns them into short lessons.",
+             "do": ["Build training", "panel:rules"]},
+            {"key": "invite", "title": "Bring in your team", "done": bool(staff),
+             "note": f"{len(staff)} joined" if staff else "Give each person one employee code (RXE-…).",
+             "do": ["See my team", "panel:academy"]},
+        ]
+    else:
+        steps = [
+            {"key": "hello", "title": "Say hi to Roxxe", "done": "hello" in seen,
+             "note": "Ask it anything: it knows your company.", "do": ["Say hi", "say:Hi Roxxe! What can you help me with at work?"]},
+            {"key": "rules", "title": "Read the company rules", "done": "rules" in seen,
+             "note": f"{rules_n} short rules from your manager" if rules_n else "Your manager hasn't added any yet.",
+             "do": ["Show the rules", "say:What are our company rules?"]},
+            {"key": "training", "title": "Start your training", "done": bool(mine) or progress(db).get("lessons_done", 0) > 0,
+             "note": "A few minutes a lesson, with two quick questions.",
+             "do": ["Start training", "say:start my training" if mods else "say:start my AI license"]},
+            {"key": "ask", "title": "Ask a question about work", "done": "ask" in seen,
+             "note": "Roxxe shows where each answer came from.", "do": ["Try one", "fill:How do we handle a refund?"]},
+        ]
+    if role == "employee" and not rules_n:
+        steps = [s for s in steps if s["key"] != "rules"]
+    done = sum(1 for s in steps if s["done"])
+    return {"role": role, "steps": steps, "done": done, "total": len(steps),
+            "hidden": "hidden" in seen or done == len(steps)}

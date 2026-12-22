@@ -29,7 +29,6 @@ if (_qs.has("tile")) {
   // page (or the new-helper form) can never show through it
   document.body.append($("#sidebar"));
   // (the old "water" background is gone: Roxxe for Business uses plain, solid surfaces)
-  document.documentElement.dataset.theme = "dark";   // the floating window is always dark glass, like the orb
 }
 hydrateIcons();
 const ib = (name, title, onclick, cls = "icon-btn") => { const b = el("button", { class: cls, type: "button", title, "aria-label": title, onclick }); b.append(icon(name)); return b; };
@@ -79,6 +78,43 @@ function renderMarkdown(target, text) {
     };
     pre.append(btn);
   });
+  sourceChips(target);
+}
+
+// Company answers end with "Sources: [1] Company website: /hours · Dec 22, 2026 · [2] Handbook ...".
+// Show that as small chips: where it came from, with the date on hover; a tap opens the Company Brain.
+const SRC_ICONS = [[/^company website|^the web/i, "globe"], [/^handbook/i, "book"], [/^document/i, "doc"], [/interview|^the owner/i, "chat"],
+                   [/announcement/i, "bell"], [/team member|team example/i, "team"]];
+function sourceChips(target) {
+  const ps = target.querySelectorAll(":scope > p");
+  const p = ps[ps.length - 1];
+  const raw = p?.textContent.trim() || "";
+  if (!/^Sources:\s*\[\d+\]/.test(raw)) return;
+  const items = raw.replace(/^Sources:\s*/, "").split(/\s\u00b7\s(?=\[\d+\])/);
+  const chips = items.map(it => {
+    const m = /^\[(\d+)\]\s*(.*?)(?:\s\u00b7\s([A-Z][a-z]{2} \d{1,2}, \d{4}))?$/.exec(it.trim());
+    if (!m) return null;
+    const [, n, what, when] = m;
+    const [kind, ...rest] = what.split(": ");
+    const ic = (SRC_ICONS.find(([re]) => re.test(what)) || [, "memory"])[1];
+    return el("button", { class: "src-chip", type: "button", title: `${what}${when ? " \u00b7 " + when : ""}`, onclick: () => openPanel("brain") },
+      el("span", { class: "src-n", text: n }), icon(ic) || null, el("span", { class: "src-kind", text: kind }),
+      rest.length ? el("span", { class: "src-where", text: rest.join(": ") }) : null);
+  }).filter(Boolean);
+  if (!chips.length) return;
+  const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);  // [1] in the answer -> a small numbered dot
+  const hits = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (/\[\d+\]/.test(n.nodeValue) && !n.parentElement.closest("pre, code, p:last-of-type ~ *")) hits.push(n);
+  for (const n of hits) {
+    const frag = document.createDocumentFragment();
+    n.nodeValue.split(/(\[\d+\])/).forEach(part => {
+      const m = /^\[(\d+)\]$/.exec(part);
+      frag.append(m && +m[1] <= chips.length ? el("sup", { class: "cite", text: m[1] }) : document.createTextNode(part));
+    });
+    n.replaceWith(frag);
+  }
+  p.replaceWith(el("div", { class: "src-row", "aria-label": "Where this answer came from" },
+    el("span", { class: "src-label", text: "From" }), ...chips));
 }
 
 // ---------- Theme / look ----------
@@ -87,10 +123,20 @@ function applySettings(s) {
   const root = document.documentElement;
   const legacy = ["#7c3aed", "#6d5dfc"];  // the old violet default becomes the business blue
   root.style.setProperty("--accent", !s.accent_color || legacy.includes(s.accent_color) || ["#2f6bff", "#5b6cff"].includes(s.accent_color) ? "#4c8dff" : s.accent_color);
-  if (document.body.classList.contains("tile")) root.dataset.theme = "dark";
-  else if (s.theme === "light" || s.theme === "dark") root.dataset.theme = s.theme; else delete root.dataset.theme;
+  if (s.theme === "light" || s.theme === "dark") root.dataset.theme = s.theme; else delete root.dataset.theme;
   root.dataset.font = s.font_size || "medium";
   root.dataset.chatStyle = s.chat_style || "bubbles";
+  root.dataset.fontFamily = s.font_family || "system";
+  root.dataset.density = s.density || "comfortable";
+  root.dataset.corners = s.corners || "round";
+  root.dataset.msgWidth = s.message_width || "normal";
+  root.classList.toggle("no-greeting", s.home_greeting === false);
+  root.classList.toggle("no-suggestions", s.home_suggestions === false);
+  root.classList.toggle("no-details", s.answer_details === false);
+  root.classList.toggle("no-ratings", s.answer_ratings === false);
+  root.classList.toggle("calm", !!s.reduce_motion || matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const hiddenPages = new Set(s.menu_hidden || []);
+  document.querySelectorAll('.main-nav .nav-btn[data-panel]').forEach(b => b.classList.toggle("user-hidden", hiddenPages.has(b.dataset.panel)));
   const dark = s.theme === "dark" || (s.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
   $("#hljs-dark").disabled = !dark;
   $("#hljs-light").disabled = dark;
@@ -481,10 +527,11 @@ function autosize() {
 // ---------- Conversations ----------
 async function loadConversations(q = $("#conv-search").value) {
   try {
-    state.conversations = await api("/api/conversations" + (q ? `?q=${encodeURIComponent(q)}` : ""));
+    state.conversations = await api(`/api/conversations?limit=${q ? 12 : 6}` + (q ? `&q=${encodeURIComponent(q)}` : ""));
   } catch { return; }
   const list = $("#conv-list");
-  list.replaceChildren(...state.conversations.map(c => {
+  const shown = state.conversations.slice(0, q ? 12 : 5);  // just the newest few: everything else is on the Chats page
+  list.replaceChildren(...shown.map(c => {
     const node = el("div", { class: "conv" + (c.id === state.conversationId ? " active" : ""), role: "button", tabindex: "0" },
       el("span", { class: "conv-title", text: plainTitle(c.title) }),
       el("span", { class: "conv-actions" },
@@ -493,7 +540,9 @@ async function loadConversations(q = $("#conv-search").value) {
     node.onclick = () => openConversation(c.id);
     node.onkeydown = e => { if (e.key === "Enter") openConversation(c.id); };
     return node;
-  }));
+  }), el("button", { class: "conv-all", type: "button", onclick: () => openPanel("chats") },
+    q ? `See all results for “${q}”` : "All chats", icon("arrow-right")));
+  $("#nav-chats")?.classList.remove("hidden");
   const cur = state.conversations.find(c => c.id === state.conversationId);
   $("#chat-title").textContent = state.incognito ? "Incognito chat (nothing is saved)" : (cur ? plainTitle(cur.title) : "New chat");
 }
@@ -575,17 +624,19 @@ function openPanel(name) {
   panel.classList.remove("hidden");
   panel.classList.toggle("wide", WIDE_PANELS.has(name));
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.panel === name));
+  const extra = (window.EXTRA_PANELS || {})[name];  // pages added in settings.js (Chats, Help, Privacy...)
+  if (extra) panel.classList.toggle("wide", !!extra.wide);
   const titles = { team: "Team", academy: "Academy", control: "Control Center", home: "Home", try: "Things to try", gallery: "Gallery", memory: "Memory", permissions: "Permissions", plugins: "Plugins", features: "All features", bots: "AI helpers", activity: "Activity log", settings: "Settings" };
   titles.brain = "Company Brain";
   titles.rules = "Rules & Training";
   titles.value = "Value report";
   titles.academy = state.business?.role === "owner" ? "My Company" : state.business?.role === "employee" ? "My Training" : "Welcome";
-  $("#panel-title").textContent = titles[name] || name;
+  $("#panel-title").textContent = titles[name] || extra?.title || name;
   const content = $("#panel-content");
   const host = el("div", { class: "panel-host" + (same ? "" : " entering") });
   if (!same) content.replaceChildren(el("div", { class: "skeleton" }, el("i"), el("i"), el("i", { class: "short" })));
   clearInterval(controlTimer); clearInterval(hubTimer); if (typeof rulesTimer !== "undefined") clearInterval(rulesTimer);
-  const render = { brain: renderBrain, team: renderTeam, academy: renderAcademy, control: renderControl, home: renderHome, try: renderTry, gallery: renderGallery, memory: renderMemory, permissions: renderPermissions, plugins: renderPlugins, features: renderFeatures, bots: renderBots, activity: renderActivity, settings: renderSettings, rules: renderRules, value: renderValue }[name];
+  const render = { brain: renderBrain, team: renderTeam, academy: renderAcademy, control: renderControl, home: renderHome, try: renderTry, gallery: renderGallery, memory: renderMemory, permissions: renderPermissions, plugins: renderPlugins, features: renderFeatures, bots: renderBots, activity: renderActivity, settings: renderSettings, rules: renderRules, value: renderValue }[name] || extra?.render;
   const keep = same ? content.scrollTop : 0;
   Promise.resolve().then(() => render(host)).then(() => {
     if (gen !== panelGen) return;  // you've already opened something else
@@ -1028,7 +1079,10 @@ async function renderHome(content) {
 }
 
 async function renderTry(content) {
-  const cards = TRY.map(([title, ic, items]) => section(title, null, el("div", { class: "try-grid" }, ...items.map(([name, desc, ask]) =>
+  let off = [];  // switched-off personal features (Settings > Business): don't suggest them
+  try { off = ((await api("/api/business")).hidden_patterns || []).map(p => { try { return new RegExp(p, "i"); } catch { return null; } }).filter(Boolean); } catch {}
+  const shown = items => items.filter(([name, desc, ask]) => !off.some(re => re.test(ask || "") || re.test(name + " " + desc)));
+  const cards = TRY.map(([title, ic, items]) => [title, ic, shown(items)]).filter(([, , items]) => items.length).map(([title, ic, items]) => section(title, null, el("div", { class: "try-grid" }, ...items.map(([name, desc, ask]) =>
     el("div", { class: "try-card" },
       el("div", { class: "try-head" }, icon(ic), el("b", { text: name })),
       el("p", { class: "help", text: desc }),
@@ -2043,20 +2097,59 @@ function businessWelcome(c) {
       : licensed ? btn("My license", "badge", () => sendNow("my AI license"))
       : btn(c.status === "not_started" ? "Start my AI License" : "Continue my AI License", "badge", () => sendNow(c.status === "not_started" ? "start my AI license" : "continue my AI license")),
     ...(c.role ? prompts : []));
+  firstSteps();
   state.businessPlaceholder = licensed || c.role === "owner" ? "Ask for help with your work…" : "Ask me anything, or start your AI License…";
   if (!document.body.classList.contains("tile")) $("#input").placeholder = state.businessPlaceholder;
 }
+// Getting started (managers) / Your first day (employees): a small checklist under the greeting that ticks itself off
+async function firstSteps() {
+  const host = $("#empty-state"); if (!host) return;
+  let d; try { d = await api("/api/first-steps"); } catch { return; }
+  host.querySelector(".first-steps")?.remove();
+  if (d.hidden || !d.steps?.length) return;
+  const mark = key => api("/api/first-steps", { method: "POST", body: { key } }).catch(() => {});
+  const run = (st) => {
+    const [kind, arg] = [st.do[1].split(":")[0], st.do[1].slice(st.do[1].indexOf(":") + 1)];
+    if (["hello", "ask", "rules"].includes(st.key) && d.role !== "owner") mark(st.key);  // things only the click can tell
+    if (kind === "panel") {
+      openPanel(arg);
+      if (st.key === "website") setTimeout(() => document.querySelector('.panel input[placeholder="yourwebsite.com"]')?.focus(), 350);
+    } else if (kind === "say") sendNow(arg); else fillChat(arg);
+  };
+  const next = d.steps.find(s => !s.done);
+  const card = el("section", { class: "first-steps", "aria-label": "Getting started" },
+    el("div", { class: "fs-head" },
+      el("div", {}, el("b", { text: d.role === "owner" ? "Get Roxxe ready for your team" : "Your first day with Roxxe" }),
+        el("span", { class: "fs-count", text: `${d.done} of ${d.total}` })),
+      el("button", { class: "fs-hide", type: "button", title: "Hide", "aria-label": "Hide this checklist",
+        onclick: () => { mark("hidden"); card.classList.add("leaving"); setTimeout(() => card.remove(), 180); } }, "\u00d7")),
+    el("div", { class: "fs-bar" }, el("i", { style: `width:${Math.round(100 * d.done / d.total)}%` })),
+    el("ol", {}, ...d.steps.map(st => el("li", { class: (st.done ? "done" : "") + (st === next ? " next" : "") },
+      el("span", { class: "fs-tick", text: st.done ? "\u2713" : "" }),
+      el("div", { class: "fs-text" }, el("b", { text: st.title }), el("small", { text: st.note || "" })),
+      st.done ? null : el("button", { class: "btn" + (st === next ? " primary" : ""), type: "button", text: st.do[0], onclick: () => run(st) })))));
+  const quick = $("#quick");
+  quick ? quick.after(card) : host.append(card);
+}
+
 businessStart().then(b => { if (b && (b.needsSeat || (b.mode && !b.role))) openPanel("academy"); });
 
 // ---------- Sidebar (mobile) ----------
 function closeSidebar() { $("#sidebar").classList.remove("open"); document.body.classList.remove("menu-open"); }
 
 // ---------- Wire up ----------
-$("#composer").addEventListener("submit", e => { e.preventDefault(); submit($("#input").value); });
+$("#composer").addEventListener("submit", e => {
+  e.preventDefault();
+  if (document.querySelector(".first-steps")) api("/api/first-steps", { method: "POST", body: { key: "hello" } }).catch(() => {});
+  submit($("#input").value);
+});
 $("#try-btn")?.addEventListener("click", () => openPanel("try"));
 $("#see-all")?.addEventListener("click", () => openPanel("try"));
 $("#input").addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit($("#input").value); }
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  const cmd = state.settings.send_key === "cmd_enter";  // Settings > Chat: Enter sends, or Cmd+Enter sends
+  if (cmd && !(e.metaKey || e.ctrlKey)) return;          // (then plain Enter makes a new line)
+  e.preventDefault(); submit($("#input").value);
 });
 $("#input").addEventListener("input", autosize);
 // Read ahead while typing: Roxxe starts reading the conversation, so answers start sooner.

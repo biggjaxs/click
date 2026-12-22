@@ -2295,3 +2295,182 @@ html body select.as-select { width: auto !important; min-width: 120px; height: 2
   border-radius: 7px !important; border: 1px solid var(--hair) !important; background: var(--surface) !important; color: var(--text) !important;
   font-size: 13px !important; box-shadow: none !important; margin: 0 !important; }
 html body .as-input { min-height: 0 !important; }
+
+/* ===================================================================================================================
+   The Mac app's chat window follows Light / Dark / Auto like everything else (it used to be dark only). Its old
+   dark-only colours are replaced by the same palette as the rest of Roxxe.
+   ================================================================================================================ */
+html body.tile { --text: inherit; --text-2: inherit; --muted: inherit; --faint: inherit; --surface: inherit; --surface-2: inherit;
+  --surface-3: inherit; --border: inherit; --clear: var(--c); --clear-hi: var(--c-high); --edge: inset 0 0 0 1px var(--hair);
+  --lift: var(--float); color: var(--text); background: var(--bg) !important; }
+html:has(body.tile) { background: var(--bg) !important; }
+html body.tile :is(.composer-row, .panel-body, .sidebar) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html body.tile .composer-row, html body.tile .composer-row:focus-within { background: var(--c) !important; }
+html body.tile :is(.sidebar, .panel-body) { background: var(--bg) !important; }
+html body.tile .sidebar { background: var(--c-low) !important; }
+html body.tile :is(.home-card, .suggestion) { background: var(--c) !important; box-shadow: none !important; }
+html body.tile :is(.home-item:hover, .conv-list > *:hover) { background: var(--state) !important; }
+html body.tile .panel-body :is(.perm, .btn, .choice) { background: var(--c-high) !important; }
+html body.tile .panel-body :is(.input, select.input) { background: transparent !important; }
+html body.tile .quick .suggestion > span[data-icon] svg { color: var(--accent) !important; }
+#water { display: none !important; }
+/* menus that open from a drop-down use the Mac's own colours for the theme (they were white on white in dark) */
+:root { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; } }
+select option { background: var(--bg); color: var(--text); }
+
+/* ===================================================================================================================
+   Calm and quick (v1.37). Nothing decorative moves on its own any more: the drifting glow behind every screen, the
+   flowing colours in your messages, the spinning ring round the message box and the shining greeting kept the window
+   redrawing all the time, which made hovering and scrolling feel slow on this Mac. Hover answers at once.
+   ================================================================================================================ */
+html body .main::before, html body .panel-body::before { display: none !important; animation: none !important; }
+html body .msg.user .bubble, html body.tile .msg.user .bubble { background: var(--accent) !important; background-size: auto !important;
+  animation: none !important; color: var(--on-accent, #fff) !important; }
+html body .composer-row:focus-within::before { animation: none !important; opacity: 0 !important; }
+html body .composer-row:focus-within, html body.tile .composer-row:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent) !important; }
+:root html body .empty h1, :root html body.tile .empty h1, :root[data-theme] body .empty h1 { animation: rise-in .5s var(--ease) both !important; background: none !important; background-image: none !important;
+  -webkit-text-fill-color: currentColor !important; color: var(--text) !important; text-shadow: none !important; }
+html body .value-banner::after { display: none !important; }
+html body .progress > i { animation: none !important; background: var(--accent) !important; }
+html body .side-status .dot.ok, html body .side-status .dot.on, html body .side-status .dot.online,
+html body .quick .suggestion:first-child > span[data-icon]::before { animation: none !important; }
+html body .hero-orb i, html body.tile .hero-orb i { animation: none !important; }
+html body *, html body *::before, html body *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* the side menu: no coloured bar poking out on the left of the chosen page; hover follows the mouse at once */
+html body .nav-glide::after { display: none !important; }
+html body .nav-glide { background: var(--active) !important; transition: transform .22s var(--ease), height .2s var(--ease), opacity .15s !important; }
+html body .nav-hover { transition: opacity .08s linear !important; }
+html body :is(button, a, [role="button"], .nav-btn, .home-item, .conv-list > *, .as-item, .as-account, .suggestion, .chip, .use-chip,
+  .rate-btn, .home-card, .stat, .seg-btn, .mod summary, .as-btn, .as-swatch, .as-theme) {
+  transition-duration: .09s !important; transition-delay: 0s !important; }
+html body :is(.nav-btn, .home-item, .suggestion, .home-card, .stat):hover { transform: none !important; }
+
+/* ---- the side menu: only the newest chats, then "All chats" ---- */
+html body .conv-all { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 2px; padding: 8px 12px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+html body .conv-all:hover { background: var(--state); color: var(--text); }
+html body .conv-all svg { width: 14px; height: 14px; }
+html body .conv-list { overflow: visible !important; max-height: none !important; flex: none !important; }
+
+/* ---- Chats page ---- */
+.chats-page { max-width: 720px; margin: 0 auto; width: 100%; }
+.chats-top { display: flex; gap: 10px; align-items: center; position: sticky; top: -1px; z-index: 2; background: var(--bg); padding: 4px 0 12px; }
+.chats-top .as-search { height: 36px; font-size: 14px; border-radius: 10px; flex: 1; }
+.chats-top .as-btn { height: 36px; border-radius: 10px; padding: 0 16px; }
+.chats-group { font-size: 12px; font-weight: 600; color: var(--muted); margin: 18px 12px 6px; }
+.chat-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; padding: 0 8px 0 12px; height: 44px;
+  border-radius: 10px; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 44px; }
+.chat-row:hover { background: var(--state); }
+.chat-row.on { background: var(--active); }
+.chat-row-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.chat-row-when { font-size: 12px; color: var(--faint); }
+.chat-row-actions { display: flex; opacity: 0; }
+.chat-row:hover .chat-row-actions, .chat-row:focus-within .chat-row-actions { opacity: 1; }
+html body .chat-row-actions .icon-btn { width: 30px !important; height: 30px !important; }
+.chats-more { text-align: center; color: var(--muted); font-size: 13px; padding: 18px 0 30px; min-height: 20px; }
+
+/* ---- Help, Contact, Privacy, Terms ---- */
+.doc-page { max-width: 680px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 14px; padding-bottom: 40px; }
+.doc-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 8px 0 6px; }
+.doc-hero h2 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+.doc-hero p { margin: 0; max-width: 520px; }
+.doc-ic { width: 52px; height: 52px; border-radius: 15px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.doc-ic svg { width: 26px; height: 26px; }
+.doc-page > .as-search { height: 38px; font-size: 14px; border-radius: 11px; }
+.doc-page section h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 4px 8px; }
+.doc-page.legal section { border-bottom: 1px solid var(--hair); padding-bottom: 6px; }
+.doc-page.legal section h3 { font-size: 16px; color: var(--text); margin: 14px 0 6px; }
+.doc-page.legal section p { line-height: 1.6; color: var(--text-2); margin: 0 0 10px; }
+.faq { border: 1px solid var(--hair); border-radius: 12px; background: var(--c-low, var(--surface)); margin-bottom: 6px; }
+.faq summary { padding: 12px 16px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 500; display: flex; justify-content: space-between; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; color: var(--muted); font-weight: 400; transition: transform .15s ease; }
+.faq[open] summary::after { transform: rotate(45deg); }
+.faq p { margin: 0; padding: 0 16px 14px; color: var(--text-2); line-height: 1.55; font-size: 13.5px; }
+.doc-links { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+.muted { color: var(--muted); }
+/* on a wide chat window the side menu stays open: every page opens beside it, never underneath it */
+@media (min-width: 860px) { html body.tile .panel, html body.tile .panel.wide { left: var(--side-w) !important; } }
+/* plain, crisp page titles and plain backgrounds (no colour fade on titles, no grain or grid behind pages) */
+html body .panel-head h2, html body.tile .panel-head h2 { background: none !important; -webkit-text-fill-color: currentColor !important; color: var(--text) !important; font-weight: 600 !important; }
+html body .main::after, html body .panel-body::after { display: none !important; }
+.update-card { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; margin-bottom: 6px; border-radius: 12px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--hair)); background: color-mix(in srgb, var(--accent) 10%, var(--c-low, var(--surface))); color: var(--text); text-align: left; }
+.update-card:hover { background: color-mix(in srgb, var(--accent) 16%, var(--c-low, var(--surface))); }
+
+/* ---- Settings > Appearance & Chat choices ---- */
+:root[data-font-family="rounded"] body { font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif !important; }
+:root[data-font-family="rounded"] :is(h1, h2, h3, .title, .panel-head h2) { font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif !important; }
+:root[data-font-family="serif"] body, :root[data-font-family="serif"] :is(h1, h2, h3, .title, .panel-head h2) { font-family: ui-serif, "New York", Georgia, serif !important; }
+:root[data-font-family="mono"] body, :root[data-font-family="mono"] :is(h1, h2, h3, .title, .panel-head h2) { font-family: ui-monospace, "SF Mono", Menlo, monospace !important; }
+:root[data-density="compact"] html body .messages, :root[data-density="compact"] body .messages { gap: 8px !important; }
+:root[data-density="compact"] body .nav-btn { height: 36px !important; }
+:root[data-density="compact"] body .bubble { padding-top: 8px !important; padding-bottom: 8px !important; }
+:root[data-density="compact"] body .as-row { min-height: 38px; }
+:root[data-corners="soft"] body { --r-card: 10px; --r-btn: 10px; --r-field: 8px; }
+:root[data-corners="soft"] body :is(.bubble, .composer-row, .home-card, .as-group, .rule-list, .mod, .faq) { border-radius: 10px !important; }
+:root[data-corners="square"] body { --r-card: 4px; --r-btn: 6px; --r-field: 4px; }
+:root[data-corners="square"] body :is(.bubble, .composer-row, .home-card, .as-group, .rule-list, .mod, .faq, .nav-btn, .nav-glide, .nav-hover, .btn, .as-btn) { border-radius: 5px !important; }
+:root[data-msg-width="wide"] body :is(.messages, .composer) { --chat-w: 1040px; }
+:root[data-msg-width="wide"] body .msg, :root[data-msg-width="wide"] body .composer-inner { max-width: 1040px !important; }
+:root.no-greeting body .empty :is(h1, .hero-orb, p) { display: none !important; }
+:root.no-suggestions body .empty .quick, :root.no-suggestions body .empty .see-all { display: none !important; }
+:root.no-details body .msg .meta-line > :not(.rate) { display: none !important; }
+:root.no-ratings body .rate, :root.no-ratings body .rate-why { display: none !important; }
+html body .nav-btn.user-hidden { display: none !important; }
+:root.calm *, :root.calm *::before, :root.calm *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
+/* segmented buttons (like Apple's) and a custom-colour well */
+.as-seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--c-high); gap: 2px; }
+.as-seg button { border: 0; background: transparent; color: var(--text); font-size: 12.5px; padding: 4px 12px; border-radius: 6px; cursor: pointer; }
+.as-seg button.on { background: var(--bg); box-shadow: 0 1px 2px rgb(0 0 0 / .18), 0 0 0 .5px rgb(0 0 0 / .06); font-weight: 500; }
+:root[data-theme="dark"] .as-seg button.on { background: var(--c-top); }
+.as-color { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; overflow: hidden; cursor: pointer; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+.as-color::-webkit-color-swatch-wrapper { padding: 0; }
+.as-color::-webkit-color-swatch { border: 0; border-radius: 50%; opacity: 0; }
+.as-body.flat { animation: none; }
+/* Settings feels steadier: the pane slides in a touch, the list and sidebar never move */
+.as-body { animation: as-in .16s var(--ease) both !important; }
+.as-item, .as-account { transition: background-color .08s linear !important; }
+/* switching Light / Dark is instant (big areas used to fade their colour for up to a second) */
+html body :is(.main, .sidebar, .panel, .panel-body, .panel-head, .topbar, .composer, .composer-row, .bubble, .messages, .as-group, .as-side, .home-card) {
+  transition-property: transform, opacity, box-shadow !important; transition-duration: .12s !important; }
+
+/* ---- Getting started / Your first day: a calm checklist under the greeting ---- */
+.first-steps{width:min(560px,100%);margin:22px auto 0;text-align:left;background:var(--surface,var(--panel));border:1px solid var(--border);border-radius:var(--radius-lg,18px);padding:16px 18px 10px;animation:fs-in .28s cubic-bezier(.2,.8,.2,1) both}
+.first-steps.leaving{opacity:0;transform:translateY(4px);transition:opacity .18s,transform .18s}
+@keyframes fs-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.first-steps .fs-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.first-steps .fs-head b{font-size:15px;display:block}
+.first-steps .fs-count{font-size:12.5px;color:var(--muted)}
+.first-steps .fs-hide{border:0;background:none;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;padding:0 4px;border-radius:8px}
+.first-steps .fs-hide:hover{color:var(--text);background:var(--hover,rgba(127,127,127,.12))}
+.first-steps .fs-bar{height:4px;border-radius:4px;background:var(--border);margin:12px 0 6px;overflow:hidden}
+.first-steps .fs-bar i{display:block;height:100%;background:var(--accent);border-radius:4px;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.first-steps ol{list-style:none;margin:0;padding:0}
+.first-steps li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
+.first-steps li:first-child{border-top:0}
+.first-steps .fs-tick{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--border-strong,var(--muted));display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff}
+.first-steps li.done .fs-tick{background:#34c759;border-color:#34c759}
+.first-steps li.next .fs-tick{border-color:var(--accent)}
+.first-steps .fs-text{flex:1;min-width:0}
+.first-steps .fs-text b{display:block;font-size:14px;font-weight:600}
+.first-steps .fs-text small{display:block;font-size:12.5px;color:var(--muted);margin-top:1px}
+.first-steps li.done .fs-text b{color:var(--muted);font-weight:500}
+.first-steps li .btn{flex:none;padding:6px 14px;font-size:13px}
+body.tile .first-steps{margin-top:16px}
+
+/* ---- Where an answer came from: small chips under company answers ---- */
+.src-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
+.src-label{font-size:12px;color:var(--muted);margin-right:2px}
+.src-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid var(--border);background:var(--surface-2,transparent);color:var(--text);border-radius:999px;padding:3px 10px 3px 4px;font:inherit;font-size:12.5px;cursor:pointer;transition:background-color .09s,border-color .09s}
+.src-chip:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--border));background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.src-chip .src-n{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.src-chip svg{width:14px;height:14px;color:var(--muted);flex:none}
+.src-chip .src-kind{font-weight:500;white-space:nowrap}
+.src-chip .src-where{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+.md sup.cite{display:inline-grid;place-items:center;min-width:15px;height:15px;padding:0 3px;margin:0 1px;border-radius:8px;font-size:10px;font-weight:600;line-height:1;vertical-align:2px;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+/* Menu items Roxxe hides (manager-only pages on an employee's Roxxe, switched-off features) really stay hidden:
+   an older rule forced every side-menu button to show. */
+html body .sidebar .nav-btn.hidden, html body.tile .sidebar .nav-btn.hidden, html body .nav-btn.hidden { display: none !important; }

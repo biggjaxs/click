@@ -86,3 +86,27 @@ def test_waking_rereads_the_instructions_and_a_very_hot_mac_is_slow(monkeypatch)
     monkeypatch.setattr(callmode, "speed_limit", lambda: 64)
     assert callmode.too_hot() and not callmode.slow()
     callmode.set_speed(100)
+
+
+def test_waking_up_is_not_undone_by_the_idle_timer():
+    """Opening Roxxe after a night away: the models load and STAY loaded for the first question."""
+    inf = FakeInf()
+    _fresh(inf)
+    rest.last_used = time.time() - 10 * 3600  # asked nothing for 10 hours
+    assert rest.check(0) == "all" and rest.resting()
+    inf.unloaded.clear()
+    rest.wake("you opened Roxxe")
+    assert _wait(lambda: inf.warmed == 1)
+    assert rest.check(0) is None and not inf.unloaded  # (it used to unload again a second later)
+    assert rest.check(0, time.time() + rest.WOKEN_GRACE_S + 5) == "all"  # no question after all: rests again
+
+
+def test_coming_back_to_the_mac_wakes_roxxe():
+    inf = FakeInf()
+    _fresh(inf)
+    rest.last_used = time.time() - 3600
+    rest._was_away = False
+    assert rest.check(20 * 60) == "all"  # away, nothing asked: resting
+    assert rest.check(25 * 60) is None   # still away
+    assert rest.check(1) == "wake"       # you touched the mouse
+    assert _wait(lambda: inf.warmed == 1)

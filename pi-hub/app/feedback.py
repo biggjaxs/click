@@ -97,10 +97,10 @@ def report_text(db, version: str = "", build: str = "", permissions: dict | None
     return "\n".join(lines)
 
 
-def save_report(text: str) -> Path:
+def save_report(text: str, name: str = "Roxxe problem report") -> Path:
     desk = Path.home() / "Desktop"
     desk = desk if desk.is_dir() else Path.home()
-    p = desk / time.strftime("Roxxe problem report %Y-%m-%d %H.%M.txt")
+    p = desk / time.strftime(f"{name} %Y-%m-%d %H.%M.%S.txt")
     p.write_text(text, encoding="utf-8")
     return p
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
@@ -429,7 +430,14 @@ class Tile(QWidget):
 
         self.web = QWebEngineView()
         self.web.setPage(Page(profile, self.web))
-        self.web.page().setBackgroundColor(QColor("#131314"))  # solid: no see-through redrawing (smooth, light on the GPU)
+        # solid: no see-through redrawing (smooth, light on the GPU). The colour matches the page's Light/Dark look, so
+        # opening the window in Light mode doesn't flash dark first (remembered from the last time it loaded).
+        self._bg_file = Path(profile_dir) / "page_bg.txt" if profile_dir else None
+        try:
+            bg = self._bg_file.read_text().strip() if self._bg_file and self._bg_file.exists() else ""
+        except OSError:
+            bg = ""
+        self.web.page().setBackgroundColor(QColor(bg if QColor.isValidColorName(bg) else "#131314"))
         try:
             from PySide6.QtWebEngineCore import QWebEngineSettings
 
@@ -589,6 +597,7 @@ class Tile(QWidget):
             return
         if ok:
             self.stack.setCurrentWidget(self.web)
+            self._match_page_colour()
             return
         self._tries += 1
         self.stack.setCurrentWidget(self.setup)
@@ -598,6 +607,23 @@ class Tile(QWidget):
             self.setup.sub.setText(_diagnose(self.url) + (f"\n\nError: {err}" if err else "") + "\n\nYou can still chat: click the orb in the top-right "
                                    "to open Ask Roxxe. Details: ~/Library/Application Support/Roxxe/companion.log")
         QTimer.singleShot(1500, self._load)
+
+    def _match_page_colour(self):
+        """Paint behind the page in the page's own background colour (Light or Dark), now and on the next start."""
+        js = ("(() => { const c = getComputedStyle(document.body).backgroundColor.match(/\\d+/g) || [];"
+              " return c.length >= 3 ? '#' + c.slice(0, 3).map(n => (+n).toString(16).padStart(2, '0')).join('') : ''; })()")
+
+        def got(hex_):
+            if isinstance(hex_, str) and QColor.isValidColorName(hex_):
+                self.web.page().setBackgroundColor(QColor(hex_))
+                try:
+                    self._bg_file and self._bg_file.write_text(hex_)
+                except OSError:
+                    pass
+        try:
+            self.web.page().runJavaScript(js, 0, got)
+        except Exception:  # noqa: BLE001 - only a nicety
+            pass
 
     def show_setup(self):
         self.stack.setCurrentWidget(self.setup)

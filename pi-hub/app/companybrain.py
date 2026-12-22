@@ -1084,6 +1084,8 @@ async def ask(orch, text: str, conv) -> "object | None":
                 from . import workkit
 
                 workkit.count(db, "question")  # a question answered without asking a manager
+                if not owner:
+                    team.mark_step(db, "ask")  # the "ask a question about work" step of an employee's first day
                 return Reply(text_out + sources_block(used))
             if about_us and _COMPANY_Q.search(t) and not _general(t):
                 if owner:

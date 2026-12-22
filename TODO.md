@@ -3,6 +3,37 @@
 Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
+## Roxxe 1.37: seat codes from the website, first steps, answer sources, and a calmer, quicker app (Dec 22, later)
+
+Done:
+- **Website seat codes** (folder "site for roxxe", not published): the site now makes the same codes Roxxe checks
+  on the Mac (same recipe as team.make_seat; Netlify setting `ROXXE_SEAT_KEY` must equal team._SEAT_KEY). All codes
+  from one purchase share 4 letters, so employees join their manager. **Early access** (`ROXXE_EARLY_ACCESS=1`,
+  `ROXXE_INVITE_CODE`): no payment, an invite code instead; Stripe stays for later. Tested by calling the functions
+  directly (no Netlify tool on this Mac); every code passed Roxxe's own check.
+- **Setup window redesigned** (onboarding.py): Apple-style centred pages with icon tiles and "what you get" rows; the
+  last page differs for managers and employees.
+- **First steps card** on the chat's start screen (team.first_steps, /api/first-steps): managers get "website, rules,
+  training, team"; employees get a short first day (say hi, rules, training, ask a question). Steps tick themselves
+  off when really done; the card can be hidden.
+- **Where answers came from**: the "Sources:" line under company answers becomes chips (website, handbook,
+  interview...) with dates, and [1] markers become small numbered dots.
+- **Help, Contact, Privacy and Terms pages** (pages.js). Contact saves a file on the Desktop; nothing is sent.
+- **Chats page** (paged, 60 at a time) and only 5 recent chats in the side menu.
+- **Customizing**: font, spacing, corners, message width, send key, greeting/suggestions, thumbs, side-menu pages,
+  answer length/tone/emoji, custom colour. Light/dark now works in the Mac app window; dropdown menus readable.
+- **Calm and quick**: removed ~15 always-running decorative animations and blurs (the hover lag), the purple sliver
+  beside the selected menu item, and fixed hidden menu items (an old rule showed every item, even manager-only ones).
+- **Version, build and macOS** in Settings > General; an "Update ready" card when a new version is out.
+- **Waking after a rest**: Roxxe starts loading its brain as soon as you come back to the Mac or start typing, and
+  no longer goes straight back to resting.
+
+Not done / limits:
+- The website changes aren't published, and the seat key still lives in the app's code (fine while Roxxe checks codes
+  offline; a stolen key could make codes). Codes aren't emailed; buyers keep the codes page.
+- Remote employees (outside the office Wi-Fi): later, as the owner asked.
+- Only tested on this 2018 Intel Mac. Apple Silicon and a second Mac wait for the owner's new Mac.
+
 ## Roxxe 1.36: rules and training, accounts and feedback, updates inside the app, a start-up animation (Dec 22)
 
 What's new:

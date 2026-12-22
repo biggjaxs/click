@@ -103,4 +103,7 @@ Still open:
 - v1.36 (Dec 22, business): seat codes, rules & reminders, training programs, team workflows, value report,
   Apple-style Settings with accounts and feedback, in-app updates (updater.py), start-up animation (intro.py),
   website-only company study (pagereader.py). See TODO.md.
+- v1.37 (Dec 22, later): website seat codes (early access, invite code, no payments yet), redesigned setup window,
+  first-steps card (managers/employees), answer source chips, Help/Contact/Privacy/Terms, Chats page, much more
+  customizing, calmer and quicker app, wake after rest. See TODO.md.
 - Latest installer: https://github.com/biggjaxs/click/releases (newest `build-N`, file `Roxxe-Intel.dmg`).
