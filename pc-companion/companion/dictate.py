@@ -285,8 +285,9 @@ class Recorder:
             w.writeframes(audio.tobytes())
         return f
 
-    def pause_at(self, start: int, min_s: float = 4.0, quiet_s: float = 0.45) -> int | None:
-        """If you've talked for a while since `start` and just paused, the chunk in the middle of that pause."""
+    def pause_at(self, start: int, min_s: float = 8.0, quiet_s: float = 0.45) -> int | None:
+        """If you've talked for a while since `start` and just paused, the chunk in the middle of that pause.
+        (8 s, not 4: with more words around them, words are understood better.)"""
         lv, n = self.levels, len(self.levels)
         q = int(quiet_s / 0.05)
         if n - start < int(min_s / 0.05) or n < q + 1:
@@ -418,6 +419,7 @@ class DictationPill(QWidget):
         if not self.voice.model_ready():
             return self._get_model()
         _full_speed(True)
+        getattr(self.voice, "get_better", lambda: None)()  # the better speech model, once, in the background
         self.rec.start()
         self._live_start()
         try:

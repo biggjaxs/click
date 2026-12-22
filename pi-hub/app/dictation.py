@@ -18,17 +18,51 @@ log = logging.getLogger("click.dictation")
 _I = re.IGNORECASE
 
 FILLERS = re.compile(r"(?:,\s*)?(?<![\w'])(?:u+m+|u+h+m*|e+r+m+|a+h+|hmm+|mm+)(?![\w'])[,.]?", _I)
-STUTTER = re.compile(r"\b(\w+)(?:[\s,]+\1\b)+", _I)
+# only little joining words are stutters ("the the", "I I"). Repeats people mean are kept: "very, very good", "that
+# that", "had had", "no, no", "bye bye", and every digit of a phone number.
+STUTTER = re.compile(r"\b(the|an?|i|to|and|of|in|is|it|we|you|he|she|they|so|but|for|on|at|my|our|your|if|this|with|was|"
+                     r"are|can|or|it's|i'm|we're)(?:[\s,]+\1\b)+(?!')", _I)
+_DET = {"a", "an", "the", "this", "that", "another", "each", "every", "any", "no", "one", "his", "her", "my", "our",
+        "your", "their", "its"}
+# "period", "colon" and "new line" are also ordinary words: these before or after them mean it isn't punctuation
+_NOT_PERIOD_BEFORE = _DET | {"trial", "grace", "pay", "time", "notice", "waiting", "billing", "rest", "long", "short",
+                             "same", "warranty", "cooling", "probation", "probationary", "free", "busy", "slow", "holiday",
+                             "per", "which", "what", "reporting", "payment", "return", "refund", "contract", "lease",
+                             "training", "hour", "day", "week", "month", "year", "first", "second", "third", "last",
+                             "next", "off", "extended", "limited", "class", "school", "lunch", "off-peak"}
+_AFTER_NOUN = re.compile(r"\s+(?:of|is|was|will|for|ends?|ended|starts?|started|between|during|has|had|that|where|when)\b",
+                         _I)
+_NOT_LINE_BEFORE = _DET - {"no", "one"} | {"whole", "brand", "entire"}
+_NOT_LINE_AFTER = re.compile(r"\s+(?:of|cooks?|items?|managers?|workers?|is|was|will|has|in|up)\b", _I)
+_NOT_COLON_AFTER = re.compile(r"\s+(?:cancer|screenings?|exams?|surgery|health|cleanse|polyps?)\b", _I)
+
+
+def _spoken(rx: str, rep: str, not_before: set = frozenset(), not_after=None):
+    pat = re.compile(rf"(?P<prev>[\w'-]+)?(?P<gap>[\s,.]*)(?<![\w'-]){rx}(?![\w'-])(?P<tail>[,.]?)", _I)
+
+    def fix(m):
+        prev = m.group("prev") or ""
+        if (prev.lower() in not_before and not re.search(r"[,.]", m.group("gap"))) or \
+                (not_after is not None and not m.group("tail") and not_after.match(m.string, m.end())):
+            return m.group(0)
+        return prev + rep
+    return lambda t: pat.sub(fix, t)
+
+
 SPOKEN = [  # what you say -> what's typed
-    (re.compile(r"\s*\bnew paragraph\b[,.]?\s*", _I), "\n\n"),
-    (re.compile(r"\s*\b(?:new line|next line)\b[,.]?\s*", _I), "\n"),
-    (re.compile(r"\s*\b(?:comma)\b", _I), ","),
-    (re.compile(r"\s*\b(?:full stop|period)\b(?=\s*(?:$|\n|[A-Za-z]))", _I), "."),
-    (re.compile(r"\s*\bquestion mark\b", _I), "?"),
-    (re.compile(r"\s*\bexclamation (?:mark|point)\b", _I), "!"),
-    (re.compile(r"\s*\bcolon\b(?=\s)", _I), ":"),
+    _spoken(r"new paragraph", "\n\n", _NOT_LINE_BEFORE, _NOT_LINE_AFTER),
+    _spoken(r"(?:new line|next line)", "\n", _NOT_LINE_BEFORE, _NOT_LINE_AFTER),
+    _spoken(r"comma", ",", _DET),
+    _spoken(r"(?:full stop|period)", ".", _NOT_PERIOD_BEFORE, _AFTER_NOUN),
+    _spoken(r"question mark", "?", _DET),
+    _spoken(r"exclamation (?:mark|point)", "!", _DET),
+    _spoken(r"colon", ":", _DET, _NOT_COLON_AFTER),
 ]
-SCRATCH = re.compile(r"[^.!?\n]*[.!?]?\s*\b(?:scratch that|delete that|never ?mind that)\b[.,!]?\s*", _I)
+# "scratch that" takes back the sentence before it. "Delete that" does too, but only said on its own ("...at five.
+# Delete that."), never "please delete that file". "Never mind that" is something people really say, so it's kept.
+SCRATCH = re.compile(r"[^.!?\n]*[.!?]?\s*(?:\bscratch that\b(?!\s+(?:itch|surface|off))|(?<=[.!?,]\s)delete that(?=\s*(?:[.,!]|$)))"
+                     r"[.,!]?\s*", _I)
+_YOU_KNOW = re.compile(r"(^|[.!?]\s+|,\s*)(?:you know|I mean),\s*", _I)
 
 
 def rules(text: str) -> str:
@@ -40,12 +74,13 @@ def rules(text: str) -> str:
     t = SCRATCH.sub("", t)
     t = FILLERS.sub(" ", t)
     t = re.sub(r"[ \t]{2,}", " ", t).strip()
-    t = re.sub(r"\b(?:you know|I mean),\s*", "", t, flags=_I)
+    t = _YOU_KNOW.sub(lambda m: " " if m.group(1).startswith(",") else m.group(1), t)  # "if you know, ..." is kept
     t = STUTTER.sub(r"\1", t)
-    for rx, rep in SPOKEN:
-        t = rx.sub(rep, t)
+    for say in SPOKEN:
+        t = say(t)
     t = re.sub(r"\s+([,.!?:;])", r"\1", t)          # no space before punctuation
-    t = re.sub(r"([,.!?:;])(?=[A-Za-z])", r"\1 ", t)  # one space after it
+    t = re.sub(r"([,!?:;])(?=[A-Za-z])", r"\1 ", t)  # one space after it
+    t = re.sub(r"(?<=[a-z]{2})\.(?=[A-Z][a-z])", ". ", t)  # but roxxe.online and sam@example.com stay whole
     t = re.sub(r",{2,}", ",", t)
     t = re.sub(r"[ \t]*\n[ \t]*", "\n", t)
     t = re.sub(r"\bi\b", "I", t)
@@ -169,7 +204,7 @@ async def clean(orch, text: str, words: list[str] | None = None, style: str = "c
     raw = (text or "").strip()
     if style == "exact":
         return {"text": raw, "how": "exact"}
-    quick = fix_names(self_fixes(rules(raw)), words)
+    quick = fix_names(self_fixes(rules(self_fixes(raw))), words)
     if orch is None or len(raw.split()) < 4:
         return {"text": quick, "how": "rules"}
     hint = (" Spell these names like this: " + ", ".join((words or [])[:30]) + ".") if words else ""

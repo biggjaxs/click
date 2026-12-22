@@ -23,6 +23,14 @@ MODEL_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base
 MODEL_NAME = "ggml-base.en.bin"
 MODEL_MIN_BYTES = 100_000_000
 
+# The better model for dictation and talking to Roxxe (190 MB). Measured on this Mac with real people's recordings and
+# a poor mic: about half as many wrong words as the base model, at about the same speed (see TODO.md). It downloads by
+# itself in the background; until it's here, the base model is used. Calls and the wake word keep the lighter one.
+BETTER_NAME = "ggml-small.en-q5_1.bin"
+BETTER_URL = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + BETTER_NAME
+BETTER_BYTES = 190_098_681
+BETTER_SHA = "bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30"
+
 _say: subprocess.Popen | None = None
 _say_lock = threading.Lock()
 
@@ -81,6 +89,8 @@ class Voice:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
         self.model = self.folder / MODEL_NAME
+        self.better = self.folder / BETTER_NAME
+        self._better_lock = threading.Lock()
         self.recording = False
         self._recorder = None
 
@@ -113,6 +123,43 @@ class Voice:
             tmp.unlink(missing_ok=True)
             raise RuntimeError("the speech model download was incomplete")
         tmp.replace(self.model)
+
+    def better_ready(self) -> bool:
+        try:
+            return self.better.stat().st_size == BETTER_BYTES
+        except OSError:
+            return False
+
+    def get_better(self) -> None:
+        """Fetch the better model quietly, once, in the background. Nothing waits for it and nothing breaks without it."""
+        if self.better_ready() or not self._better_lock.acquire(blocking=False):
+            return
+
+        def work():
+            import hashlib
+
+            import httpx
+
+            tmp = self.better.with_suffix(".part")
+            try:
+                sha = hashlib.sha256()
+                with httpx.stream("GET", BETTER_URL, follow_redirects=True, timeout=60) as r:
+                    r.raise_for_status()
+                    with open(tmp, "wb") as f:
+                        for chunk in r.iter_bytes(1 << 20):
+                            f.write(chunk)
+                            sha.update(chunk)
+                if sha.hexdigest() != BETTER_SHA:
+                    raise RuntimeError("the download was damaged")
+                tmp.replace(self.better)
+                log.info("better speech model ready")
+            except Exception as exc:  # noqa: BLE001  (offline: tries again next time you dictate)
+                log.info("better speech model not downloaded: %s", exc)
+                tmp.unlink(missing_ok=True)
+            finally:
+                self._better_lock.release()
+
+        threading.Thread(target=work, daemon=True, name="roxxe-better-voice").start()
 
     # ---- listening -----------------------------------------------------------------------------------------
     def listen(self, max_seconds: float = 20.0, silence: float = 1.5, on_level=lambda lvl: None) -> str:
@@ -191,11 +238,50 @@ class Voice:
         cpus = os.cpu_count() or 4
         busy = os.getloadavg()[0] > cpus * 0.75  # another program is working hard: fewer threads finish sooner
         threads = str(4 if busy else max(2, cpus // 2))
-        r = subprocess.run([str(exe), "-m", str(self.model), "-f", str(wav), "-nt", "-np", "-l", "en", "-t", threads,
-                            "--prompt", hint or HINT], capture_output=True, text=True, timeout=600)
-        if r.returncode != 0:
-            raise RuntimeError(f"speech engine error: {r.stderr.strip()[-200:]}")
-        return clean_transcript(r.stdout)
+        better = self.better_ready()
+
+        def run(model: Path, extra: list[str]) -> str:
+            r = subprocess.run([str(exe), "-m", str(model), "-f", str(wav), "-nt", "-np", "-l", "en", "-t", threads,
+                                "--prompt", hint or HINT, *extra], capture_output=True, text=True, timeout=600)
+            if r.returncode != 0:
+                raise RuntimeError(f"speech engine error: {r.stderr.strip()[-200:]}")
+            return r.stdout
+
+        if not better:
+            return clean_transcript(run(self.model, []))
+        try:
+            out = run(self.better, ["-ac", str(audio_window(wav_seconds(wav)))])
+            if repeats(out):  # a too-short window can make it say the same words over and over: do that one in full
+                log.info("speech engine repeated itself; doing that piece again in full")
+                out = run(self.better, [])
+        except RuntimeError:
+            log.warning("better speech model failed; using the smaller one", exc_info=True)
+            out = run(self.model, [])
+        return clean_transcript(out)
+
+
+def wav_seconds(wav: Path) -> float:
+    import wave
+
+    try:
+        with wave.open(str(wav)) as w:
+            return w.getnframes() / float(w.getframerate() or 16000)
+    except Exception:  # noqa: BLE001
+        return 30.0
+
+
+def audio_window(seconds: float) -> int:
+    """How much sound the engine looks at (50 per second; it normally always does 30 s = 1500, even for a 5 s clip).
+    About 5 s of headroom: with less (1 s was tried) it starts repeating itself."""
+    return min(1500, max(384, (int(seconds * 50) + 256 + 7) // 8 * 8))
+
+
+def repeats(text: str) -> bool:
+    """The same run of words (four or more) twice in a row: the engine got stuck, people don't talk like that."""
+    import re
+
+    w = re.findall(r"[a-z0-9']+", (text or "").lower())
+    return any(w[i:i + n] == w[i + n:i + 2 * n] for n in range(4, len(w) // 2 + 1) for i in range(len(w) - 2 * n + 1))
 
 
 # words Roxxe expects to hear: the speech engine gets these as a hint, so it picks "Wi-Fi" over "why fight" and

@@ -3,6 +3,21 @@
 Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
+
+## Dictation understands people better (Dec 22, late)
+
+- **Better speech model** (voice.py): dictation and talking to Roxxe use whisper small.en (190 MB, checked by its
+  fingerprint) instead of base.en. It downloads by itself the first time you dictate; until then, or if it fails, base
+  is used. Calls and "Hey Roxxe" keep base. The engine is told how long the clip is (-ac), which makes small as quick as
+  base was; if it starts repeating itself, that piece is done again in full.
+- **Longer pieces**: long dictations are cut at a pause after 8 s, not 4.
+- **The tidy-up no longer changes meaning** (dictation.py): it used to break "trial period", "a new line of...",
+  "very, very", repeated digits, web and email addresses, "if you know, ..." and "never mind that".
+- Measured on this Mac, wrong words: long dictations with a poor mic 25.1% -> 12.9%; short ones with a poor mic about
+  19.5% -> 13-15%; clear mic about 7% -> 5.6-5.9%. 16-20 real people reading aloud (LibriSpeech, noise added), not
+  everyday talk through AirPods.
+- Large-v3-turbo was better still (about 10%) but took about 5 s a sentence here: try it on the owner's new Mac.
+
 ## Company setup, industry starter kits, business plugins, the Monday report and remote employees (Dec 22, night)
 
 - **Company setup (managers)**: five short steps that open once by themselves for a new manager (also the first item of
