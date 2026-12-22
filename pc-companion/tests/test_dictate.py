@@ -109,3 +109,11 @@ def test_finds_pauses_to_transcribe_while_you_talk():
     r.levels = [0.6] * 100 + [0.05] * 4 + [0.6] * 6         # only a tiny gap between words
     assert r.pause_at(0) is None
     assert dictate._blank("Thank you.") and dictate._blank("[BLANK_AUDIO]") and not dictate._blank("Send it")
+
+
+def test_copied_message_when_there_is_no_text_box(qapp):
+    p = dictate.DictationPill(_Voice(), lambda: None, {})
+    p._finish("copied", "Copied \u2014 press \u2318V to paste")
+    assert p.state == "copied" and p._goal()[0] > 150
+    p._back_to_idle()
+    assert p.state == "idle"

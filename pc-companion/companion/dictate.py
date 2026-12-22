@@ -27,7 +27,7 @@ TRANSIENT = "org.nspasteboard.TransientType"
 
 
 # ------------------------------------------------------------------------------------------------- typing it in
-def paste_clean(text: str) -> None:
+def paste_clean(text: str, keep: bool = False) -> None:
     """Paste into the front app; the clipboard history skips it and your clipboard comes back afterwards."""
     from AppKit import NSPasteboard, NSPasteboardTypeString
 
@@ -46,7 +46,10 @@ def paste_clean(text: str) -> None:
     time.sleep(0.08)
     press("cmd+v")
     time.sleep(0.45)
-    if old is not None:
+    if keep:  # we couldn't tell if it landed: leave it ready for Command+V
+        pb.clearContents()
+        pb.setString_forType_(text, NSPasteboardTypeString)
+    elif old is not None:
         put(str(old))
 
 
@@ -92,6 +95,52 @@ def key_event(spec, etype: int, code: int, flags: int, repeat: bool = False) -> 
     if etype == KEY_UP:
         return "up"
     return None
+
+
+TEXT_ROLES = {"AXTextField", "AXTextArea", "AXComboBox", "AXSearchField", "AXSecureTextField"}
+# things you can click that are clearly not a place to type: a file list, a button, a picture, the desktop...
+NOT_TEXT = {"AXList", "AXOutline", "AXTable", "AXBrowser", "AXRow", "AXCell", "AXButton", "AXImage", "AXScrollArea",
+            "AXMenu", "AXMenuItem", "AXMenuBar", "AXCheckBox", "AXRadioButton", "AXSlider", "AXPopUpButton",
+            "AXToolbar", "AXStaticText", "AXLink", "AXTabGroup", "AXDockItem", "AXDisclosureTriangle"}
+
+
+def text_box_focused() -> bool | None:
+    """Is the cursor in a place you can type (a text box) right now? True, False, or None if macOS won't say."""
+    try:
+        from AppKit import NSWorkspace
+        from ApplicationServices import (AXUIElementCopyAttributeValue, AXUIElementCreateApplication,
+                                         AXUIElementIsAttributeSettable)
+
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if app is None:
+            return None
+        err, el = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier()),
+                                                "AXFocusedUIElement", None)
+        if err or el is None:
+            return False if err == -25212 else None   # -25212: nothing is focused
+        role = AXUIElementCopyAttributeValue(el, "AXRole", None)[1]
+        if role in TEXT_ROLES:
+            return True
+        if AXUIElementCopyAttributeValue(el, "AXEditable", None)[1]:       # web pages' typing areas
+            return True
+        err, settable = AXUIElementIsAttributeSettable(el, "AXValue", None)
+        if not err and settable and role not in NOT_TEXT:
+            return True
+        if role in NOT_TEXT or app.bundleIdentifier() == "com.apple.finder":   # Finder: the desktop or a window
+            return False
+        return None   # an app that doesn't say (Slack, some web pages): type it anyway, and keep a copy
+    except Exception:  # noqa: BLE001
+        log.debug("couldn't check the focused text box", exc_info=True)
+        return None
+
+
+def copy_only(text: str) -> None:
+    """Put the text on the clipboard so it can be pasted with Command+V."""
+    from AppKit import NSPasteboard, NSPasteboardTypeString
+
+    pb = NSPasteboard.generalPasteboard()
+    pb.clearContents()
+    pb.setString_forType_(text, NSPasteboardTypeString)
 
 
 # ------------------------------------------------------------------------------------------------- recording
@@ -260,7 +309,7 @@ class DictationPill(QWidget):
     def _goal(self) -> tuple[float, float]:
         if self.state == "listening":
             return (222.0, 40.0) if self.hands_free else (196.0, 40.0)
-        if self.state in ("working", "done", "error", "setup"):
+        if self.state in ("working", "done", "error", "setup", "copied"):
             return (max(150.0, min(280.0, 64 + 6.6 * len(self.message))), 36.0)
         return (118.0, 32.0) if self.hover else (46.0, 8.0)
 
@@ -298,7 +347,7 @@ class DictationPill(QWidget):
                 self.cancel()
             else:
                 self.stop()
-        elif self.state in ("idle", "done", "error"):
+        elif self.state in ("idle", "done", "error", "copied"):
             self.start()
             self.hands_free = True
 
@@ -498,11 +547,16 @@ class DictationPill(QWidget):
                     text, how = (r.get("text") or raw).strip(), r.get("how", "?")
                 except Exception:  # noqa: BLE001
                     log.info("dictation tidy-up unavailable; typing the plain words", exc_info=True)
-            paste_clean(text)
-            log.info("dictation: %d words, last part %.1fs, tidy-up %.1fs (%s)", len(text.split()), t1 - t0,
-                     time.monotonic() - t1, how)
             n = len(text.split())
-            self._done.emit("done", f"Typed {n} word{'s' if n != 1 else ''}")
+            box = text_box_focused()
+            log.info("dictation: %d words, last part %.1fs, tidy-up %.1fs (%s), text box: %s", n, t1 - t0,
+                     time.monotonic() - t1, how, box)
+            if box is False:   # you clicked away from the text box: keep it for you to paste
+                copy_only(text)
+                self._done.emit("copied", "Copied \u2014 press \u2318V to paste")
+                return
+            paste_clean(text, keep=box is None)   # not sure it landed: it stays on the clipboard too
+            self._done.emit("done", f"Typed {n} word{'s' if n != 1 else ''}" + (" \u00b7 copied too" if box is None else ""))
         except Exception as exc:  # noqa: BLE001
             log.warning("dictation failed: %s", exc)
             self._done.emit("error", "Something went wrong. Try again.")
@@ -515,10 +569,10 @@ class DictationPill(QWidget):
         self.timer.start(16)
         self._target()
         if not keep:
-            QTimer.singleShot(2200 if state != "error" else 5000, self._back_to_idle)
+            QTimer.singleShot(2200 if state == "done" else 6000, self._back_to_idle)
 
     def _back_to_idle(self) -> None:
-        if self.state in ("done", "error"):
+        if self.state in ("done", "error", "copied"):
             self.state, self.message = "idle", ""
             self.timer.stop()
             self._target()
@@ -603,7 +657,7 @@ class DictationPill(QWidget):
                     p.drawEllipse(QPointF(r.left() + 18 + i * 8, cy), 2.6, 2.6)
                 tx = r.left() + 48
             else:
-                ok = self.state == "done"
+                ok = self.state in ("done", "copied")
                 p.setPen(QPen(QColor("#34c759") if ok else QColor("#ff6961"), 2, Qt.SolidLine, Qt.RoundCap))
                 c = QPointF(r.left() + 22, cy)
                 if ok:
