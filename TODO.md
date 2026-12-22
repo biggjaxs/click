@@ -22,6 +22,11 @@ Done:
   with flagsChanged; Option+a letter (typing) cancels quietly. The pill click is hands-free too. Tested: a spoken test sentence -> text in 1.8 s with
   "Tidewell" spelled right; rules and the safety check have tests. **Not yet seen on the Mac**: the AI tidy-up on
   real speech, and the paste into another app (needs the installed app and its Accessibility permission).
+- **AI tools page** (side menu, pages.js EXTRA_PANELS.tools): paid AI apps built in. Included: Dictation, Ask your
+  documents, Email replies, Posts and ads, Translate; Beta: Call and meeting notes; Coming soon: Fix my writing
+  anywhere, How-to guides from clicks, Copy text from the screen, Remove photo backgrounds. Prices are rough
+  monthly prices of the apps each replaces (no brand names in the app). "Make your own" builds tools with the existing
+  toolkit (/api/kit "make") and lists them with Use/Delete. Next: build the four "Coming soon" tools.
 - **AI helpers page**: no glossy coloured balls or rainbow chips. Quiet icon tiles (the helper's colour is a small
   dot), template cards with a one-line description, work templates first; Study Buddy, Homework Checker and Workout
   Coach are hidden when the personal features are switched off. "Competitor Spy" is now "Competitor Watch".

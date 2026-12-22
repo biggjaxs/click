@@ -168,3 +168,76 @@ EXTRA_PANELS.terms = { title: "Terms", wide: false, render: docPage("doc", "Term
   ["Changes", "We may update Roxxe and these terms. Big changes are shown in the app before they apply."],
   ["Early version", "Roxxe is new. It's provided as is while we keep improving it, and our responsibility is limited to what the law allows."],
 ]) };
+
+// ---------- AI tools: paid AI apps, built into Roxxe for free, plus tools you make yourself ----------
+// Prices are rough monthly prices of the paid apps each one stands in for (they change; shown as "about").
+const AI_TOOLS = [
+  { key: "dictation", icon: "mic", name: "Dictation", what: "Talk and Roxxe types clean, well-spelled text in any app.",
+    instead: "paid dictation apps", price: 15, status: "ready", go: () => { settingsPane = "dictation"; openPanel("settings"); }, label: "Set up" },
+  { key: "docs", icon: "file", name: "Ask your documents", what: "Ask questions about your PDFs, menus, price lists and handbooks.",
+    instead: "PDF chat apps", price: 10, status: "ready", go: () => openPanel("brain"), label: "Open" },
+  { key: "email", icon: "mail", name: "Email replies", what: "Paste an email and get a reply in your company's voice, as a draft.",
+    instead: "AI email apps", price: 30, status: "ready", go: () => prefill("Write a reply to this email: "), label: "Try it" },
+  { key: "posts", icon: "bolt", name: "Posts and ads", what: "Social posts, ads and promo ideas that sound like your business.",
+    instead: "AI marketing writers", price: 40, status: "ready", go: () => prefill("Write 3 Instagram posts about "), label: "Try it" },
+  { key: "translate", icon: "globe", name: "Translate", what: "Translate messages, signs and menus for customers and staff.",
+    instead: "translation apps", price: 9, status: "ready", go: () => prefill("Translate this into Spanish: "), label: "Try it" },
+  { key: "calls", icon: "phone", name: "Call and meeting notes", what: "A short summary and to-do list after a call (Roxxe asks first, every time).",
+    instead: "meeting note-takers", price: 17, status: "beta", go: () => prefill("Listen and take notes"), label: "Try it" },
+  { key: "writing", icon: "pencil", name: "Fix my writing anywhere", what: "Select text in any app, press a key, and Roxxe makes it clearer or more polite.",
+    instead: "writing checkers", price: 12, status: "soon" },
+  { key: "guides", icon: "book", name: "How-to guides from clicks", what: "Do a task once and Roxxe writes a step-by-step guide with pictures for your team.",
+    instead: "guide makers", price: 25, status: "soon" },
+  { key: "grab", icon: "doc", name: "Copy text from the screen", what: "Copy words out of any picture, video or app that won't let you select them.",
+    instead: "screen text grabbers", price: 8, status: "soon" },
+  { key: "cutout", icon: "image", name: "Remove photo backgrounds", what: "Clean product photos with the background cut out, in one click.",
+    instead: "background removers", price: 10, status: "soon" },
+];
+function prefill(text) {
+  closePanel();
+  const box = document.querySelector("#input");
+  if (box) { box.value = text; box.focus(); box.setSelectionRange(text.length, text.length); box.dispatchEvent(new Event("input")); }
+}
+
+EXTRA_PANELS.tools = { title: "AI tools", wide: true, render: async (content) => {
+  const kit = await api("/api/kit").catch(() => ({ tools: [] }));
+  const ready = AI_TOOLS.filter(t => t.status === "ready");
+  const saved = Math.floor(ready.reduce((n, t) => n + t.price, 0) / 10) * 10;
+  const chip = { ready: ["Included", "ok"], beta: ["Beta", "beta"], soon: ["Coming soon", "soon"] };
+  const card = t => el("div", { class: "tl-card" + (t.status === "soon" ? " soon" : "") },
+    el("span", { class: "hp-tile big" }, icon(t.icon)),
+    el("div", { class: "tl-text" },
+      el("div", { class: "tl-name" }, el("b", { text: t.name }), el("span", { class: "tl-chip " + chip[t.status][1], text: chip[t.status][0] })),
+      el("p", { text: t.what }),
+      el("small", { text: `Instead of ${t.instead}, about $${t.price} a month` })),
+    t.go ? el("button", { class: "btn small", text: t.label, onclick: t.go }) : null);
+  // make your own: Roxxe's toolkit ("make me a tool that...")
+  const mine = (kit.tools || []).filter(t => t.source === "mine");
+  const what = el("input", { class: "input", placeholder: "Make me a tool that\u2026  (e.g. turns my job notes into a quote)" });
+  const build = async () => {
+    const v = what.value.trim().replace(/^(?:make|build|create)(?: me)? an? (?:new )?tool (?:that|to|which)\s*/i, "");
+    if (v.length < 6) return what.focus();
+    try { const r = await api("/api/kit", { method: "POST", body: { action: "make", what: v } });
+      toast(`Built \u201c${r.name}\u201d. It's in your tools.`, 4000, "sparkle"); openPanel("tools"); }
+    catch (e) { toast(e.message, 5000); }
+  };
+  what.onkeydown = e => { if (e.key === "Enter") build(); };
+  const myCard = t => el("div", { class: "tl-mine" },
+    el("div", { class: "tl-text" }, el("b", { text: t.name }), el("small", { text: t.what || "" })),
+    t.uses ? el("em", { text: `used ${t.uses}\u00d7` }) : null,
+    el("button", { class: "btn small primary", text: "Use", onclick: () => { closePanel(); sendNow(`use ${t.name}`); } }),
+    el("button", { class: "link-btn", text: "Delete", onclick: async () => {
+      if (!confirm(`Delete the tool \u201c${t.name}\u201d?`)) return;
+      await api("/api/kit", { method: "POST", body: { action: "delete", name: t.name } }); openPanel("tools"); } }));
+  content.replaceChildren(
+    el("div", { class: "tl-hero" },
+      el("div", {}, el("h3", { text: `About $${saved} a month of AI apps, included` }),
+        el("p", { text: "Tools people usually pay for one by one, built into Roxxe. They run on this computer, so your work stays private." }))),
+    el("div", { class: "tl-grid" }, ...AI_TOOLS.filter(t => t.status !== "soon").map(card)),
+    el("div", { class: "hp-section" }, el("h3", { text: "Coming soon" }),
+      el("div", { class: "tl-grid" }, ...AI_TOOLS.filter(t => t.status === "soon").map(card))),
+    el("div", { class: "hp-section" }, el("h3", { text: "Make your own" }),
+      el("p", { class: "tl-lead", text: "Describe a job you do often. Roxxe turns it into a tool you can use any time, and you can share it with your team." }),
+      el("div", { class: "tl-build" }, icon("sparkle"), what, el("button", { class: "btn primary", text: "Build it", onclick: build })),
+      mine.length ? el("div", { class: "tl-mine-list" }, ...mine.map(myCard)) : null));
+} };
