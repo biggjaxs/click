@@ -120,6 +120,7 @@ class Bridge(QObject):
     rescueOffer = Signal(dict)          # a troubling pop-up appeared: offer help
     companionOffer = Signal(dict)       # the companion brain thinks it can help right now
     botsChanged = Signal(object)        # your bots (for the mini orbs around the orb)
+    dictationShown = Signal(bool)       # Settings > Chat: the dictation pill on or off
     botState = Signal(str, bool)        # a bot started / finished working
     captureHide = Signal(bool, object)  # (hide?, threading.Event): Roxxe's own layer out of its own screenshots
     quitNow = Signal()                  # Software Update: quit so the new Roxxe can take its place

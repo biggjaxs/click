@@ -3,6 +3,31 @@
 Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
+## Dictation, calmer AI helpers, a spacing pass and chat memory (Dec 22, evening)
+
+Done:
+- **Dictation** (pc-companion/companion/dictate.py + pi-hub/app/dictation.py): a slim pill at the bottom of the screen
+  (it never takes focus from your app). Click, talk (no auto-stop, up to 6 minutes), click again: whisper.cpp turns
+  speech into text on this Mac, the hub tidies it (instant rules: fillers, stutters, "comma/period/new paragraph",
+  "scratch that"; then the medium model for 8+ words: spelling, grammar, self-corrections, lists; its reply is
+  rejected if it answers, adds or drops too much), then it's pasted where the cursor is. The paste is marked
+  temporary so the clipboard history skips it, and your clipboard comes back. Company and team names plus your own
+  "Words to spell right" go to whisper and to the tidy-up. Settings > Chat > Dictation: button on/off, "Tidy it up"
+  or "Exactly what I said", custom words. Stop cancels it. Tested: a spoken test sentence -> text in 1.8 s with
+  "Tidewell" spelled right; rules and the safety check have tests. **Not yet seen on the Mac**: the AI tidy-up on
+  real speech, and the paste into another app (needs the installed app and its Accessibility permission).
+- **AI helpers page**: no glossy coloured balls or rainbow chips. Quiet icon tiles (the helper's colour is a small
+  dot), template cards with a one-line description, work templates first; Study Buddy, Homework Checker and Workout
+  Coach are hidden when the personal features are switched off. "Competitor Spy" is now "Competitor Watch".
+- **Spacing pass** (every page, light and dark, 1200x800 and 900x620; an automatic check for overlaps, clipped text
+  and things sticking out found none afterwards): the side menu's bottom (name, Incognito, Pause everything) is
+  pinned and only the page list scrolls (Pause everything fell off short windows before); "grow" fills its row
+  everywhere, so Edit/Remove links and buttons line up on the right (Rules, Control Center); the Company Brain
+  question box fills its card; "1 reminder".
+- **Chat memory**: chats live in the database on disk, a page at a time. With 2,003 chats, listing them all and
+  opening 300 left the hub's memory unchanged (~105 MB); the window's memory went 3 -> 4 MB after opening 150. Added an
+  index so the newest-first list stays quick.
+
 ## Roxxe 1.37: seat codes from the website, first steps, answer sources, and a calmer, quicker app (Dec 22, later)
 
 Done:

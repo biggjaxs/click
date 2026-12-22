@@ -193,6 +193,18 @@ class App:
         self.bridge.heard.connect(self._on_heard)
         self.bridge.talkNext.connect(self._talk_next)
         self.talking = False  # a talk with Roxxe, like a phone call: it keeps listening after each answer
+        # dictation: a small pill at the bottom of the screen; click, talk, click, and clean text is typed (dictate.py)
+        from .dictate import DictationPill
+
+        def _wake_brain():
+            if self.server.loop:
+                asyncio.run_coroutine_threadsafe(self.inference.warm_up(), self.server.loop)
+
+        self.dictation = DictationPill(self.voice, lambda: self.tile.url if self.tile else None, self.settings,
+                                       on_start=_wake_brain)
+        self.bridge.dictationShown.connect(lambda on: self.dictation.setVisible(on and sys.platform == "darwin"))
+        if self.settings.get("dictation_button", True) and not self.selftest and sys.platform == "darwin":
+            QTimer.singleShot(4000, self.dictation.show)
         from .wakeword import WakeWord
 
         self.wakeword = WakeWord(self, config.config_dir())
@@ -1217,6 +1229,10 @@ class App:
                 if payload.get(src):
                     cursor[dst] = payload[src]
             self.settings.set("cursor", cursor)
+            if "dictation_button" in payload and getattr(self, "dictation", None) is not None:
+                on = bool(payload["dictation_button"])
+                self.settings.set("dictation_button", on)
+                self.bridge.dictationShown.emit(on and not self.selftest)
             if "hidden_patterns" in payload:  # Roxxe for Business: hidden personal features aren't suggested
                 self.settings.set("hidden_requests", [str(p) for p in payload.get("hidden_patterns") or []])
             self.bridge.styleChanged.emit()
@@ -1263,6 +1279,9 @@ class App:
         """Stop: the lesson, any task Roxxe is doing, speaking and listening. (Timers and music you started
         keep going; say "stop the music" or "stop the focus timer" for those.)"""
         self.talking = False  # a talk with Roxxe ends too
+        d = getattr(self, "dictation", None)
+        if d is not None and d.state == "listening":  # Stop stops dictation too (nothing is typed)
+            QTimer.singleShot(0, d.cancel)
         calls = getattr(self, "calls", None)
         if calls is not None and calls.recording:  # Stop stops listening to a call too (what was heard is summarized)
             threading.Thread(target=calls.finish, name="click-call-finish", daemon=True).start()

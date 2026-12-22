@@ -1,0 +1,392 @@
+"""Dictation: a small pill at the bottom of the screen. Click it and talk; click again and Roxxe types clean text where
+your cursor is, in any app. Everything stays on this Mac:
+
+  microphone -> whisper.cpp (the offline speech engine already inside Roxxe) -> the hub tidies the words
+  (pi-hub/app/dictation.py: fillers, spelling, punctuation, lists) -> pasted into the app you're in.
+
+The pill never takes focus away from the app you're typing in. The paste is marked "temporary" so the clipboard
+history doesn't keep it, and your own clipboard is put back afterwards. Esc or the x cancels; nothing is kept.
+"""
+from __future__ import annotations
+
+import logging
+import math
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QApplication, QWidget
+
+log = logging.getLogger("click.dictate")
+
+MAX_SECONDS = 6 * 60
+TRANSIENT = "org.nspasteboard.TransientType"
+
+
+# ------------------------------------------------------------------------------------------------- typing it in
+def paste_clean(text: str) -> None:
+    """Paste into the front app; the clipboard history skips it and your clipboard comes back afterwards."""
+    from AppKit import NSPasteboard, NSPasteboardTypeString
+
+    from .macinput import press
+
+    pb = NSPasteboard.generalPasteboard()
+    old = pb.stringForType_(NSPasteboardTypeString)
+
+    def put(s: str) -> None:
+        pb.clearContents()
+        pb.declareTypes_owner_([NSPasteboardTypeString, TRANSIENT], None)
+        pb.setString_forType_(s, NSPasteboardTypeString)
+        pb.setString_forType_("", TRANSIENT)
+
+    put(text)
+    time.sleep(0.08)
+    press("cmd+v")
+    time.sleep(0.45)
+    if old is not None:
+        put(str(old))
+
+
+# ------------------------------------------------------------------------------------------------- recording
+class Recorder:
+    """Records until stopped (no auto-stop: you may pause to think), up to six minutes."""
+
+    def __init__(self):
+        self.chunks: list = []
+        self.level = 0.0
+        self._on = False
+        self._thread: threading.Thread | None = None
+        self.error = ""
+
+    def start(self) -> None:
+        self.chunks, self.error, self._on = [], "", True
+        self._thread = threading.Thread(target=self._run, name="roxxe-dictate-mic", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        import numpy as np
+        import sounddevice as sd
+
+        def cb(indata, frames, t, status):
+            self.chunks.append(indata.copy())
+            rms = float(np.sqrt(np.mean(indata.astype(np.float32) ** 2))) / 32768.0
+            db = 20 * math.log10(max(rms, 1e-6))
+            self.level = max(0.0, min(1.0, (db + 52) / 40))
+
+        t0 = time.time()
+        try:
+            with sd.InputStream(samplerate=16000, channels=1, dtype="int16", blocksize=800, callback=cb):
+                while self._on and time.time() - t0 < MAX_SECONDS:
+                    time.sleep(0.05)
+        except Exception as exc:  # noqa: BLE001
+            self.error = ("Roxxe can't use the microphone. Turn it on in System Settings > Privacy & Security > "
+                          "Microphone.") if "PortAudio" in type(exc).__name__ or "Error" in type(exc).__name__ else str(exc)
+            log.warning("dictation mic failed: %s", exc)
+        self._on = False
+
+    def stop(self) -> Path | None:
+        import wave
+
+        import numpy as np
+
+        self._on = False
+        if self._thread:
+            self._thread.join(timeout=2)
+        if not self.chunks:
+            return None
+        audio = np.concatenate(self.chunks)
+        self.chunks = []
+        if len(audio) < 16000 * 0.4:  # under half a second: nothing said
+            return None
+        wav = Path(tempfile.mkstemp(suffix=".wav")[1])
+        with wave.open(str(wav), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(audio.tobytes())
+        return wav
+
+    def cancel(self) -> None:
+        self._on = False
+        self.chunks = []
+
+    @property
+    def on(self) -> bool:
+        return self._on
+
+
+# ------------------------------------------------------------------------------------------------- the pill
+class DictationPill(QWidget):
+    """idle (a slim bar) -> hover (Dictate) -> listening (live wave, stop and cancel) -> working -> done."""
+
+    _done = Signal(str, str)      # (state, message) from the worker thread
+
+    def __init__(self, voice, hub_url_fn, settings, notify=lambda t: None, on_start=lambda: None):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
+                         | Qt.NoDropShadowWindowHint | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
+        self.setMouseTracking(True)
+        self.voice, self.hub_url_fn, self.settings, self.notify = voice, hub_url_fn, settings, notify
+        self.on_start = on_start  # wakes Roxxe's brain while you talk, so the tidy-up is ready when you stop
+        self.rec = Recorder()
+        self.state = "idle"           # idle | listening | working | done | error | setup
+        self.message = ""
+        self.hover = False
+        self.t0 = time.monotonic()
+        self.levels = [0.0] * 28
+        self._w = 46.0                # the capsule's drawn width (animated)
+        self._h = 8.0
+        self.anim = QVariantAnimation(self)
+        self.anim.setDuration(260)
+        self.anim.setEasingCurve(QEasingCurve.OutCubic)
+        self.anim.valueChanged.connect(self._size_step)
+        self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.PreciseTimer)
+        self.timer.timeout.connect(self._tick)
+        self._done.connect(self._finish)
+        self._fit()
+        self._target()
+
+    # ---- where and how big
+    MX, MT, MB = 10, 6, 8   # room around the pill (the window is only as big as the pill, so it never blocks clicks)
+
+    def _fit(self) -> None:
+        """Size the window to the pill and keep it centred just above the bottom of the screen."""
+        w, h = int(self._w + 2 * self.MX), int(self._h + self.MT + self.MB)
+        scr = QApplication.primaryScreen().availableGeometry()
+        self.setFixedSize(w, h)
+        self.move(scr.center().x() - w // 2, scr.bottom() - h - 4)
+
+    def _goal(self) -> tuple[float, float]:
+        if self.state == "listening":
+            return 196.0, 40.0
+        if self.state in ("working", "done", "error", "setup"):
+            return (max(150.0, min(280.0, 64 + 6.6 * len(self.message))), 36.0)
+        return (118.0, 32.0) if self.hover else (46.0, 8.0)
+
+    def _target(self) -> None:
+        w, h = self._goal()
+        self.anim.stop()
+        self.anim.setStartValue(QPointF(self._w, self._h))
+        self.anim.setEndValue(QPointF(w, h))
+        self.anim.start()
+
+    def _size_step(self, v) -> None:
+        self._w, self._h = v.x(), v.y()
+        self._fit()
+        self.update()
+
+    def _capsule(self) -> QRectF:
+        return QRectF(self.MX, self.MT, self._w, self._h)
+
+    # ---- mouse
+    def enterEvent(self, _):
+        self.hover = True
+        if self.state == "idle":
+            self._target()
+
+    def leaveEvent(self, _):
+        self.hover = False
+        if self.state == "idle":
+            self._target()
+
+    def mousePressEvent(self, e):
+        p = e.position()
+        r = self._capsule()
+        if self.state == "listening":
+            if p.x() < r.left() + 44:     # the x on the left cancels
+                self.cancel()
+            else:
+                self.stop()
+        elif self.state in ("idle", "done", "error"):
+            self.start()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape and self.state == "listening":
+            self.cancel()
+
+    # ---- the steps
+    def start(self) -> None:
+        ok, why = self.voice.available()
+        if not ok:
+            return self._show("error", why or "Dictation isn't available here.")
+        if not self.voice.model_ready():
+            return self._get_model()
+        self.rec.start()
+        try:
+            self.on_start()
+        except Exception:  # noqa: BLE001
+            log.debug("dictation wake-up failed", exc_info=True)
+        self.state, self.message, self.t0 = "listening", "", time.monotonic()
+        self.levels = [0.0] * len(self.levels)
+        self.timer.start(16)
+        self._target()
+
+    def _get_model(self) -> None:
+        self._show("setup", "Getting the speech engine ready\u2026", keep=True)
+
+        def work():
+            try:
+                self.voice.download_model(lambda pct: None)
+                self._done.emit("done", "Ready. Click to dictate")
+            except Exception as exc:  # noqa: BLE001
+                log.warning("speech model download failed: %s", exc)
+                self._done.emit("error", "Couldn't get the speech engine. Check the internet and try again.")
+
+        threading.Thread(target=work, daemon=True, name="roxxe-dictate-setup").start()
+
+    def cancel(self) -> None:
+        self.rec.cancel()
+        self._show("done", "Cancelled")
+
+    def stop(self) -> None:
+        wav = self.rec.stop()
+        if self.rec.error:
+            return self._show("error", self.rec.error)
+        if not wav:
+            return self._show("done", "Didn't catch anything")
+        self._show("working", "Writing it up\u2026", keep=True)
+        threading.Thread(target=self._work, args=(wav,), daemon=True, name="roxxe-dictate-work").start()
+
+    def _work(self, wav: Path) -> None:
+        import httpx
+
+        try:
+            url = (self.hub_url_fn() or "").rstrip("/")
+            words: list[str] = []
+            if url:
+                try:
+                    words = httpx.get(url + "/api/dictate/words", timeout=2).json().get("words") or []
+                except Exception:  # noqa: BLE001
+                    pass
+            hint = ("Dictation. " + ", ".join(words[:30]) + ".") if words else "Dictation."
+            raw = self.voice.transcribe(wav, hint=hint).strip()
+            if not raw or raw.lower().strip(" .") in ("you", "thank you", "[blank_audio]", "blank audio"):
+                self._done.emit("done", "Didn't catch anything")
+                return
+            text = raw
+            if url:
+                try:
+                    r = httpx.post(url + "/api/dictate", json={"text": raw}, timeout=20).json()
+                    text = (r.get("text") or raw).strip()
+                except Exception:  # noqa: BLE001
+                    log.info("dictation tidy-up unavailable; typing the plain words", exc_info=True)
+            paste_clean(text)
+            n = len(text.split())
+            self._done.emit("done", f"Typed {n} word{'s' if n != 1 else ''}")
+        except Exception as exc:  # noqa: BLE001
+            log.warning("dictation failed: %s", exc)
+            self._done.emit("error", "Something went wrong. Try again.")
+        finally:
+            wav.unlink(missing_ok=True)
+
+    def _finish(self, state: str, message: str) -> None:
+        self._show(state, message)
+
+    def _show(self, state: str, message: str, keep: bool = False) -> None:
+        self.state, self.message = state, message
+        self.timer.start(16)
+        self._target()
+        if not keep:
+            QTimer.singleShot(2200 if state != "error" else 5000, self._back_to_idle)
+
+    def _back_to_idle(self) -> None:
+        if self.state in ("done", "error"):
+            self.state, self.message = "idle", ""
+            self.timer.stop()
+            self._target()
+
+    def _tick(self) -> None:
+        if self.state == "listening":
+            self.levels = self.levels[1:] + [self.rec.level]
+            if not self.rec.on:  # the mic stopped by itself (error or six minutes)
+                self.stop()
+                return
+        self.update()
+
+    # ---- drawing: a dark capsule, white details, one accent colour
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = self._capsule()
+        path = QPainterPath()
+        path.addRoundedRect(r, r.height() / 2, r.height() / 2)
+        idle_thin = self.state == "idle" and not self.hover and self._h < 12
+        p.fillPath(path, QColor(20, 20, 24, 150 if idle_thin else 238))
+        p.setPen(QPen(QColor(255, 255, 255, 40 if idle_thin else 28), 1))
+        p.drawPath(path)
+        if r.height() < 20:
+            p.end()
+            return
+        white = QColor(255, 255, 255)
+        f = QFont()
+        f.setPixelSize(13)
+        f.setWeight(QFont.Medium)
+        p.setFont(f)
+        cy = r.center().y()
+        if self.state == "listening":
+            # cancel (x) on the left, the live wave in the middle, a white stop square on the right
+            x0 = r.left() + 22
+            p.setPen(QPen(QColor(255, 255, 255, 150), 1.6, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(x0 - 4, cy - 4), QPointF(x0 + 4, cy + 4))
+            p.drawLine(QPointF(x0 - 4, cy + 4), QPointF(x0 + 4, cy - 4))
+            bars = len(self.levels)
+            left, right = r.left() + 42, r.right() - 46
+            step = (right - left) / bars
+            p.setPen(Qt.NoPen)
+            p.setBrush(white)
+            for i, lv in enumerate(self.levels):
+                h = 3 + lv * (r.height() - 16)
+                x = left + i * step + step / 2
+                p.drawRoundedRect(QRectF(x - 1.25, cy - h / 2, 2.5, h), 1.25, 1.25)
+            stop = QRectF(r.right() - 32, cy - 12, 24, 24)
+            p.setBrush(QColor(255, 255, 255, 235))
+            p.drawEllipse(stop)
+            p.setBrush(QColor(20, 20, 24))
+            p.drawRoundedRect(QRectF(stop.center().x() - 4.5, stop.center().y() - 4.5, 9, 9), 2, 2)
+        elif self.state == "idle":
+            # mic + "Dictate"
+            self._mic(p, QPointF(r.left() + 26, cy), white)
+            p.setPen(white)
+            p.drawText(QRectF(r.left() + 40, r.top(), r.width() - 48, r.height()), Qt.AlignVCenter | Qt.AlignLeft, "Dictate")
+        else:
+            if self.state in ("working", "setup"):
+                t = time.monotonic()
+                for i in range(3):
+                    a = 0.35 + 0.65 * max(0.0, math.sin(t * 6 - i * 0.7))
+                    c = QColor(255, 255, 255, int(255 * a))
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(c)
+                    p.drawEllipse(QPointF(r.left() + 18 + i * 8, cy), 2.6, 2.6)
+                tx = r.left() + 48
+            else:
+                ok = self.state == "done"
+                p.setPen(QPen(QColor("#34c759") if ok else QColor("#ff6961"), 2, Qt.SolidLine, Qt.RoundCap))
+                c = QPointF(r.left() + 22, cy)
+                if ok:
+                    p.drawLine(c + QPointF(-5, 0), c + QPointF(-1.5, 3.5))
+                    p.drawLine(c + QPointF(-1.5, 3.5), c + QPointF(5, -4))
+                else:
+                    p.drawLine(c + QPointF(0, -5), c + QPointF(0, 1.5))
+                    p.drawPoint(c + QPointF(0, 5))
+                tx = r.left() + 38
+            p.setPen(white)
+            p.drawText(QRectF(tx, r.top(), r.right() - tx - 14, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
+                       p.fontMetrics().elidedText(self.message, Qt.ElideRight, int(r.right() - tx - 14)))
+        p.end()
+
+    @staticmethod
+    def _mic(p: QPainter, c: QPointF, color: QColor) -> None:
+        p.setPen(QPen(color, 1.6, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(QRectF(c.x() - 3.5, c.y() - 8, 7, 11), 3.5, 3.5)
+        path = QPainterPath()
+        path.moveTo(c.x() - 6.5, c.y() - 1)
+        path.cubicTo(c.x() - 6.5, c.y() + 6, c.x() + 6.5, c.y() + 6, c.x() + 6.5, c.y() - 1)
+        p.drawPath(path)
+        p.drawLine(QPointF(c.x(), c.y() + 4.5), QPointF(c.x(), c.y() + 8))

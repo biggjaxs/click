@@ -238,7 +238,20 @@ const PANE_DRAW = {
         row("Thumbs up and down", toggle(s.answer_ratings !== false, on => save({ answer_ratings: on })), "Tell Roxxe what helped")),
       heading("New chat"),
       group(row("Greeting", toggle(s.home_greeting !== false, on => save({ home_greeting: on })), "\u201cGood morning\u201d and the orb"),
-        row("Suggestions", toggle(s.home_suggestions !== false, on => save({ home_suggestions: on })), "Three quick ideas under the message box")));
+        row("Suggestions", toggle(s.home_suggestions !== false, on => save({ home_suggestions: on })), "Three quick ideas under the message box")),
+      heading("Dictation"),
+      group(row("Dictation button", toggle(s.dictation_button !== false, on => save({ dictation_button: on })),
+          "A small pill at the bottom of the screen: click, talk, click again, and Roxxe types it where your cursor is"),
+        row("Writing", popup(s.dictation_style || "clean", { clean: "Tidy it up", exact: "Exactly what I said" }, v => save({ dictation_style: v })),
+          s.dictation_style === "exact" ? "Your words as spoken" : "Spelling, punctuation and filler words fixed; lists and paragraphs when it fits"),
+        row("Words to spell right", wordsBox(), "Names, products and terms. Your company and team names are added for you.")),
+      note("Dictation runs on this Mac. Nothing you say is saved or sent anywhere."));
+    function wordsBox() {
+      const box = el("input", { class: "as-input", placeholder: "Roxxe, Tidewell, Sourdough Sunday", style: "min-width:220px" });
+      api("/api/dictate/words").then(d => { box.value = (d.own || []).join(", "); }).catch(() => {});
+      box.onchange = async () => { try { await api("/api/dictate/words", { method: "PUT", body: { words: box.value.split(",") } }); toast("Saved", 1600, "check"); } catch (e) { toast(e.message); } };
+      return box;
+    }
   },
 
   async menu(body, s, acct, save) {
@@ -472,8 +485,8 @@ function drawRules(body, v) {
       el("div", { class: "grow" }, el("h3", { text: owner ? "Your company's rules" : "Company rules" }),
         el("p", { class: "help", text: owner ? "Every Roxxe on your team follows these when it writes or answers. If someone asks Roxxe for something that would break one, Roxxe reminds them." :
           "Roxxe follows these for you, and reminds you if something would break one." })),
-      el("div", { class: "rules-count" }, el("b", { text: String(v.rules.length) }), el("span", { text: "rules" }),
-        el("b", { text: String(v.reminders || 0) }), el("span", { text: "reminders" }))),
+      el("div", { class: "rules-count" }, el("b", { text: String(v.rules.length) }), el("span", { text: v.rules.length === 1 ? "rule" : "rules" }),
+        el("b", { text: String(v.reminders || 0) }), el("span", { text: v.reminders === 1 ? "reminder" : "reminders" }))),
     v.rules.length ? el("ol", { class: "rule-list" }, ...items) : el("p", { class: "help", text: owner ? "No rules yet. Add your first ones below." : "Your manager hasn't added rules yet." }),
     owner ? el("div", { class: "home-card" }, el("h3", { text: "Add rules" }), add,
       el("div", { class: "row" }, el("button", { class: "btn primary", text: "Add", onclick: () => { if (add.value.trim().length > 3) act({ action: "add", text: add.value }); } }),

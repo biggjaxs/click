@@ -106,4 +106,6 @@ Still open:
 - v1.37 (Dec 22, later): website seat codes (early access, invite code, no payments yet), redesigned setup window,
   first-steps card (managers/employees), answer source chips, Help/Contact/Privacy/Terms, Chats page, much more
   customizing, calmer and quicker app, wake after rest. See TODO.md.
+- Dec 22 evening: dictation pill (click, talk, clean text typed in any app; dictate.py + pi-hub dictation.py), calmer
+  AI helpers page, spacing pass, chat memory check. See TODO.md.
 - Latest installer: https://github.com/biggjaxs/click/releases (newest `build-N`, file `Roxxe-Intel.dmg`).

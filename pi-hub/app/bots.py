@@ -40,7 +40,7 @@ TEMPLATES = [
      "job": "Find 10 local businesses that could hire my business. My business: (say what you do and where, e.g. "
             "website design in Minneapolis).",
      "style": "professional and to the point", "web": True, "schedule": {"days": [0], "time": "09:00"}},
-    {"name": "Competitor Spy", "emoji": "🔍", "color": "#f97316", "mission": "research",
+    {"name": "Competitor Watch", "emoji": "🔍", "color": "#f97316", "mission": "research",
      "job": "Research my competitors and tell me what they offer, their prices, and how I can stand out. My business: "
             "(say what you do and where, e.g. lawn care in St Paul).",
      "style": "sharp and honest", "web": True, "schedule": None},

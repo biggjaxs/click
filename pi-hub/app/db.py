@@ -44,6 +44,7 @@ SCHEMA = [
         created_at REAL NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, id);
+    CREATE INDEX IF NOT EXISTS idx_conversations_updated ON conversations(updated_at);
     CREATE TABLE IF NOT EXISTS facts (
         id INTEGER PRIMARY KEY,
         text TEXT NOT NULL,

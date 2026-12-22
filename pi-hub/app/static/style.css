@@ -2496,3 +2496,59 @@ html body .sidebar .side-spacer { flex: 1 1 auto; min-height: 8px; }
 /* The orb moves smoothly: the script already eases it a little every frame, so no CSS glide on top (that restarted
    on every frame and made it stutter). Its own layer keeps it from shimmering while it moves. */
 html body .hero-orb, html body .empty .hero-orb, html body.tile .empty .hero-orb { transition: none !important; will-change: transform; backface-visibility: hidden; }
+
+/* ---- AI helpers, calm and premium: quiet tiles instead of glossy coloured balls; each helper's colour is a small dot ---- */
+.hp-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 2px 0 18px; }
+.hp-lead { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; max-width: 52ch; }
+.hp-tile { position: relative; flex: none; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+.hp-tile.big { width: 44px; height: 44px; border-radius: 12px; }
+.hp-tile svg { width: 17px; height: 17px; opacity: .85; }
+.hp-tile.big svg { width: 21px; height: 21px; }
+.hp-dot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--surface); }
+.hp-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 34px 24px;
+  border: 1px dashed var(--border); border-radius: 16px; }
+.hp-empty b { font-size: 15px; margin-top: 6px; }
+.hp-empty p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; max-width: 46ch; }
+.hp-section { margin-top: 26px; }
+.hp-section h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 10px; letter-spacing: 0; text-transform: none; }
+.hp-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.hp-template { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--border); color: var(--text); font: inherit; cursor: pointer;
+  transition: border-color .12s, background-color .12s; min-width: 0; }
+.hp-template:hover { border-color: color-mix(in srgb, var(--text) 22%, var(--border)); background: var(--surface-2); }
+.hp-tt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hp-tt b { font-size: 13.5px; font-weight: 600; }
+.hp-tt small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-use { flex: none; font-size: 12.5px; color: var(--muted); opacity: 0; transition: opacity .12s; }
+.hp-template:hover .hp-use { opacity: 1; color: var(--accent); }
+/* helper cards: one surface, no coloured wash or stripe */
+html body .bot-card { background: var(--surface) !important; border: 1px solid var(--border) !important; border-radius: 16px !important; }
+html body .bot-card::before { display: none !important; }
+html body .bot-card:hover { transform: none !important; box-shadow: none !important; border-color: color-mix(in srgb, var(--text) 20%, var(--border)) !important; }
+html body .bot-card .bot-kind-label svg { color: var(--muted) !important; }
+html body .bot-card .bot-head { align-items: center; gap: 12px; }
+html body .bot-card.running .hp-tile { animation: hp-working 1.2s ease-in-out infinite; }
+@keyframes hp-working { 50% { border-color: var(--accent); } }
+
+/* side menu: the bottom (your name, Incognito, settings, Pause everything) always stays on screen; only the page list
+   scrolls when the window is short */
+html body aside.sidebar, html body.tile aside.sidebar { overflow: hidden !important; }
+html body .sidebar nav.side-nav.main-nav { flex: 1 1 auto !important; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: none !important; margin-bottom: 0; }
+/* a soft fade at the bottom of the page list, only when there's more to scroll to */
+html body .sidebar nav.side-nav.main-nav.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+html body .sidebar .side-nav.main-nav::-webkit-scrollbar { display: none; }
+html body .sidebar .side-spacer { flex: 0 0 4px !important; }
+html body .sidebar .side-foot { flex: none !important; }
+
+/* Company Brain: the text side of the top card fills the card, so the question box isn't squeezed */
+html body .brain-hero > .grow { flex: 1 1 auto !important; min-width: 0; }
+html body .brain-hero > .grow > .row { display: flex; flex-wrap: nowrap !important; align-items: center; gap: 8px; max-width: 560px; }
+html body .brain-hero > .grow > .row > .btn { flex: none; }
+html body .brain-hero > .grow > .row > .input { flex: 1 1 auto; min-width: 0; }
+
+/* "grow" fills the leftover space in any row, so buttons and links line up on the right edge */
+.grow { flex: 1 1 auto; min-width: 0; }
+html body .rule-list .rule { align-items: center; }

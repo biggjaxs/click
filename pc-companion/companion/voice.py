@@ -177,7 +177,7 @@ class Voice:
             w.setframerate(rate)
             w.writeframes(audio.tobytes())
 
-    def transcribe(self, wav: Path) -> str:
+    def transcribe(self, wav: Path, hint: str | None = None) -> str:
         exe = engine_path()
         if not exe:
             raise RuntimeError("the speech engine isn't included in this build")
@@ -185,7 +185,7 @@ class Voice:
             raise RuntimeError("the speech model isn't downloaded yet")
         threads = str(max(2, (os.cpu_count() or 4) // 2))
         r = subprocess.run([str(exe), "-m", str(self.model), "-f", str(wav), "-nt", "-np", "-l", "en", "-t", threads,
-                            "--prompt", HINT], capture_output=True, text=True, timeout=120)
+                            "--prompt", hint or HINT], capture_output=True, text=True, timeout=600)
         if r.returncode != 0:
             raise RuntimeError(f"speech engine error: {r.stderr.strip()[-200:]}")
         return clean_transcript(r.stdout)

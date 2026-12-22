@@ -61,7 +61,9 @@ DEFAULT_SETTINGS = {
     "answer_details": True,       # "Roxxe · 704 ms" under answers
     "answer_ratings": True,       # thumbs under answers
     "send_key": "enter",          # enter | cmd_enter
-    "menu_hidden": [],            # side menu pages you don't want to see
+    "menu_hidden": [],
+    "dictation_button": True,     # the dictation pill at the bottom of the screen
+    "dictation_style": "clean",   # clean (tidy up) or exact (just what you said)            # side menu pages you don't want to see
     "reduce_motion": False,
     "answer_length": "normal",    # short | normal | detailed
     "tone": "friendly",           # friendly | professional | casual
@@ -70,7 +72,7 @@ DEFAULT_SETTINGS = {
 SETTING_CHOICES = {"theme": {"system", "light", "dark"}, "chat_style": {"bubbles", "minimal"}, "font_size": {"small", "medium", "large"},
                    "cursor_style": {"arrow", "dot", "ring"}, "font_family": {"system", "rounded", "serif", "mono"},
                    "density": {"comfortable", "compact"}, "corners": {"round", "soft", "square"}, "message_width": {"normal", "wide"},
-                   "send_key": {"enter", "cmd_enter"}, "answer_length": {"short", "normal", "detailed"},
+                   "send_key": {"enter", "cmd_enter"}, "dictation_style": {"clean", "exact"}, "answer_length": {"short", "normal", "detailed"},
                    "tone": {"friendly", "professional", "casual"}}
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
@@ -163,6 +165,7 @@ class Services:
                 "cursor_label": s["cursor_label"] or s["assistant_name"],
                 "watch_mode": self.permissions.enabled("watch_mode"), "paused": self.permissions.paused,
                 "hidden_patterns": business.patterns(self.db),  # Roxxe for Business: don't suggest hidden features
+                "dictation_button": bool(s.get("dictation_button", True)),
             })
         except Exception:  # noqa: BLE001
             pass
@@ -633,6 +636,36 @@ async def get_company():
     if out.get("role") == "owner":
         out["journey"] = team.journey(s.db)  # the owner's checklist: team and licenses, AI-Certified Business
     return out
+
+
+@app.post("/api/dictate")
+async def dictate(body: dict):
+    """Dictation: the Mac app sends what you said; this sends back clean text to type (dictation.py)."""
+    from . import dictation
+    s = S()
+    st = s.settings() if callable(getattr(s, "settings", None)) else {}
+    style = str(body.get("style") or st.get("dictation_style") or "clean")
+    r = await dictation.clean(s.orchestrator, str(body.get("text") or "")[:20000], dictation.known_words(s.db), style)
+    try:
+        from . import workkit
+        workkit.count(s.db, "dictation")
+    except Exception:  # noqa: BLE001
+        pass
+    return r
+
+
+@app.get("/api/dictate/words")
+async def dictate_words():
+    from . import dictation
+    s = S()
+    return {"words": dictation.known_words(s.db), "own": s.db.get_setting("dictation_words", None) or []}
+
+
+@app.put("/api/dictate/words")
+async def put_dictate_words(body: dict):
+    words = [str(w).strip()[:40] for w in (body.get("words") or []) if str(w).strip()][:200]
+    S().db.set_setting("dictation_words", words)
+    return await dictate_words()
 
 
 @app.get("/api/first-steps")

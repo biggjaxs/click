@@ -903,7 +903,7 @@ async function renderBots(content) {
   const card = b => {
     const m = missionOf(b);
     const c = el("article", { class: "bot-card", style: `--c:${b.color}` },
-      el("div", { class: "bot-head" }, botOrb(b, 52),
+      el("div", { class: "bot-head" }, el("span", { class: "hp-tile big" }, pathIcon(b.glyph_path || d.mission_glyphs[m]), el("i", { class: "hp-dot", style: `background:${b.color}` })),
         el("div", { class: "bot-title" }, el("b", { text: b.name }),
           el("span", { class: "bot-kind-label" }, pathIcon(d.mission_glyphs[m]), MISSION_LABELS[m][0])),
         el("span", { class: "bot-status" + (b.schedule ? " on" : "") }, el("i"), b.schedule ? "Scheduled" : "On demand")),
@@ -988,20 +988,27 @@ async function renderBots(content) {
     name.focus();
   }
   const fromTemplate = t => openBuilder({ ...t, id: null });
-  const scheduled = d.bots.filter(b => b.schedule).length;
+  // work templates first; the personal ones only when the older personal features are switched on
+  const PERSONAL = new Set(["Study Buddy", "Homework Checker", "Workout Coach"]);
+  const workOnly = !!state.business?.mode && !!state.business.off?.has?.("homework");
+  const ORDER = ["Client Finder", "Competitor Watch", "News Scout", "Price Watcher", "Day Planner"];
+  const templates = [...d.templates].filter(t => !(workOnly && PERSONAL.has(t.name)))
+    .sort((a, b) => (ORDER.indexOf(a.name) + 1 || 99) - (ORDER.indexOf(b.name) + 1 || 99));
+  const tile = (b, big) => el("span", { class: "hp-tile" + (big ? " big" : "") }, pathIcon(b.glyph_path || d.mission_glyphs[missionOf(b)]),
+    b.color ? el("i", { class: "hp-dot", style: `background:${b.color}` }) : null);
   const mine = d.bots.length ? el("div", { class: "bot-grid" }, ...d.bots.map(card))
-    : el("div", { class: "bot-empty" }, el("div", { class: "bot-empty-orbs" }, ...d.templates.slice(0, 3).map(t => botOrb(t, 44))),
-      el("b", { text: "No AI helpers yet" }),
-      el("p", { text: "Create one, start from a template below, or just say “make a bot that…” in the chat." }));
-  // simple: your helpers, one New button, and templates as small one-tap buttons
+    : el("div", { class: "hp-empty" }, el("span", { class: "hp-tile big" }, icon("bot")),
+      el("b", { text: "No helpers yet" }),
+      el("p", { text: "A helper does one job for you, on its own or when you ask: find clients, watch competitors, plan the day. Start from a template or make your own." }));
   content.replaceChildren(
-    el("div", { class: "bots-top" },
-      el("p", { class: "help", text: "Helpers do a job for you and each has its own chat. Hover Roxxe's orb to reach them." }),
+    el("div", { class: "hp-top" },
+      el("div", {}, el("p", { class: "hp-lead", text: "Helpers do one job for you and each has its own chat. Reach them from Roxxe's orb." })),
       el("button", { class: "btn primary", onclick: () => openBuilder() }, icon("plus"), "New helper")),
     builder, mine,
-    el("div", { class: "bots-templates" }, el("small", { class: "help", text: "Or start from:" }),
-      ...d.templates.map(t => el("button", { class: "bot-chip", type: "button", style: `--c:${t.color}`, title: t.job, onclick: () => fromTemplate(t) },
-        botOrb(t, 20), t.name))));
+    el("div", { class: "hp-section" }, el("h3", { text: "Start from a template" }),
+      el("div", { class: "hp-templates" }, ...templates.map(t => el("button", { class: "hp-template", type: "button", onclick: () => fromTemplate(t) },
+        tile(t), el("span", { class: "hp-tt" }, el("b", { text: t.name }), el("small", { text: t.job })),
+        el("span", { class: "hp-use", text: "Use" }))))));
 }
 
 // ---------- Things to try ----------
@@ -2373,4 +2380,15 @@ function showToast(ev) {
   ["blur", "focus", "visibilitychange", "pointerenter"].forEach(e => (e === "visibilitychange" ? document : window).addEventListener(e, () => setTimeout(set, 0)));
   document.addEventListener("pointerdown", () => { if (document.body.classList.contains("resting")) rest(false); });
   set();
+})();
+
+
+// side menu: fade the bottom of the page list only while more pages are hidden below
+(() => {
+  const nav = document.querySelector(".sidebar .side-nav.main-nav");
+  if (!nav) return;
+  const check = () => nav.classList.toggle("more", nav.scrollHeight - nav.clientHeight - nav.scrollTop > 4);
+  nav.addEventListener("scroll", check, { passive: true });
+  new ResizeObserver(check).observe(nav);
+  check();
 })();
