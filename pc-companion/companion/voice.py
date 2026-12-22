@@ -188,7 +188,9 @@ class Voice:
             raise RuntimeError("the speech engine isn't included in this build")
         if not self.model_ready():
             raise RuntimeError("the speech model isn't downloaded yet")
-        threads = str(max(2, (os.cpu_count() or 4) // 2))
+        cpus = os.cpu_count() or 4
+        busy = os.getloadavg()[0] > cpus * 0.75  # another program is working hard: fewer threads finish sooner
+        threads = str(4 if busy else max(2, cpus // 2))
         r = subprocess.run([str(exe), "-m", str(self.model), "-f", str(wav), "-nt", "-np", "-l", "en", "-t", threads,
                             "--prompt", hint or HINT], capture_output=True, text=True, timeout=600)
         if r.returncode != 0:

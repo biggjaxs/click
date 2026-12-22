@@ -116,9 +116,14 @@ def text_box_focused() -> bool | None:
             return None
         err, el = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier()),
                                                 "AXFocusedUIElement", None)
+        finder = app.bundleIdentifier() == "com.apple.finder"
         if err or el is None:
-            return False if err == -25212 else None   # -25212: nothing is focused
+            # -25212 "nothing focused": Chrome-based apps (Claude, Slack, Chrome, VS Code) often say this even with
+            # the cursor in a text box, so only Finder (the desktop) counts as sure
+            log.info("dictation text box check: %s says nothing is focused (%s)", app.localizedName(), err)
+            return False if err == -25212 and finder else None
         role = AXUIElementCopyAttributeValue(el, "AXRole", None)[1]
+        log.info("dictation text box check: %s, %s", app.localizedName(), role)
         if role in TEXT_ROLES:
             return True
         if AXUIElementCopyAttributeValue(el, "AXEditable", None)[1]:       # web pages' typing areas
@@ -126,12 +131,31 @@ def text_box_focused() -> bool | None:
         err, settable = AXUIElementIsAttributeSettable(el, "AXValue", None)
         if not err and settable and role not in NOT_TEXT:
             return True
-        if role in NOT_TEXT or app.bundleIdentifier() == "com.apple.finder":   # Finder: the desktop or a window
+        if role in NOT_TEXT or finder:   # Finder: the desktop or a window
             return False
         return None   # an app that doesn't say (Slack, some web pages): type it anyway, and keep a copy
     except Exception:  # noqa: BLE001
         log.debug("couldn't check the focused text box", exc_info=True)
         return None
+
+
+_activity: dict = {}
+
+
+def _full_speed(on: bool) -> None:
+    """While you dictate, ask macOS not to slow Roxxe down (App Nap): Roxxe runs in the background, and on a busy
+    Mac a slowed-down Roxxe took 34 s instead of 3 s to turn 3 seconds of speech into text."""
+    try:
+        from Foundation import NSProcessInfo
+
+        info = NSProcessInfo.processInfo()
+        if on and "a" not in _activity:
+            # user-initiated + latency-critical: full speed (the computer may still sleep when idle)
+            _activity["a"] = info.beginActivityWithOptions_reason_(0x00FFFFFF | 0xFF00000000, "Dictation")
+        elif not on and "a" in _activity:
+            info.endActivity_(_activity.pop("a"))
+    except Exception:  # noqa: BLE001
+        log.debug("couldn't change App Nap", exc_info=True)
 
 
 def copy_only(text: str) -> None:
@@ -188,6 +212,10 @@ class Recorder:
         for attempt in (1, 2):
             try:
                 dev, rate, name = mic.pick(force=attempt == 2)
+                if mic.built_in(name) and mic.lid_closed():
+                    self.error = mic.LID_CLOSED  # the built-in mic is switched off with the lid shut
+                    log.info("dictation: %s", self.error)
+                    break
                 self.mic_name = name
                 log.info("dictation mic: %s at %d Hz%s", name, rate, " (second try)" if attempt == 2 else "")
                 heard["zeros"] = 0
@@ -337,7 +365,7 @@ class DictationPill(QWidget):
         if self.state == "listening":
             return (222.0, 40.0) if self.hands_free else (196.0, 40.0)
         if self.state in ("working", "done", "error", "setup", "copied"):
-            return (max(150.0, min(280.0, 64 + 6.6 * len(self.message))), 36.0)
+            return (max(150.0, min(420.0 if self.state == "error" else 280.0, 64 + 6.6 * len(self.message))), 36.0)
         return (118.0, 32.0) if self.hover else (46.0, 8.0)
 
     def _target(self) -> None:
@@ -389,6 +417,7 @@ class DictationPill(QWidget):
             return self._show("error", why or "Dictation isn't available here.")
         if not self.voice.model_ready():
             return self._get_model()
+        _full_speed(True)
         self.rec.start()
         self._live_start()
         try:
@@ -464,6 +493,7 @@ class DictationPill(QWidget):
             return
         log.info("dictation: cancelled (another key was pressed with it)")
         self.rec.cancel()
+        _full_speed(False)
         self.state, self.message = "done", ""
         self._back_to_idle()
 
@@ -574,8 +604,10 @@ class DictationPill(QWidget):
             log.info("dictation heard %.1fs of sound, loudest %.0f dB, %d words", secs, peak, len(raw.split()))
             if not raw:
                 if peak < -85:   # pure silence: macOS gave Roxxe no sound at all
+                    from . import mic
                     name = getattr(self.rec, "mic_name", "") or "the mic"
-                    self._done.emit("error", f"No sound from {name}. Check System Settings \u203a Sound \u203a Input")
+                    self._done.emit("error", mic.LID_CLOSED if mic.built_in(name) and mic.lid_closed() else
+                                    f"No sound from {name}. Check System Settings \u203a Sound \u203a Input")
                 else:
                     self._done.emit("done", "Didn't catch anything")
                 return
@@ -605,6 +637,8 @@ class DictationPill(QWidget):
         self._show(state, message)
 
     def _show(self, state: str, message: str, keep: bool = False) -> None:
+        if state in ("done", "error", "copied"):
+            _full_speed(False)
         self.state, self.message = state, message
         self.timer.start(16)
         self._target()

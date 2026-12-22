@@ -79,3 +79,29 @@ def test_each_piece_of_sound_is_its_own_copy():
         buf[:] = v
         kept.append(mic.to_16k(buf, 16000))
     assert [int(k[0, 0]) for k in kept] == [1, 2, 3]
+
+
+def test_lid_closed_uses_another_mic(monkeypatch):
+    sd = _FakeSD([[BUILT_IN, SPEAKERS, AIRPODS]], {"Jaxon\u2019s AirPods": (16000,), "MacBook Pro Microphone": (16000,)})
+    _use(monkeypatch, sd, "MacBook Pro Microphone")
+    monkeypatch.setattr(mic, "lid_closed", lambda: True)
+    assert mic.pick()[2] == "Jaxon\u2019s AirPods"
+    monkeypatch.setattr(mic, "lid_closed", lambda: False)
+    assert mic.pick()[2] == "MacBook Pro Microphone"
+
+
+def test_lid_closed_and_no_other_mic_says_so(monkeypatch):
+    import time
+
+    from companion import dictate
+
+    sd = _FakeSD([[BUILT_IN, SPEAKERS]], {"MacBook Pro Microphone": (16000,)})
+    _use(monkeypatch, sd, "MacBook Pro Microphone")
+    monkeypatch.setattr(mic, "lid_closed", lambda: True)
+    r = dictate.Recorder()
+    r.start()
+    for _ in range(100):
+        if not r.on:
+            break
+        time.sleep(0.02)
+    assert r.error == mic.LID_CLOSED and not r.on

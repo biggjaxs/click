@@ -19,6 +19,27 @@ RATE = 16000
 _lock = threading.Lock()
 
 
+LID_CLOSED = "Lid closed, so the Mac's mic is off. Put in AirPods."
+
+
+def lid_closed() -> bool:
+    """True when the MacBook's lid is shut (an outside screen in use): its built-in mic is then switched off."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        import subprocess
+
+        out = subprocess.run(["ioreg", "-r", "-k", "AppleClamshellState", "-d", "4"], capture_output=True, text=True,
+                             timeout=3).stdout
+        return '"AppleClamshellState" = Yes' in out
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def built_in(name: str) -> bool:
+    return "macbook" in (name or "").lower() and "microphone" in (name or "").lower()
+
+
 def macos_input_name() -> str:
     """The name of the microphone selected in System Settings > Sound > Input ("" if unknown)."""
     if sys.platform != "darwin":
@@ -87,6 +108,12 @@ def _pick(force: bool) -> tuple[int | None, int, str]:
         names = [(i, d) for i, d in enumerate(sd.query_devices()) if d.get("max_input_channels", 0) > 0]
         found = next((i for i, d in names if _same(want, d["name"])), None)
     dev = found
+    if dev is not None and built_in(want) and lid_closed():
+        other = next((i for i, d in names if not built_in(d["name"]) and "iphone" not in d["name"].lower()),
+                     None)  # AirPods, a USB or webcam mic (not an iPhone: it may be in a pocket)
+        if other is not None:
+            log.info("the lid is closed: using %s instead of the built-in mic", names_by(names, other))
+            dev = other
     if dev is None:
         try:
             dev = sd.default.device[0] if sd.default.device[0] >= 0 else None
@@ -114,3 +141,7 @@ def to_16k(chunk, rate: int):
     n = max(1, int(round(len(a) * RATE / rate)))
     out = np.interp(np.linspace(0, len(a) - 1, n), np.arange(len(a)), a.astype(np.float32))
     return out.astype(np.int16).reshape(-1, 1)
+
+
+def names_by(names, i) -> str:
+    return next((d["name"] for j, d in names if j == i), "")
