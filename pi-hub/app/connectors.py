@@ -115,6 +115,10 @@ def status(db) -> list[dict]:
             connected = google_ok and cid in on
         elif c["kind"] == "token":
             connected = bool(secret_get(cid))
+        elif c["kind"] == "oauth":
+            connected = bizconnect.connected(c["provider"]) and cid in on
+        elif cid == "greviews":
+            connected = google_ok and cid in on and bool(db.get_setting("google_reviews_scope", False))
         else:
             connected = cid in on
         out.append({"id": cid, **{k: v for k, v in c.items()}, "connected": connected,
@@ -122,6 +126,11 @@ def status(db) -> list[dict]:
                     "google_client": bool(secret_get("google_client_id")) if c["kind"] == "google" else None,
                     "easy": EASY.get(cid, {}).get("steps"),
                     "account": db.get_setting("google_account", "") if c["kind"] == "google" and connected else ""})
+        if c["kind"] == "oauth":
+            p = bizconnect.OAUTH[c["provider"]]
+            out[-1].update(how=p["how"], oauth_client=bool(bizconnect.client(c["provider"])[0]),
+                           needs_secret=not p["public"], provider_name=p["name"],
+                           account=db.get_setting("microsoft_account", "") if c["provider"] == "microsoft" and connected else "")
     return out
 
 
@@ -138,6 +147,10 @@ def is_on(db, cid: str) -> bool:
     if c["kind"] == "token":
         return bool(secret_get(cid))
     on = cid in _on_set(db)
+    if c["kind"] == "oauth":
+        return on and bizconnect.connected(c["provider"])
+    if cid == "greviews":
+        return on and bool(secret_get("google_refresh")) and bool(db.get_setting("google_reviews_scope", False))
     return on and (c["kind"] != "google" or bool(secret_get("google_refresh")))
 
 
@@ -152,6 +165,8 @@ def set_on(db, cid: str, on: bool) -> None:
 
 
 def check_token(cid: str, value: str) -> str:
+    if cid in ("square", "shopify"):
+        return bizconnect.check_token(cid, value)
     v = (value or "").strip()
     if cid == "slack" and not re.match(r"^xox[pb]-[\w-]{10,}$", v):
         raise ConnectError("That doesn't look like a Slack token (it starts with xoxp-).")
@@ -221,16 +236,16 @@ def spot_keys(cid: str, text: str) -> dict:
 _PENDING: dict[str, dict] = {}
 
 
-def google_auth_url(redirect: str) -> str:
+def google_auth_url(redirect: str, reviews: bool = False) -> str:
     cid = secret_get("google_client_id")
     if not cid:
         raise ConnectError("Paste your Google Client ID and secret first.")
     state = secrets.token_urlsafe(24)
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-    _PENDING[state] = {"verifier": verifier, "redirect": redirect, "at": time.time()}
+    _PENDING[state] = {"verifier": verifier, "redirect": redirect, "at": time.time(), "reviews": reviews}
     return "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
-        "client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": " ".join(GOOGLE_SCOPES),
+        "client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": " ".join(GOOGLE_SCOPES + ([bizconnect.REVIEWS_SCOPE] if reviews else [])),
         "access_type": "offline", "prompt": "consent", "state": state, "code_challenge": challenge,
         "code_challenge_method": "S256"})
 
@@ -250,6 +265,9 @@ async def google_finish(db, state: str, code: str) -> str:
     _TOKEN.update({"value": data["access_token"], "until": time.time() + int(data.get("expires_in", 3000)) - 60})
     for cid in ("gmail", "gcal"):
         set_on(db, cid, True)
+    if p.get("reviews") and "business.manage" in str(data.get("scope", "business.manage")):
+        db.set_setting("google_reviews_scope", True)
+        set_on(db, "greviews", True)
     try:
         prof = await google_get("https://gmail.googleapis.com/gmail/v1/users/me/profile")
         db.set_setting("google_account", prof.get("emailAddress", ""))
@@ -261,9 +279,10 @@ async def google_finish(db, state: str, code: str) -> str:
 def google_disconnect(db) -> None:
     secret_del("google_refresh")
     _TOKEN.clear()
-    for cid in ("gmail", "gcal"):
+    for cid in ("gmail", "gcal", "greviews"):
         set_on(db, cid, False)
     db.set_setting("google_account", "")
+    db.set_setting("google_reviews_scope", False)
 
 
 _TOKEN: dict = {}
@@ -599,3 +618,9 @@ end run''', str(start.year), str(start.month), str(start.day), str(days), timeou
             events.append({"title": p[0].strip(), "start": p[1].strip(), "all_day": p[2].strip() == "true", "where": ""})
     events.sort(key=lambda e: e["start"])
     return events
+
+
+# the business plugins (Outlook, QuickBooks, Square, Shopify, Google reviews) live in bizconnect.py
+from . import bizconnect  # noqa: E402
+
+CONNECTORS.update(bizconnect.CONNECTORS)

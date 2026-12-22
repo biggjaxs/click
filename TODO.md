@@ -3,6 +3,38 @@
 Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, what we know, and an idea for the fix.
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
+## Company setup, industry starter kits, business plugins, the Monday report and remote employees (Dec 22, night)
+
+- **Company setup (managers)**: five short steps that open once by themselves for a new manager (also the first item of
+  the getting-started checklist): type of business, company details (name, website, company email, phone, address,
+  hours: these become Company Brain facts), accounts, the website study, then "Here's Roxxe working for you" with three
+  real examples (a customer reply, a sample quote that uses no quote number, a training question). Roxxe never asks
+  for passwords: accounts are connected on Google's, Microsoft's or Intuit's own sign-in page. (industries.py,
+  pages.js EXTRA_PANELS.setup, /api/setup)
+- **Industry starter kits** (12): trades, cleaning, salon, food, retail, agency, real estate, construction, auto,
+  fitness, professional services, other. Each adds starter rules (only new ones), a 2-lesson training program (only
+  when there's no training yet), deeper Company Brain questions, sample quote lines and example customer questions.
+- **Business plugins** (bizconnect.py): Outlook / Microsoft 365 email and calendar (Inbox helper, drafts, Meeting
+  times use them), QuickBooks (this month in/out, unpaid invoices), Square (sales today/this week), Shopify (orders,
+  unshipped), Google reviews (pick a review in Review replies, Post only after a confirm). Keys only in the Keychain.
+- **Monday report** (weekly.py): a start-screen card for the manager each week from Monday 7am: hours and money saved
+  last week, what Roxxe helped with, training, rule reminders, and connected sales/QuickBooks numbers. Save as a page
+  (Documents > Roxxe > Reports) or copy. Never sent by itself.
+- **Remote employees** (teamrelay.py + the website's /api/relay): the manager switches it on in Control Center. An
+  employee's Roxxe tries the office Wi-Fi first, then a mailbox on roxxe.online. Everything is locked (AES-256-GCM)
+  with a key made from the team code before it leaves a Mac; the site deletes each piece when it's picked up or after
+  10 minutes. Remote check-ins are every 5 minutes (not every minute).
+
+Honest limits:
+- Microsoft and QuickBooks need an app registration (Client ID) until Roxxe has its own registered apps; the steps are
+  in Plugins. QuickBooks' live (production) keys need an https address Intuit approves, so for now it works with
+  Intuit's development keys. Google reviews need Google to approve the Business Profile API for the Google project.
+  None of these sign-ins were tried with real accounts.
+- Remote employees needs the new website function (netlify/functions/relay.mjs) to be put on roxxe.online. It was
+  tested on this Mac with pretend storage, and end to end with a pretend mailbox in the hub tests, not with two Macs.
+- A remote employee's Team Hub page can take a few seconds to load (the manager's Roxxe checks the mailbox every 2-5
+  seconds), and only works while the manager's Roxxe is open.
+
 ## Dictation, calmer AI helpers, a spacing pass and chat memory (Dec 22, evening)
 
 Done:

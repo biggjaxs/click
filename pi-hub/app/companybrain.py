@@ -686,20 +686,16 @@ def sources_block(fs: list[dict], numbered: bool = True) -> str:
 # ------------------------------------------------------------------------------------------------- employees' side
 async def sync(db) -> bool:
     """An employee's Roxxe: fetch the company brain (not the owner-only parts) from the owner's Roxxe."""
-    import httpx
-
     from . import team
 
     c = team.info(db)
     if c.get("role") != "employee" or not c.get("joined"):
         return False
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            r = await client.post(f"http://{c['owner_address']}/team/brain", json={"action": "view",
-                                  "device_id": c["device_id"]}, headers={"Authorization": f"Bearer {c['token']}"})
-        if r.status_code != 200:
+        status, data = await team.owner_post(db, "/team/brain", {"action": "view", "device_id": c["device_id"]}, timeout=10)
+        if status != 200:
             return False
-        db.set_setting(CACHE, {**r.json(), "synced": time.time()})
+        db.set_setting(CACHE, {**data, "synced": time.time()})
         return True
     except Exception:  # noqa: BLE001
         return False
@@ -707,18 +703,14 @@ async def sync(db) -> bool:
 
 async def send_to_owner(db, body: dict) -> bool:
     """An employee's Roxxe: new facts or an unanswered question go to the owner's Roxxe."""
-    import httpx
-
     from . import team
 
     c = team.info(db)
     if c.get("role") != "employee" or not c.get("joined"):
         return False
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            r = await client.post(f"http://{c['owner_address']}/team/brain", json={**body, "device_id": c["device_id"]},
-                                  headers={"Authorization": f"Bearer {c['token']}"})
-        return r.status_code == 200
+        status, _ = await team.owner_post(db, "/team/brain", {**body, "device_id": c["device_id"]}, timeout=10)
+        return status == 200
     except Exception:  # noqa: BLE001
         return False
 

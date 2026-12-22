@@ -617,6 +617,42 @@ async def find_owner(code: str, seconds: float = 4.0) -> str | None:
         await azc.async_close()
 
 
+async def owner_post(db, path: str, body: dict, auth: bool = True, timeout: float = 8) -> tuple[int, dict]:
+    """Employee: one request to the manager's Roxxe. The office Wi-Fi first; when that can't reach it (working from
+    home), the team's private, locked mailbox (teamrelay.py). Raises ConnectionError when neither works."""
+    import httpx
+
+    from . import teamrelay
+
+    c = info(db)
+    headers = {"Authorization": f"Bearer {c['token']}"} if auth and c.get("token") else {}
+    addr = c.get("owner_address") or ""
+    wifi_first = c.get("via") != "relay" or time.time() - float(c.get("via_at") or 0) > 600  # back in the office?
+    if addr and wifi_first:
+        try:
+            async with httpx.AsyncClient(timeout=min(timeout, 6)) as client:
+                r = await client.post(f"http://{addr}{path}", json=body, headers=headers)
+            _note_via(db, "wifi")
+            return r.status_code, (r.json() if r.content else {})
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        code, data = await teamrelay.ask(c["join_code"], path, body, headers, timeout=max(timeout, 30))
+    except Exception as exc:  # noqa: BLE001
+        raise ConnectionError(str(exc)) from exc
+    if code == 504:
+        raise ConnectionError(data.get("detail", ""))
+    _note_via(db, "relay")
+    return code, data
+
+
+def _note_via(db, via: str) -> None:
+    c = info(db)
+    if c.get("via") != via or time.time() - float(c.get("via_at") or 0) > 300:
+        c.update(via=via, via_at=time.time())
+        _save(db, c)
+
+
 async def join(db, address: str | None = None) -> tuple[bool, str]:
     """Employee: find the owner's Roxxe (or use the typed address) and join the team."""
     import httpx
@@ -625,28 +661,35 @@ async def join(db, address: str | None = None) -> tuple[bool, str]:
     if c.get("role") != "employee":
         return False, "Set up as an employee first."
     addr = (address or "").strip() or c.get("owner_address") or await find_owner(c["join_code"])
-    if not addr:
-        c["last_error"] = "Couldn't find your company's Roxxe on this Wi-Fi."
-        _save(db, c)
-        return False, ("I couldn't find your company's Roxxe on this Wi-Fi. Make sure you're on the office Wi-Fi and "
-                       "your manager's Roxxe is open, or type the address shown in their Control Center.")
-    if ":" not in addr:
-        addr += f":{TEAM_PORT}"
+    ask = {"code": c["join_code"], "name": c["your_name"], "job_role": c.get("job_role")}
+    via = "wifi"
     try:
+        if not addr:
+            raise ConnectionError("not on this Wi-Fi")
+        if ":" not in addr:
+            addr += f":{TEAM_PORT}"
         async with httpx.AsyncClient(timeout=8) as client:
-            r = await client.post(f"http://{addr}/team/join", json={"code": c["join_code"], "name": c["your_name"],
-                                                                    "job_role": c.get("job_role")})
-        data = r.json()
+            r = await client.post(f"http://{addr}/team/join", json=ask)
+        status, data = r.status_code, r.json()
     except Exception as exc:  # noqa: BLE001
-        c["last_error"] = f"Couldn't reach {addr}."
-        _save(db, c)
-        log.info("team join failed: %s", exc)
-        return False, f"I couldn't reach your company's Roxxe at {addr}. Is it open, and are you on the same Wi-Fi?"
-    if r.status_code != 200:
+        from . import teamrelay  # not on the office Wi-Fi: try the team's private mailbox (Remote employees)
+        log.info("team join on the Wi-Fi failed (%s): trying the remote mailbox", exc)
+        try:
+            status, data = await teamrelay.ask(c["join_code"], "/team/join", ask, timeout=30)
+            via = "relay"
+        except Exception:  # noqa: BLE001
+            status, data = 504, {}
+        if status == 504:
+            c["last_error"] = "Couldn't find your company's Roxxe."
+            _save(db, c)
+            return False, ("I couldn't find your company's Roxxe. On the office Wi-Fi, make sure your manager's Roxxe is "
+                           "open. Working from somewhere else? Ask your manager to turn on Remote employees in My Company.")
+    if status != 200:
         c["last_error"] = data.get("detail", "Joining failed.")
         _save(db, c)
         return False, c["last_error"]
-    c.update({"joined": True, "owner_address": addr, "device_id": data["device_id"], "token": data["token"],
+    c.update({"joined": True, "owner_address": addr if via == "wifi" else (c.get("owner_address") or ""),
+              "device_id": data["device_id"], "token": data["token"], "via": via, "via_at": time.time(),
               "company_name": data["company_name"], "company_id": data["company_id"], "last_error": ""})
     _save(db, c)
     await report(db, force=True)
@@ -658,8 +701,6 @@ _last_sent: dict[str, str] = {}
 
 async def report(db, force: bool = False) -> bool:
     """Employee: send training results to the owner's Roxxe when they've changed (or force)."""
-    import httpx
-
     c = info(db)
     if c.get("role") != "employee" or not c.get("joined"):
         return False
@@ -669,10 +710,8 @@ async def report(db, force: bool = False) -> bool:
     if not force and _last_sent.get("d") == digest:
         return True
     try:
-        async with httpx.AsyncClient(timeout=8) as client:
-            r = await client.post(f"http://{c['owner_address']}/team/report", json=body,
-                                  headers={"Authorization": f"Bearer {c['token']}"})
-        ok = r.status_code == 200
+        status, _ = await owner_post(db, "/team/report", body)
+        ok = status == 200
     except Exception:  # noqa: BLE001
         ok = False
     c = info(db)
@@ -681,6 +720,7 @@ async def report(db, force: bool = False) -> bool:
         c.update({"last_report": time.time(), "last_error": ""})
     else:
         c["last_error"] = "Couldn't reach your company's Roxxe (results are sent when it's back)."
+        # working remotely, a check-in every minute through the mailbox is too much: every 5 minutes is enough
     _save(db, c)
     return ok
 
@@ -713,12 +753,13 @@ async def loop(services) -> None:
             if server:
                 await server.ensure()
             c = info(db)
+            remote = c.get("via") == "relay"  # working from home: through the mailbox, less often
             if c.get("role") == "employee":
                 if not c.get("joined") and n % 30 == 0:
                     await join(db)
-                elif c.get("joined") and n % 3 == 0:
-                    await report(db, force=n % 6 == 0)  # a check-in every minute, so the owner sees who's online
-            if c.get("role") == "owner" or c.get("joined"):
+                elif c.get("joined") and n % (30 if remote else 3) == 0:
+                    await report(db, force=remote or n % 6 == 0)  # a check-in every minute, so the owner sees who's online
+            if c.get("role") == "owner" or (c.get("joined") and (not remote or n % 6 == 0)):
                 from . import hub
                 await hub.check(services)  # pop-up cards for new announcements, tasks, messages
             if c.get("role") == "employee" and c.get("joined") and n % 30 == 1:
@@ -835,6 +876,10 @@ def first_steps(db) -> dict:
     if role == "owner":
         staff = [p for p in team_view(db)["people"] if not p.get("you")]
         steps = [
+            {"key": "setup", "title": "Set up your company", "done": bool(c.get("setup_done")),
+             "note": "Done. Change it any time." if c.get("setup_done")
+             else "Your type of business, details and accounts. About 3 minutes.",
+             "do": ["Start setup", "panel:setup"]},
             {"key": "website", "title": "Teach Roxxe your website", "done": web > 0,
              "note": f"{web} fact{'' if web == 1 else 's'} from your website" if web else "Roxxe reads only your site and learns the basics.",
              "do": ["Add my website", "panel:brain"]},

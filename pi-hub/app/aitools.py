@@ -112,7 +112,8 @@ def _fmt(v: float) -> str:
     return f"${v:,.2f}"
 
 
-def quote(db, customer: str, items: list[dict], notes: str = "", tax: float = 0.0, valid_days: int = 30) -> dict:
+def quote(db, customer: str, items: list[dict], notes: str = "", tax: float = 0.0, valid_days: int = 30,
+          sample: bool = False) -> dict:
     """A clean quote from rows of (what, how many, price each). Saved as a page you can print or save as PDF."""
     rows = []
     for it in items or []:
@@ -127,11 +128,14 @@ def quote(db, customer: str, items: list[dict], notes: str = "", tax: float = 0.
     tax = max(0.0, min(30.0, _money(tax)))
     tax_amt = round(sub * tax / 100, 2)
     total = round(sub + tax_amt, 2)
-    n = int(db.get_setting("aitools_quote_n", 0) or 0) + 1
-    db.set_setting("aitools_quote_n", n)
     today = dt.date.today()
     company, me = _company(db) or "Your company", _me(db)
-    number = f"Q-{today:%Y}-{n:03d}"
+    if sample:
+        number = "SAMPLE"
+    else:
+        n = int(db.get_setting("aitools_quote_n", 0) or 0) + 1
+        db.set_setting("aitools_quote_n", n)
+        number = f"Q-{today:%Y}-{n:03d}"
     lines = [f"Quote {number} from {company}", f"For: {customer or 'Customer'}", f"Date: {today:%B %-d, %Y}", ""]
     for r in rows:
         q = int(r["qty"]) if r["qty"] == int(r["qty"]) else r["qty"]
@@ -160,6 +164,8 @@ th,td{{text-align:left;padding:10px 8px;border-bottom:1px solid #e5e5ea}} th{{fo
 {f'<p>{e(notes.strip())}</p>' if notes.strip() else ''}<p class=muted>Thank you{(', ' + e(me)) if me else ''}.</p></body></html>"""
     path = FOLDER / "Quotes" / f"Quote {number} {re.sub(r'[^A-Za-z0-9 ]', '', customer or '')[:30]}".strip()
     path = path.with_suffix(".html")
+    if sample:
+        return {"number": number, "text": text, "total": total, "path": "", "html": page}
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(page, encoding="utf-8")
@@ -490,6 +496,13 @@ async def meeting_times(db, who: str = "", topic: str = "", minutes: int = 30, d
             source = "Google Calendar"
         except Exception as exc:  # noqa: BLE001
             log.info("gcal failed: %s", exc)
+    if not source and connectors.is_on(db, "outlook_cal"):
+        from . import bizconnect  # noqa: PLC0415
+        try:
+            events = await bizconnect.outlook_events(today, days + 3)
+            source = "Outlook Calendar"
+        except Exception as exc:  # noqa: BLE001
+            log.info("outlook calendar failed: %s", exc)
     if not source:
         try:
             events = await connectors.calendar_local(today, days + 3)
@@ -563,6 +576,13 @@ async def inbox(db, n: int = 15) -> dict:
             source = "gmail"
         except Exception as exc:  # noqa: BLE001
             log.info("gmail inbox failed: %s", exc)
+    if not source and connectors.is_on(db, "outlook"):
+        from . import bizconnect  # noqa: PLC0415
+        try:
+            mails = await bizconnect.outlook_list(n)
+            source = "outlook"
+        except Exception as exc:  # noqa: BLE001
+            log.info("outlook inbox failed: %s", exc)
     if not source:
         try:
             mails = await mail_local(n)
@@ -591,4 +611,7 @@ async def save_gmail_draft(db, mail: dict, body: str) -> str:
     from . import connectors  # noqa: PLC0415
     to = str(mail.get("from") or "")
     subj = "Re: " + re.sub(r"^\s*re:\s*", "", str(mail.get("subject") or ""), flags=_I)
+    if mail.get("source") == "outlook" or (not connectors.is_on(db, "gmail") and connectors.is_on(db, "outlook")):
+        from . import bizconnect  # noqa: PLC0415
+        return await bizconnect.outlook_draft(to, subj, body)
     return await connectors.gmail_draft(to, subj, body)

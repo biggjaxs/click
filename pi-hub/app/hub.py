@@ -338,8 +338,6 @@ def door(db, auth: str, body: dict) -> tuple[int, dict]:
 # ---------------------------------------------------------------------------------------------- this Roxxe's side
 async def local(db, body: dict) -> tuple[int, dict]:
     """The chat window's Hub calls. The owner's Roxxe answers itself; an employee's asks the owner's."""
-    import httpx
-
     c = team.info(db)
     if c.get("role") == "owner":
         if body.get("action") == "view":
@@ -348,18 +346,15 @@ async def local(db, body: dict) -> tuple[int, dict]:
     if c.get("role") != "employee" or not c.get("joined"):
         return 409, {"detail": "Join your company first (My Training)."}
     try:
-        async with httpx.AsyncClient(timeout=8) as client:
-            r = await client.post(f"http://{c['owner_address']}/team/hub", json={**body, "device_id": c["device_id"]},
-                                  headers={"Authorization": f"Bearer {c['token']}"})
-        data = r.json()
+        status, data = await team.owner_post(db, "/team/hub", {**body, "device_id": c["device_id"]})
     except Exception:  # noqa: BLE001
         cached = db.get_setting(CACHE, None)
         if body.get("action") == "view" and cached:
             return 200, {**cached, "offline": True}
         return 503, {"detail": "Can't reach your company's Roxxe right now. Are you on the office Wi-Fi?"}
-    if r.status_code == 200 and body.get("action") == "view" and not body.get("since"):
+    if status == 200 and body.get("action") == "view" and not body.get("since"):
         db.set_setting(CACHE, data)
-    return r.status_code, data
+    return status, data
 
 
 def cards_for(db, v: dict) -> list[dict]:

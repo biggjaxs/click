@@ -1208,7 +1208,7 @@ async function renderPlugins(content) {
     const body = [];
     if (c.connected) {
       body.push(el("button", { class: "btn", text: "Disconnect", onclick: async () => {
-        if (c.kind === "google" && !confirm("Disconnect Google? This signs out Gmail and Google Calendar.")) return;
+        if (c.kind === "google" && c.id !== "greviews" && !confirm("Disconnect Google? This signs out Gmail and Google Calendar.")) return;
         await api(`/api/connectors/${c.id}`, { method: "DELETE" }); refresh(); } }));
     } else if (c.kind === "local") {
       body.push(el("button", { class: "btn primary", text: "Turn on", onclick: async () => {
@@ -1235,6 +1235,33 @@ async function renderPlugins(content) {
       body.push(steps(c.how), el("div", { class: "row" }, input, el("button", { class: "btn primary", text: "Connect", onclick: async () => {
         try { await api(`/api/connectors/${c.id}`, { method: "POST", body: { value: input.value } }); input.value = ""; toast(`${c.name} connected`); refresh(); }
         catch (e) { toast(e.message); } } })));
+    } else if (c.kind === "oauth" && c.id === "outlook_cal") {
+      body.push(el("small", { class: "help", text: "Uses the same Microsoft sign-in as Outlook: connect Outlook above and this turns on too." }));
+    } else if (c.kind === "oauth") {
+      const pv = c.provider;
+      if (!c.oauth_client) {
+        const idIn = el("input", { class: "input", placeholder: "Client ID", autocomplete: "off" });
+        const secIn = c.needs_secret ? el("input", { class: "input", type: "password", placeholder: "Client secret", autocomplete: "off" }) : null;
+        body.push(steps(c.how), el("small", { class: "help", text: "Redirect address to add: http://localhost/oauth" + (pv === "quickbooks" ? ` (with this port: http://localhost:${location.port}/oauth)` : "") }),
+          idIn, secIn, el("button", { class: "btn", text: "Save", onclick: async () => {
+          try { await api(`/api/connectors/oauth/${pv}/client`, { method: "POST", body: { client_id: idIn.value, client_secret: secIn?.value || "" } }); refresh(); }
+          catch (e) { toast(e.message); } } }));
+      } else {
+        body.push(el("button", { class: "btn primary", text: `Sign in with ${c.provider_name}`, onclick: async () => {
+          try { await api(`/api/connectors/oauth/${pv}/start`, { method: "POST" });
+                toast(`Finish signing in on ${c.provider_name}'s page in your browser, then come back here.`, 8000);
+                setTimeout(refresh, 15000); }
+          catch (e) { toast(e.message); } } }));
+      }
+    } else if (c.id === "greviews") {
+      body.push(el("button", { class: "btn primary", text: "Connect Google reviews", onclick: async () => {
+        try {
+          const r = await api("/api/connectors/greviews", { method: "POST", body: { on: true } });
+          if (r.signin) { await api("/api/connectors/google/start", { method: "POST" });
+            toast("Sign in on Google's page and allow access to your Business Profile.", 8000); setTimeout(refresh, 15000); }
+          else refresh();
+        } catch (e) { toast(e.message); } } }),
+        el("small", { class: "help", text: "Uses your Google sign-in from Gmail. Google has to approve the Business Profile API for your Google project first." }));
     } else if (c.kind === "google" && c.id === "gcal") {
       body.push(el("small", { class: "help", text: "Uses the same Google sign-in as Gmail: connect Gmail above and this turns on too." }));
     } else if (c.kind === "google") {
@@ -1735,6 +1762,11 @@ async function renderControl(content) {
         : el("p", { class: "ok-line", text: "✓ No safety alerts in the last 30 days." }));
     const wageIn = el("input", { class: "input", type: "number", min: "0", step: "1", value: String(T.savings?.wage ?? 22) });
     const cloudIn = el("input", { class: "input", type: "number", min: "0", step: "1", value: String(T.savings?.cloud ?? 30) });
+    const rem = await api("/api/team/remote").catch(() => ({ on: false }));
+    const remoteRow = switchRow(rem.on ? "On: remote employees can connect" : "Let people join and work from outside the office", rem.on, async (on, input) => {
+      try { await api("/api/team/remote", { method: "POST", body: { on } }); input.parentElement.querySelector("span:last-child").textContent = on ? "On: remote employees can connect" : "Let people join and work from outside the office";
+            toast(on ? "Remote employees on. Keep your Roxxe open so it can answer them." : "Remote employees off", 4500, "check"); }
+      catch (e) { input.checked = !on; toast(e.message); } });
     const savingsBox = el("div", { class: "home-card savings-box" }, el("h3", { text: "How savings are counted" }),
       el("p", { class: "help", text: "Each task Roxxe does is counted as the minutes it saves (an email about 6, a document about 12). Change the numbers to match your business." }),
       el("label", { class: "field" }, el("span", { text: "Average pay per hour ($)" }), wageIn),
@@ -1766,7 +1798,9 @@ async function renderControl(content) {
       savingsBox,
       section("Add people", "Share the join code. On the office Wi-Fi their Roxxe finds yours by itself; if it can't, they type the address.",
         el("div", { class: "code-box", text: t.join_code }), el("p", { class: "help", text: `Address: ${t.address}` })),
-      section("Remote staff", "Someone not on the office Wi-Fi can download their license file in My Training and email it to you.",
+      section("Remote employees", "People working from home or another place connect to your team through a private, locked mailbox on roxxe.online. Everything is scrambled with your team code before it leaves a Mac, so the website can't read names, messages or results.",
+        remoteRow,
+        el("p", { class: "help", text: "Without it, someone not on the office Wi-Fi can still download their license file in My Training and email it to you." }),
         el("button", { class: "btn", text: "Add a license file", onclick: () => fileIn.click() }), fileIn));
   };
   await draw();
@@ -2095,7 +2129,7 @@ function businessWelcome(c) {
       : licensed ? btn("My license", "badge", () => sendNow("my AI license"))
       : btn(c.status === "not_started" ? "Start my AI License" : "Continue my AI License", "badge", () => sendNow(c.status === "not_started" ? "start my AI license" : "continue my AI license")),
     ...(c.role ? prompts : []));
-  firstSteps();
+  firstSteps(); weeklyCard(c.role);
   state.businessPlaceholder = licensed || c.role === "owner" ? "Ask for help with your work…" : "Ask me anything, or start your AI License…";
   if (!document.body.classList.contains("tile")) $("#input").placeholder = state.businessPlaceholder;
 }
@@ -2108,6 +2142,11 @@ async function firstSteps() {
   if (old && old.dataset.sig === sig) return;  // nothing changed: leave it alone (no flicker)
   old?.remove();
   if (d.hidden || !d.steps?.length) return;
+  const su = d.steps.find(s => s.key === "setup");
+  if (su && !su.done && !localStorage.getItem("roxxe_setup_shown")) {  // a new manager: open setup once by itself
+    localStorage.setItem("roxxe_setup_shown", "1");
+    setTimeout(() => { if (startScreenShowing()) openPanel("setup"); }, 600);
+  }
   const mark = key => api("/api/first-steps", { method: "POST", body: { key } }).catch(() => {});
   const run = (st) => {
     const [kind, arg] = [st.do[1].split(":")[0], st.do[1].slice(st.do[1].indexOf(":") + 1)];
@@ -2133,6 +2172,26 @@ async function firstSteps() {
   if (old) card.classList.add("no-anim");  // an update, not a first appearance
   const quick = $("#quick");
   quick ? quick.after(card) : host.append(card);
+}
+// The owner's Monday report: a small card on the start screen once a week
+async function weeklyCard(role = state.business?.role) {
+  const host = $("#empty-state"); if (!host || role !== "owner" || document.querySelector(".weekly-card")) return;
+  let w; try { w = await api("/api/weekly"); } catch { return; }
+  if (!w.due || document.querySelector(".weekly-card")) return;
+  const seen = () => api("/api/weekly/seen", { method: "POST" }).catch(() => {});
+  const more = el("ul", { class: "wk-lines hidden" }, ...w.lines.map(t => el("li", { text: t })));
+  const card = el("section", { class: "weekly-card", "aria-label": "Weekly report" },
+    el("div", { class: "wk-top" }, el("span", { class: "wk-ic" }, icon("chart")),
+      el("div", { class: "wk-text" }, el("small", { text: "Your week with Roxxe" }), el("b", { text: w.headline })),
+      el("button", { class: "fs-hide", type: "button", title: "Hide", "aria-label": "Hide the weekly report",
+        onclick: () => { seen(); card.classList.add("leaving"); setTimeout(() => card.remove(), 180); } }, "\u00d7")),
+    more,
+    el("div", { class: "wk-actions" },
+      el("button", { class: "btn small", type: "button", text: "See details", onclick: (ev) => { more.classList.toggle("hidden"); ev.target.textContent = more.classList.contains("hidden") ? "See details" : "Hide details"; } }),
+      el("button", { class: "btn small", type: "button", text: "Save as a page", onclick: async () => { try { await api("/api/weekly/save", { method: "POST" }); toast("Saved in Documents \u203a Roxxe \u203a Reports", 4000, "check"); } catch (e) { toast(e.message); } } }),
+      el("button", { class: "btn small ghost", type: "button", text: "Copy", onclick: async () => { try { await navigator.clipboard.writeText(w.text); toast("Copied", 2000, "check"); } catch {} } })));
+  const fs = document.querySelector(".first-steps"), quick = $("#quick");
+  fs ? fs.before(card) : quick ? quick.after(card) : host.append(card);
 }
 // Keep the card up to date: steps finish on other pages (Company Brain, Rules & Training) or in the background
 // (reading the website), so check again whenever the start screen comes back, and now and then while it's showing.

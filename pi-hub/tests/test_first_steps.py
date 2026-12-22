@@ -18,17 +18,20 @@ def _employee(tmp_path):
 def test_a_manager_checklist_ticks_itself_off(tmp_path):
     db = _owner(tmp_path)
     d = team.first_steps(db)
-    assert d["role"] == "owner" and [s["key"] for s in d["steps"]] == ["website", "rules", "training", "invite"]
+    assert d["role"] == "owner" and [s["key"] for s in d["steps"]] == ["setup", "website", "rules", "training", "invite"]
     assert d["done"] == 0 and not d["hidden"]
     # pressing a button isn't doing the step: the website step waits for real facts from the website
     team.mark_step(db, "website")
-    assert not team.first_steps(db)["steps"][0]["done"]
+    assert not team.first_steps(db)["steps"][1]["done"]
     companybrain.add_fact(db, "overview", "We open at 7am.", src="website: /hours")
     rulebook.add_rules(db, "Never promise delivery times.")
     asyncio.run(rulebook.build(_Orch(db), "Safety:\nWash hands before baking.", use_brain=False))
     d = team.first_steps(db)
-    assert [s["done"] for s in d["steps"]] == [True, True, True, False] and d["done"] == 3
-    assert d["steps"][0]["note"] == "1 fact from your website"
+    assert [s["done"] for s in d["steps"]] == [False, True, True, True, False] and d["done"] == 3
+    assert d["steps"][1]["note"] == "1 fact from your website"
+    from app import industries
+    industries.mark(db, "done")  # finishing the setup screens ticks the first step
+    assert team.first_steps(db)["steps"][0]["done"]
 
 
 def test_an_employee_gets_a_short_first_day(tmp_path):

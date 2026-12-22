@@ -195,7 +195,7 @@ def check_password(password: str, stored: str) -> bool:
 
 services: Services | None = None
 UI_HASH = _ui_hash()
-OPEN_PATHS = {"/api/connectors/google/callback", "/login", "/api/login", "/api/pair/complete", "/manifest.json", "/favicon.svg"}
+OPEN_PATHS = {"/api/connectors/google/callback", "/oauth", "/login", "/api/login", "/api/pair/complete", "/manifest.json", "/favicon.svg"}
 
 
 def _valid_session(token: str | None) -> bool:
@@ -440,7 +440,7 @@ async def lifespan(app: FastAPI):
     s.audit.listeners.append(lambda e: asyncio.get_event_loop().create_task(s._broadcast({"type": "activity", "entry": e})))
     s.link.start()
     loops = [asyncio.create_task(watch_loop(s)), asyncio.create_task(consolidation_loop(s)),
-             asyncio.create_task(bots_loop(s)), asyncio.create_task(team.loop(s))]
+             asyncio.create_task(bots_loop(s)), asyncio.create_task(team.loop(s)), asyncio.create_task(_relay_loop(s))]
     log.info("Roxxe Pi Hub started (encrypted memory: %s)", s.db.encrypted)
     yield
     for t in loops:
@@ -1285,6 +1285,17 @@ async def ai_tool(name: str, body: dict):
         elif name == "gmail-draft":
             await aitools.save_gmail_draft(db, dict(body.get("mail") or {}), str(body.get("text") or "")[:8000])
             return {"ok": True}
+        elif name == "google-reviews":
+            from . import bizconnect
+            return {"reviews": await bizconnect.google_reviews(db, int(body.get("n") or 10))}
+        elif name == "review-post":
+            from . import bizconnect
+            text = str(body.get("text") or "").strip()
+            if len(text) < 3:
+                raise ValueError("Write the reply first.")
+            await bizconnect.google_review_reply(str(body.get("id") or ""), text)
+            s.audit.log("action", "google review reply posted", "the person pressed Post")
+            return {"ok": True}
         else:
             raise HTTPException(404, "No such tool.")
     except HTTPException:
@@ -1708,9 +1719,19 @@ async def save_connector(cid: str, body: dict):
         except connectors.ConnectError as exc:
             raise HTTPException(400, str(exc)) from None
         await asyncio.to_thread(connectors.secret_set, cid, value)
+    elif cid == "greviews":
+        s.db.set_setting("google_reviews_wanted", True)
+        if not s.db.get_setting("google_reviews_scope", False):
+            return {"ok": True, "signin": True}
+        connectors.set_on(s.db, cid, True)
     elif c["kind"] == "google":
         if not await asyncio.to_thread(connectors.secret_get, "google_refresh"):
             raise HTTPException(400, "Sign in with Google first.")
+        connectors.set_on(s.db, cid, bool(body.get("on", True)))
+    elif c["kind"] == "oauth":
+        from . import bizconnect
+        if not await asyncio.to_thread(bizconnect.connected, c["provider"]):
+            raise HTTPException(400, f"Sign in with {bizconnect.OAUTH[c['provider']]['name']} first.")
         connectors.set_on(s.db, cid, bool(body.get("on", True)))
     else:
         connectors.set_on(s.db, cid, bool(body.get("on", True)))
@@ -1788,8 +1809,14 @@ async def remove_connector(cid: str):
 
     s = S()
     c = connectors.CONNECTORS.get(cid)
-    if cid == "google" or (c and c["kind"] == "google"):
+    if cid == "greviews":
+        connectors.set_on(s.db, cid, False)
+        s.db.set_setting("google_reviews_wanted", False)
+    elif cid == "google" or (c and c["kind"] == "google"):
         await asyncio.to_thread(connectors.google_disconnect, s.db)
+    elif c and c["kind"] == "oauth":
+        from . import bizconnect
+        await asyncio.to_thread(bizconnect.disconnect, s.db, c["provider"])
     elif c and c["kind"] == "token":
         await asyncio.to_thread(connectors.secret_del, cid)
     elif c:
@@ -1807,12 +1834,167 @@ async def google_start(request: Request):
 
     redirect = f"http://127.0.0.1:{request.url.port}/api/connectors/google/callback"
     try:
-        url = await asyncio.to_thread(connectors.google_auth_url, redirect)
+        url = await asyncio.to_thread(connectors.google_auth_url, redirect,
+                                      bool(S().db.get_setting("google_reviews_wanted", False)))
     except connectors.ConnectError as exc:
         raise HTTPException(400, str(exc)) from None
     if sys.platform == "darwin":
         await asyncio.to_thread(subprocess.run, ["open", url], capture_output=True)
     return {"url": url}
+
+
+# ---- Microsoft 365 and QuickBooks sign-in: their own page in your browser, keys kept in the Keychain -------------
+@app.post("/api/connectors/oauth/{prov}/client")
+async def oauth_client(prov: str, body: dict):
+    from . import bizconnect, connectors
+
+    try:
+        await asyncio.to_thread(bizconnect.save_client, prov, str(body.get("client_id", "")), str(body.get("client_secret", "")))
+    except connectors.ConnectError as exc:
+        raise HTTPException(400, str(exc)) from None
+    S().audit.log("permission", f"{prov} app saved", "in the Plugins panel")
+    return {"ok": True}
+
+
+@app.post("/api/connectors/oauth/{prov}/start")
+async def oauth_start(prov: str, request: Request):
+    from . import bizconnect, connectors
+
+    redirect = f"http://localhost:{request.url.port}/oauth"
+    try:
+        url = await asyncio.to_thread(bizconnect.auth_url, prov, redirect)
+    except connectors.ConnectError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if sys.platform == "darwin":
+        await asyncio.to_thread(subprocess.run, ["open", url], capture_output=True)
+    return {"url": url, "redirect": redirect}
+
+
+@app.get("/oauth", response_class=HTMLResponse)
+async def oauth_callback(state: str = "", code: str = "", error: str = "", realmId: str = ""):  # noqa: N803
+    from . import bizconnect, connectors
+
+    def page(msg: str) -> str:
+        return ("<!doctype html><meta charset=utf-8><title>Roxxe</title><body style=\"font:16px -apple-system;padding:40px;"
+                "max-width:520px;margin:auto\"><h2>Roxxe</h2><p>" + html.escape(msg) + "</p></body>")
+
+    if error or not code:
+        return page("The sign-in was cancelled. You can close this tab.")
+    prov = bizconnect.provider_of(state)
+    try:
+        who = await bizconnect.finish(S().db, state, code, realmId)
+    except connectors.ConnectError as exc:
+        return page(str(exc))
+    S().audit.log("permission", f"{prov or 'account'} connected", who)
+    await S()._broadcast({"type": "connectors_changed"})
+    return page(f"Connected to {who}. You can close this tab and go back to Roxxe.")
+
+
+async def _relay_loop(s):
+    from . import teamrelay
+    await teamrelay.loop(s)
+
+
+@app.get("/api/team/remote")
+async def team_remote_get():
+    from . import teamrelay
+    s = S()
+    c = team.info(s.db)
+    return {"on": bool(s.db.get_setting(teamrelay.SETTING, False)), "role": c.get("role"), "via": c.get("via", "")}
+
+
+@app.post("/api/team/remote")
+async def team_remote_set(body: dict):
+    from . import teamrelay
+    s = S()
+    _owner_only(s.db, "turn Remote employees on or off")
+    on = bool(body.get("on"))
+    s.db.set_setting(teamrelay.SETTING, on)
+    s.audit.log("permission", "remote employees " + ("on" if on else "off"), "locked team mailbox on roxxe.online")
+    return {"on": on}
+
+
+@app.get("/api/weekly")
+async def weekly_get(force: int = 0):
+    """The owner's Monday report (due says whether to show it on the start screen)."""
+    from . import bizconnect, weekly
+
+    s = S()
+    if team.info(s.db).get("role") != "owner":
+        return {"due": False}
+    if not force and not weekly.due(s.db):
+        return {"due": False}
+    try:
+        nums = await asyncio.wait_for(bizconnect.business_numbers(s.db), 12)
+    except Exception:  # noqa: BLE001
+        nums = {}
+    r = await asyncio.to_thread(weekly.report, s.db, nums)
+    return {"due": weekly.due(s.db), "report": r, "headline": weekly.headline(r), "lines": weekly.lines(r)[1:],
+            "text": weekly.text(r)}
+
+
+@app.post("/api/weekly/{what}")
+async def weekly_act(what: str):
+    from . import weekly
+
+    s = S()
+    _owner_only(s.db, "see the weekly report")
+    if what == "seen":
+        weekly.seen(s.db)
+        return {"ok": True}
+    if what == "save":
+        r = await asyncio.to_thread(weekly.report, s.db, {})
+        path = await asyncio.to_thread(weekly.save_page, r)
+        if sys.platform == "darwin":
+            await asyncio.to_thread(subprocess.run, ["open", path], capture_output=True)
+        weekly.seen(s.db)
+        return {"path": path}
+    raise HTTPException(404, "No such action")
+
+
+@app.get("/api/business/numbers")
+async def business_numbers():
+    from . import bizconnect
+
+    return await bizconnect.business_numbers(S().db)
+
+
+# ---- company setup (manager): type of business, details, accounts, website, first examples ----------------------
+@app.get("/api/setup")
+async def setup_get():
+    from . import industries
+
+    return {**await asyncio.to_thread(industries.setup_state, S().db), "industries": industries.choices()}
+
+
+@app.post("/api/setup/{step}")
+async def setup_step(step: str, body: dict):
+    from . import industries, team
+
+    s = S()
+    if team.info(s.db).get("role") != "owner":
+        raise HTTPException(403, "Only the manager can set up the company.")
+    try:
+        if step == "industry":
+            added = industries.apply(s.db, str(body.get("key") or ""))
+            s.audit.log("action", "starter kit used", str(body.get("key")))
+            return {"ok": True, "added": added}
+        if step == "details":
+            p = industries.save_profile(s.db, body)
+            site = p.get("website") or ""
+            if site and body.get("study", True):
+                from . import companybrain
+                if (companybrain._store(s.db)["research"].get("url") or "") != site:
+                    s.orchestrator._spawn(companybrain.research(s.orchestrator, site))
+            return {"ok": True, "profile": p}
+        if step == "wow":
+            return await industries.wow(s.orchestrator, s.db)
+        if step == "done":
+            industries.mark(s.db, "done")
+            return {"ok": True}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    raise HTTPException(404, "No such step")
 
 
 @app.get("/api/connectors/google/callback", response_class=HTMLResponse)

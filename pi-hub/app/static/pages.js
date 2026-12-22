@@ -256,12 +256,38 @@ const TOOL_VIEWS = {
     const stars = el("select", { class: "input" }, el("option", { value: "0", text: "Not sure" }),
       ...[5, 4, 3, 2, 1].map(n => el("option", { value: n, text: "\u2605".repeat(n) + "  " + n + (n === 1 ? " star" : " stars") })));
     const out = el("div");
+    let picked = null;  // a Google review picked from the list: its reply can be posted
     const go = el("button", { class: "btn primary", text: "Write reply", onclick: async () => {
       tlBusy(go, "Writing\u2026");
-      try { const r = await api("/api/tools/review", { method: "POST", body: { review: rev.value, stars: +stars.value } }); out.replaceChildren(tlResult(r.text)); }
-      catch (e) { toast(e.message, 5000); } finally { tlDone(go); }
+      try {
+        const r = await api("/api/tools/review", { method: "POST", body: { review: rev.value, stars: +stars.value } });
+        const g = picked;
+        const post = g ? el("button", { class: "btn small", text: "Post on Google", onclick: async (ev) => {
+          const text = out.querySelector("textarea")?.value || r.text;
+          if (!confirm(`Post this reply publicly on ${g.who}'s Google review?`)) return;
+          ev.target.disabled = true;
+          try { await api("/api/tools/review-post", { method: "POST", body: { id: g.id, text } }); toast("Posted on Google", 3000, "check"); }
+          catch (e) { toast(e.message, 5000); ev.target.disabled = false; }
+        } }) : null;
+        out.replaceChildren(tlResult(r.text, post ? [post] : []));
+      } catch (e) { toast(e.message, 5000); } finally { tlDone(go); }
     } });
-    body.append(tlField("The review", rev), tlField("Stars", stars), el("div", { class: "tt-go" }, go), out);
+    const gbox = el("div", { class: "tt-greviews" });
+    body.append(gbox, tlField("The review", rev), tlField("Stars", stars), el("div", { class: "tt-go" }, go), out);
+    api("/api/connectors").then(list => {
+      if (!list.find(c => c.id === "greviews")?.connected) return;
+      gbox.replaceChildren(el("div", { class: "tt-wait" }, "Loading your Google reviews\u2026"));
+      api("/api/tools/google-reviews", { method: "POST", body: { n: 10 } }).then(r => {
+        if (!r.reviews.length) return gbox.replaceChildren(tlNote("No Google reviews yet."));
+        gbox.replaceChildren(el("small", { class: "help", text: "Your newest Google reviews: pick one" }),
+          ...r.reviews.map(g => el("button", { class: "tt-rev" + (g.replied ? " replied" : ""), type: "button", onclick: () => {
+            picked = g; rev.value = g.text || "(no words, only stars)"; stars.value = String(g.stars || 0); out.replaceChildren();
+            gbox.querySelectorAll(".tt-rev").forEach(b => b.classList.toggle("on", b.dataset.id === g.id));
+          }, "data-id": g.id },
+            el("b", { text: "\u2605".repeat(g.stars) + "  " + g.who }), el("span", { text: (g.text || "").slice(0, 110) }),
+            g.replied ? el("small", { text: "Already replied" }) : null)));
+      }).catch(e => gbox.replaceChildren(tlNote(e.message)));
+    }).catch(() => {});
   },
   quote(body) {
     const who = tlInput("Customer name");
@@ -468,4 +494,152 @@ EXTRA_PANELS.tools = { title: "AI tools", wide: true, render: async (content) =>
       el("p", { class: "tl-lead", text: "Describe a job you do often. Roxxe turns it into a tool you can use any time, and you can share it with your team." }),
       el("div", { class: "tl-build" }, icon("sparkle"), what, el("button", { class: "btn primary", text: "Build it", onclick: build })),
       mine.length ? el("div", { class: "tl-mine-list" }, ...mine.map(myCard)) : null));
+} };
+
+// ---------------------------------------------------------------------------------------------- company setup
+// For the manager, right after the seat code: what kind of business, the company's details, accounts, the website,
+// then three real examples of what Roxxe can already do. Roxxe never asks for a password: accounts are connected by
+// signing in on Google's or Microsoft's own page.
+const SETUP_STEPS = [["industry", "Business"], ["details", "Details"], ["accounts", "Accounts"], ["website", "Website"], ["wow", "Try it"]];
+EXTRA_PANELS.setup = { title: "Set up your company", wide: true, render: async (content, startAt) => {
+  let d;
+  try { d = await api("/api/setup"); } catch (e) { content.replaceChildren(el("p", { class: "help", text: e.message })); return; }
+  let at = typeof startAt === "number" ? startAt : Math.max(0, SETUP_STEPS.findIndex(([k]) => !d.steps[k]));
+  if (at < 0) at = SETUP_STEPS.length - 1;
+  // switch at once; then refresh the ticks (and the page, if it shows live status) when the new state arrives
+  const go = async (i) => {
+    at = i; paint();
+    try { d = await api("/api/setup"); } catch { return; }
+    if (at !== i) return;
+    if (SETUP_STEPS[i][0] === "website") paint(); else content.querySelector(".su-steps")?.replaceWith(steps());
+  };
+  const nav = (back, nextBtn) => el("div", { class: "su-nav" },
+    back ? el("button", { class: "btn ghost", type: "button", text: "Back", onclick: () => go(at - 1) }) : el("span"), nextBtn);
+  const steps = () => el("ol", { class: "su-steps" }, ...SETUP_STEPS.map(([k, label], i) =>
+    el("li", { class: (i === at ? "on " : "") + (d.steps[k] ? "done" : "") },
+      el("span", { class: "su-dot", text: d.steps[k] && i !== at ? "\u2713" : String(i + 1) }), el("span", { text: label }))));
+  const head = (t, sub) => el("div", { class: "su-head" }, el("h2", { text: t }), sub ? el("p", { text: sub }) : null);
+
+  const pages = {
+    industry: () => {
+      let pick = d.industry;
+      const grid = el("div", { class: "su-grid" }, ...d.industries.map(x => {
+        const b = el("button", { class: "su-card" + (x.key === pick ? " on" : ""), type: "button",
+          onclick: () => { pick = x.key; grid.querySelectorAll(".su-card").forEach(c => c.classList.toggle("on", c === b)); next.disabled = false; } },
+          icon(x.icon) || null, el("span", { text: x.name }));
+        return b;
+      }));
+      const next = el("button", { class: "btn primary", type: "button", text: "Continue", disabled: pick ? null : "", onclick: async () => {
+        next.disabled = true; next.textContent = "Setting up\u2026";
+        try {
+          const r = await api("/api/setup/industry", { method: "POST", body: { key: pick } });
+          const a = r.added, bits = [];
+          if (a.rules) bits.push(`${a.rules} starter rules`); if (a.modules) bits.push(`${a.modules} training lessons`);
+          if (bits.length) toast(`Added ${bits.join(" and ")}. You can change them any time.`, 5000, "check");
+          go(1);
+        } catch (e) { toast(e.message); next.disabled = false; next.textContent = "Continue"; }
+      } });
+      return [head("What kind of business is it?", "Roxxe starts with rules, training and examples that fit. You can change all of it later."), grid, nav(false, next)];
+    },
+    details: () => {
+      const p = d.profile || {};
+      const f = (key, label, ph, type = "text") => {
+        const i = el("input", { class: "input", type, value: p[key] || "", placeholder: ph, autocomplete: "off", "data-k": key });
+        return el("label", { class: "su-field" }, el("span", { text: label }), i);
+      };
+      const form = el("div", { class: "su-form" },
+        f("company_name", "Company name", "Sweet Crumbs Bakery"), f("your_name", "Your name", "Alex Rivera"),
+        f("website", "Website", "yourcompany.com"), f("email", "Company email", "hello@yourcompany.com", "email"),
+        f("phone", "Phone", "(555) 123-4567", "tel"), f("hours", "Opening hours", "Mon\u2013Fri 9am\u20135pm"),
+        el("div", { class: "su-wide" }, f("address", "Address", "123 Main St, Springfield")));
+      const next = el("button", { class: "btn primary", type: "button", text: "Continue", onclick: async () => {
+        const body = {}; form.querySelectorAll("input").forEach(i => body[i.dataset.k] = i.value);
+        next.disabled = true;
+        try { await api("/api/setup/details", { method: "POST", body }); go(2); }
+        catch (e) { toast(e.message); next.disabled = false; }
+      } });
+      return [head("Your company's details", "Customers ask for these all the time, so Roxxe uses them in replies and quotes."), form,
+        el("p", { class: "su-note" }, icon("lock") || null, el("span", { text: "Roxxe never asks for passwords. Email and calendars are connected on the next step by signing in on Google's or Microsoft's own page." })),
+        nav(true, next)];
+    },
+    accounts: () => {
+      const has = id => d.connected.includes(id);
+      const row = (ic, name, what, ids, action) => el("div", { class: "su-acct" + (ids.some(has) ? " on" : "") },
+        el("span", { class: "su-acct-ic" }, icon(ic) || null),
+        el("div", {}, el("b", { text: name }), el("small", { text: what })),
+        ids.some(has) ? el("span", { class: "su-ok", text: "\u2713 Connected" })
+          : el("button", { class: "btn", type: "button", text: "Connect", onclick: action }));
+      const plugins = () => openPanel("plugins");
+      const list = el("div", { class: "su-accts" },
+        row("mail", "Gmail and Google Calendar", "Inbox helper, email drafts and meeting times", ["gmail", "gcal"], plugins),
+        row("mail", "Outlook / Microsoft 365", "The same, for Microsoft email and calendars", ["outlook", "outlook_cal"], plugins),
+        row("chart", "QuickBooks", "Money in and out, unpaid invoices, receipts", ["quickbooks"], plugins),
+        row("grid", "Square or Shopify", "Sales today and this week, orders to ship", ["square", "shopify"], plugins),
+        row("heart", "Google reviews", "New reviews arrive in Review replies", ["greviews"], plugins));
+      const next = el("button", { class: "btn primary", type: "button", text: d.connected.length ? "Continue" : "Skip for now", onclick: () => go(3) });
+      return [head("Connect your accounts", "Optional. Each one opens that company's own sign-in page; Roxxe keeps the key in your Mac's Keychain."),
+        list, el("p", { class: "su-note" }, icon("info") || null, el("span", { text: "The Mail and Calendar apps on this Mac already work without connecting anything." })),
+        nav(true, next)];
+    },
+    website: () => {
+      const r = d.research || {}, site = (d.profile || {}).website || r.url || "";
+      const status = el("div", { class: "su-study" });
+      const draw = () => {
+        const run = r.state === "running";
+        status.replaceChildren(
+          el("div", { class: "su-study-ic" + (run ? " busy" : "") }, icon(d.website_facts ? "check" : "globe") || null),
+          el("div", {},
+            el("b", { text: !site ? "No website yet" : run ? `Reading ${site.replace(/^https?:\/\//, "")}\u2026` : d.website_facts ? `Learned ${d.website_facts} facts from your website` : r.state === "failed" ? "Couldn't read the website" : "Ready to read your website" }),
+            el("small", { text: run ? (r.step || "Reading your pages") + (r.pages ? ` \u00b7 ${r.pages} pages` : "") : "Roxxe reads only your own site, never other websites." })));
+      };
+      draw();
+      if (r.state === "running") setTimeout(() => { if (status.isConnected) go(3); }, 2500);
+      const input = el("input", { class: "input", placeholder: "yourcompany.com", value: site });
+      const read = el("button", { class: "btn", type: "button", text: d.website_facts ? "Read it again" : "Read my website", onclick: async () => {
+        if (!input.value.trim()) return toast("Type your website first.");
+        read.disabled = true;
+        try { await api("/api/setup/details", { method: "POST", body: { website: input.value, study: true } }); setTimeout(() => go(3), 600); }
+        catch (e) { toast(e.message); read.disabled = false; }
+      } });
+      const next = el("button", { class: "btn primary", type: "button", text: "Continue", onclick: () => go(4) });
+      return [head("Teach Roxxe your website", "It picks up your services, prices and policies, so answers are about your business."),
+        status, el("div", { class: "row su-row" }, input, read),
+        r.state === "running" ? el("p", { class: "help", text: "This takes a minute or two. You can continue: it keeps reading in the background." }) : null,
+        nav(true, next)];
+    },
+    wow: () => {
+      const box = el("div", { class: "su-wow" }, el("div", { class: "su-wait" }, el("span", { class: "spinner" }), el("span", { text: "Making three examples for your business\u2026" })));
+      api("/api/setup/wow", { method: "POST", body: {} }).then(w => {
+        const quiz = w.quiz ? (() => {
+          const out = el("small", { class: "su-quiz-out" });
+          return el("div", { class: "su-quiz" }, el("p", { text: w.quiz.q }),
+            ...w.quiz.choices.map((c, i) => el("button", { class: "btn small", type: "button", text: c, onclick: (ev) => {
+              const right = i === w.quiz.answer;
+              ev.target.classList.add(right ? "right" : "wrong");
+              out.textContent = right ? "That's right. New employees get questions like this in their training." : "Not quite. Try another one.";
+            } })), out);
+        })() : el("p", { class: "help", text: "Add rules or training material and Roxxe makes quiz questions from them." });
+        box.replaceChildren(
+          el("div", { class: "su-ex" }, el("span", { class: "su-ex-k" }, icon("chat") || null, "A customer asks"),
+            el("p", { class: "su-q", text: "\u201c" + w.question + "\u201d" }),
+            el("div", { class: "su-a", text: w.reply || "Roxxe's AI is still starting up, so this example will appear in AI tools \u203a Customer replies in a minute." }),
+            w.missing && w.reply ? el("small", { class: "help", text: "Roxxe didn't know this yet, so it offered to check. Read your website or add facts in Company Brain and it will answer for real." }) : null),
+          el("div", { class: "su-ex" }, el("span", { class: "su-ex-k" }, icon("doc") || null, "A quote, in seconds"),
+            el("pre", { class: "su-pre", text: w.quote }),
+            el("small", { class: "help", text: "Sample prices. Make real ones in AI tools \u203a Quotes." })),
+          el("div", { class: "su-ex" }, el("span", { class: "su-ex-k" }, icon("badge") || null, "Training for new people"), quiz));
+      }).catch(e => box.replaceChildren(el("p", { class: "help", text: e.message })));
+      const next = el("button", { class: "btn primary", type: "button", text: "Finish", onclick: async () => {
+        await api("/api/setup/done", { method: "POST", body: {} }).catch(() => {});
+        toast("Your company is set up. Next: give your team their codes.", 5000, "check");
+        closePanel?.(); if (typeof refreshFirstSteps === "function") setTimeout(refreshFirstSteps, 300);
+      } });
+      return [head("Here's Roxxe working for you", "Made just now from what Roxxe knows about your business."), box, nav(true, next)];
+    },
+  };
+  const paint = () => {
+    const [k] = SETUP_STEPS[at];
+    content.replaceChildren(el("div", { class: "su" }, steps(), el("div", { class: "su-page", key: k }, ...pages[k]().filter(Boolean))));
+  };
+  paint();
 } };
