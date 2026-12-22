@@ -2474,3 +2474,20 @@ body.tile .first-steps{margin-top:16px}
 /* Menu items Roxxe hides (manager-only pages on an employee's Roxxe, switched-off features) really stay hidden:
    an older rule forced every side-menu button to show. */
 html body .sidebar .nav-btn.hidden, html body.tile .sidebar .nav-btn.hidden, html body .nav-btn.hidden { display: none !important; }
+
+/* The start screen never cuts off the orb: centred when it fits, otherwise it starts at the top and scrolls.
+   The getting-started card only shows on the start screen, never under a chat. */
+html body .main:has(#empty-state:not(.hidden)) { justify-content: safe center !important; overflow-y: auto; overflow-x: hidden;
+  padding-top: 24px; padding-bottom: 24px; scrollbar-width: thin; }
+html body .main:has(#empty-state:not(.hidden)) > * { flex-shrink: 0; }
+html body .main:has(#empty-state.hidden) .first-steps { display: none; }
+.first-steps { padding: 12px 16px 6px; margin-top: 18px; }
+.first-steps li { padding: 8px 0; }
+.first-steps .fs-bar { margin: 10px 0 4px; }
+.first-steps .fs-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-height: 720px) { html body .empty .hero-orb { transform: scale(.82); margin-bottom: -10px; } }
+/* With the checklist showing, no extra empty space above the orb (it pushed everything down) */
+html body .main:has(.first-steps) #messages { padding-top: 8px !important; }
+html body .main:has(.first-steps) #empty-state { margin-top: 0 !important; }
+/* The side menu: recent chats moved to the Chats page; the space below the menu stays empty and calm */
+html body .sidebar .side-spacer { flex: 1 1 auto; min-height: 8px; }

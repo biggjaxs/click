@@ -529,9 +529,8 @@ async function loadConversations(q = $("#conv-search").value) {
   try {
     state.conversations = await api(`/api/conversations?limit=${q ? 12 : 6}` + (q ? `&q=${encodeURIComponent(q)}` : ""));
   } catch { return; }
-  const list = $("#conv-list");
-  const shown = state.conversations.slice(0, q ? 12 : 5);  // just the newest few: everything else is on the Chats page
-  list.replaceChildren(...shown.map(c => {
+  const list = $("#conv-list");  // (older layouts) recent chats now live on the Chats page, opened from the side menu
+  if (list) list.replaceChildren(...state.conversations.slice(0, q ? 12 : 5).map(c => {
     const node = el("div", { class: "conv" + (c.id === state.conversationId ? " active" : ""), role: "button", tabindex: "0" },
       el("span", { class: "conv-title", text: plainTitle(c.title) }),
       el("span", { class: "conv-actions" },
@@ -2190,7 +2189,11 @@ $("#stop-btn").addEventListener("click", () => send({ type: "stop" }));
 $("#new-chat").addEventListener("click", newChat);
 $("#incognito").addEventListener("change", e => setIncognito(e.target.checked));
 let searchTimer;
-$("#conv-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadConversations(), 250); });
+$("#conv-search").addEventListener("input", () => {  // search opens the Chats page with the words filled in
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { if ($("#conv-search").value.trim()) openPanel("chats"); else loadConversations(); }, 300);
+});
+$("#conv-search").addEventListener("keydown", e => { if (e.key === "Enter") { clearTimeout(searchTimer); openPanel("chats"); } });
 document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => openPanel(b.dataset.panel)));
 document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", closePanel));
 document.addEventListener("keydown", e => { if (e.key === "Escape" && panelOpen && !document.body.classList.contains("needs-seat")) closePanel(); });

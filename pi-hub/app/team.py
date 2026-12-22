@@ -833,7 +833,10 @@ def _seen(db) -> dict:
 def mark_step(db, key: str) -> dict:
     """Remember a touchpoint that can't be checked any other way (read the rules, said hello) or hide the card."""
     s = _seen(db)
-    if key in ("hidden", "rules", "hello", "ask"):
+    if key == "show":  # bring the card back (Help > "Show the getting-started checklist")
+        s.pop("hidden", None)
+        db.set_setting(FIRST_STEPS, s)
+    elif key in ("hidden", "rules", "hello", "ask"):
         s[key] = time.time()
         db.set_setting(FIRST_STEPS, s)
     return first_steps(db)

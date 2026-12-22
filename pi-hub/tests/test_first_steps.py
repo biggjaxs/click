@@ -55,3 +55,9 @@ def test_no_company_no_card(tmp_path):
 
     db = Database(tmp_path / "n.db", "ef" * 32)
     assert team.first_steps(db) == {"steps": [], "hidden": True}
+
+
+def test_a_hidden_card_can_come_back(tmp_path):
+    db = _owner(tmp_path)
+    assert team.mark_step(db, "hidden")["hidden"]
+    assert not team.mark_step(db, "show")["hidden"]
