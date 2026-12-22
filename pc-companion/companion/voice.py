@@ -137,8 +137,12 @@ class Voice:
 
         rate, chunks, q = 16000, [], queue.Queue()
 
+        from . import mic
+
+        dev, mrate, _ = mic.pick()  # the mic macOS is set to now (AirPods too), at a rate it accepts
+
         def callback(indata, frames, t, status):
-            q.put(indata.copy())
+            q.put(mic.to_16k(indata, mrate))
 
         self.recording = True
         start = last_voice = time.time()
@@ -146,7 +150,8 @@ class Voice:
         floor: list[float] = []  # how loud the room is (the first moments, before you talk)
         gate = -38.0
         try:
-            with sd.InputStream(samplerate=rate, channels=1, dtype="int16", blocksize=1600, callback=callback):
+            with sd.InputStream(device=dev, samplerate=mrate, channels=1, dtype="int16", blocksize=mrate // 10,
+                                callback=callback):
                 while self.recording and time.time() - start < max_seconds:
                     try:
                         block = q.get(timeout=0.5)

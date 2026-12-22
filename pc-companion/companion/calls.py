@@ -186,11 +186,14 @@ class CallWatcher:
         buf: list = []
         win: list = []
         try:
-            with sd.InputStream(samplerate=rate, channels=1, dtype="int16", blocksize=rate // 10) as stream:
+            from . import mic
+
+            dev, mrate, _ = mic.pick()  # the mic macOS is set to now (AirPods too)
+            with sd.InputStream(device=dev, samplerate=mrate, channels=1, dtype="int16", blocksize=mrate // 10) as stream:
                 t0 = time.time()
                 while not self._stop_rec.is_set():
-                    data, _ = stream.read(rate // 10)
-                    piece = data.copy()
+                    data, _ = stream.read(mrate // 10)
+                    piece = mic.to_16k(data, mrate)
                     if not getattr(self, "alerts_only", False):
                         buf.append(piece)
                         if time.time() - t0 >= CHUNK_S:

@@ -157,7 +157,7 @@ class Recorder:
 
     def start(self) -> None:
         self.chunks, self.levels, self.error, self._on = [], [], "", True
-        self.peak_db = -120.0
+        self.peak_db, self.heard = -120.0, False
         self._thread = threading.Thread(target=self._run, name="roxxe-dictate-mic", daemon=True)
         self._thread.start()
 
@@ -165,23 +165,48 @@ class Recorder:
         import numpy as np
         import sounddevice as sd
 
+        from . import mic
+
+        heard = {"any": False, "zeros": 0}
+        self.heard = False
+
         def cb(indata, frames, t, status):
-            self.chunks.append(indata.copy())
-            rms = float(np.sqrt(np.mean(indata.astype(np.float32) ** 2))) / 32768.0
+            chunk = mic.to_16k(indata, rate)
+            if not heard["any"]:
+                if np.any(chunk):
+                    heard["any"] = self.heard = True
+                else:
+                    heard["zeros"] += 1
+            self.chunks.append(chunk)
+            rms = float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2))) / 32768.0
             db = 20 * math.log10(max(rms, 1e-6))
             self.level = max(0.0, min(1.0, (db + 52) / 40))
             self.levels.append(self.level)
             self.peak_db = max(getattr(self, "peak_db", -120.0), db)
 
         t0 = time.time()
-        try:
-            with sd.InputStream(samplerate=16000, channels=1, dtype="int16", blocksize=800, callback=cb):
-                while self._on and time.time() - t0 < MAX_SECONDS:
-                    time.sleep(0.05)
-        except Exception as exc:  # noqa: BLE001
-            self.error = ("Roxxe can't use the microphone. Turn it on in System Settings > Privacy & Security > "
-                          "Microphone.") if "PortAudio" in type(exc).__name__ or "Error" in type(exc).__name__ else str(exc)
-            log.warning("dictation mic failed: %s", exc)
+        for attempt in (1, 2):
+            try:
+                dev, rate, name = mic.pick(force=attempt == 2)
+                self.mic_name = name
+                log.info("dictation mic: %s at %d Hz%s", name, rate, " (second try)" if attempt == 2 else "")
+                heard["zeros"] = 0
+                with sd.InputStream(device=dev, samplerate=rate, channels=1, dtype="int16",
+                                    blocksize=int(rate * 0.05), callback=cb):
+                    while self._on and time.time() - t0 < MAX_SECONDS:
+                        time.sleep(0.05)
+                        # Bluetooth mics (AirPods) take 1-3 s to start sending; but 2 s of sound that is exactly
+                        # zero means macOS gave Roxxe a microphone that isn't there any more: look again, once
+                        if attempt == 1 and not heard["any"] and heard["zeros"] >= 40:
+                            break
+                if heard["any"] or not self._on or attempt == 2:
+                    break
+                log.info("dictation: no sound at all from %s, looking for the mic again", name)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("dictation mic failed (try %d): %s", attempt, exc)
+                if attempt == 2:
+                    self.error = ("Roxxe can't use the microphone. Turn it on in System Settings > Privacy & Security > "
+                                  "Microphone.") if "PortAudio" in type(exc).__name__ or "Error" in type(exc).__name__ else str(exc)
         self._on = False
 
     def stop(self) -> Path | None:
@@ -449,12 +474,14 @@ class DictationPill(QWidget):
         """The keyboard shortcut: start listening, or stop and type. Works even when the bar is switched off (it shows
         while you dictate, then hides again)."""
         if self.state == "listening":
+            log.info("dictation: stopped by the shortcut or a click")
             return self.stop()
         if self.state in ("working", "setup"):
             return
         if not self.isVisible():
             self._temp = True
             self.show()
+        log.info("dictation: listening (shortcut or click)")
         self.start()
 
     def cancel(self) -> None:
@@ -547,7 +574,8 @@ class DictationPill(QWidget):
             log.info("dictation heard %.1fs of sound, loudest %.0f dB, %d words", secs, peak, len(raw.split()))
             if not raw:
                 if peak < -85:   # pure silence: macOS gave Roxxe no sound at all
-                    self._done.emit("error", "No sound from the mic. Check System Settings \u203a Sound \u203a Input")
+                    name = getattr(self.rec, "mic_name", "") or "the mic"
+                    self._done.emit("error", f"No sound from {name}. Check System Settings \u203a Sound \u203a Input")
                 else:
                     self._done.emit("done", "Didn't catch anything")
                 return
@@ -644,7 +672,12 @@ class DictationPill(QWidget):
             step = (right - left) / bars
             p.setPen(Qt.NoPen)
             p.setBrush(white)
-            for i, lv in enumerate(self.levels):
+            if not getattr(self.rec, "heard", True):  # the mic hasn't sent sound yet (AirPods take 1-3 s to switch on): wait to talk
+                a = 0.45 + 0.4 * abs(math.sin(time.monotonic() * 3))
+                p.setPen(QColor(255, 255, 255, int(255 * a)))
+                p.drawText(QRectF(left, r.top(), right - left, r.height()), Qt.AlignCenter, "Mic starting\u2026")
+                p.setPen(Qt.NoPen)
+            for i, lv in enumerate(self.levels if getattr(self.rec, "heard", True) else []):
                 h = 3 + lv * (r.height() - 16)
                 x = left + i * step + step / 2
                 p.drawRoundedRect(QRectF(x - 1.25, cy - h / 2, 2.5, h), 1.25, 1.25)

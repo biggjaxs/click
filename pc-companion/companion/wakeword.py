@@ -88,16 +88,23 @@ class WakeWord:
         import numpy as np
         import sounddevice as sd
 
-        rate, block = 16000, 1600  # 0.1 s blocks
+        rate = 16000  # what the wake word check gets (each mic's own rate is converted)
         while not self._stop.is_set():
             if self._busy():
                 time.sleep(0.3)
                 continue
             try:
-                with sd.InputStream(samplerate=rate, channels=1, dtype="int16", blocksize=block) as stream:
-                    speech, quiet = [], 0
+                from . import mic
+
+                dev, mrate, using = mic.pick()  # the mic macOS is set to now (AirPods too)
+                with sd.InputStream(device=dev, samplerate=mrate, channels=1, dtype="int16", blocksize=mrate // 10) as stream:
+                    speech, quiet, n = [], 0, 0
                     while not self._stop.is_set() and not self._busy():
-                        data, _ = stream.read(block)
+                        data, _ = stream.read(mrate // 10)
+                        data = mic.to_16k(data, mrate)
+                        n += 1
+                        if n % 50 == 0 and not speech and not mic._same(mic.macos_input_name() or using, using):
+                            break  # another mic was picked in macOS (AirPods connected): open that one
                         rms = float(np.sqrt(np.mean(data.astype(np.float32) ** 2))) / 32768.0
                         loud = 20 * np.log10(max(rms, 1e-6)) > -38
                         if loud:
