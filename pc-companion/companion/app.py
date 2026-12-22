@@ -203,6 +203,8 @@ class App:
         self.dictation = DictationPill(self.voice, lambda: self.tile.url if self.tile else None, self.settings,
                                        on_start=_wake_brain)
         self.bridge.dictationShown.connect(lambda on: self.dictation.setVisible(on and sys.platform == "darwin"))
+        self.bridge.dictationToggle.connect(self.dictation.toggle)
+        self.bridge.dictationCancel.connect(self.dictation.cancel)
         if self.settings.get("dictation_button", True) and not self.selftest and sys.platform == "darwin":
             QTimer.singleShot(4000, self.dictation.show)
         from .wakeword import WakeWord
@@ -1229,6 +1231,8 @@ class App:
                 if payload.get(src):
                     cursor[dst] = payload[src]
             self.settings.set("cursor", cursor)
+            if payload.get("dictation_shortcut") in ("ctrl_opt_space", "ctrl_opt_d", "off"):
+                self.settings.set("dictation_shortcut", payload["dictation_shortcut"])
             if "dictation_button" in payload and getattr(self, "dictation", None) is not None:
                 on = bool(payload["dictation_button"])
                 self.settings.set("dictation_button", on)
@@ -1616,6 +1620,13 @@ class App:
         except Exception as exc:  # noqa: BLE001
             log.warning("hotkeys unavailable: %s", exc)
 
+    def _dictation_key(self, code, flags, ctrl, opt, cmd) -> bool:
+        """The dictation shortcut from Settings > Dictation: Control+Option+Space (default), Control+Option+D, or off."""
+        if getattr(self, "dictation", None) is None or not (flags & ctrl and flags & opt) or flags & cmd:
+            return False
+        want = self.settings.get("dictation_shortcut", "ctrl_opt_space")
+        return (want == "ctrl_opt_space" and code == 49) or (want == "ctrl_opt_d" and code == 2)
+
     def _start_mac_hotkeys(self) -> None:
         """macOS: watch for the shortcuts with AppKit on the MAIN thread. (A keyboard listener on a background
         thread makes new macOS versions kill the app; that was the "Roxxe just closes sometimes" bug.)"""
@@ -1632,6 +1643,10 @@ class App:
                         self.kill()
                     elif code == 49 and flags & cmd and flags & shift:
                         self.bridge.toggleTile.emit()
+                    elif self._dictation_key(code, flags, ctrl, opt, cmd):
+                        self.bridge.dictationToggle.emit()  # Control + Option + Space (or D): dictate
+                    elif code == 53 and getattr(self, "dictation", None) is not None and self.dictation.state == "listening":
+                        self.bridge.dictationCancel.emit()  # Esc cancels dictation
                     elif code == 49 and flags & ctrl and not flags & cmd and not flags & opt:
                         self.talk()  # Control + Space: talk to Roxxe
                 except Exception:  # noqa: BLE001

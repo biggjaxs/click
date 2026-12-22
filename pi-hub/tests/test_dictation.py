@@ -49,3 +49,14 @@ def test_clean_uses_the_ai_and_falls_back_to_the_rules():
 def test_known_words_include_the_company_and_your_own(db):
     db.set_setting("dictation_words", ["Sourdough Sunday", "sourdough sunday", "x"])
     assert dictation.known_words(db) == ["Sourdough Sunday"]
+
+
+def test_dictation_counts_in_the_work_record(db):
+    from app import teamcoach, workkit
+
+    workkit.count(db, "dictation")
+    workkit.count(db, "dictation")
+    rec = teamcoach.record(db)                      # this crashed before "dictation" was a kind of task
+    assert "dictation (2)" in rec
+    workkit.count(db, "something-new")
+    assert "something-new (1)" in teamcoach.record(db)  # an unknown kind never crashes it again

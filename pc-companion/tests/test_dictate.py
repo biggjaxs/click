@@ -40,3 +40,29 @@ def test_short_recording_is_ignored():
     r = dictate.Recorder()
     r.chunks = [np.zeros((800, 1), dtype="int16")]       # 0.05 seconds
     assert r.stop() is None
+
+
+def test_shortcut_toggles_and_shows_the_bar_only_while_dictating(qapp):
+    p = dictate.DictationPill(_Voice(), lambda: None, {})
+    p.rec.start = lambda: None                            # no real microphone in tests
+    assert not p.isVisible()
+    p.toggle()
+    assert p.state == "listening" and p.isVisible() and p._temp
+    p.cancel()
+    p._back_to_idle()
+    assert p.state == "idle" and not p.isVisible()        # hidden again: the bar was switched off
+
+
+def test_which_keys_start_dictation():
+    from types import SimpleNamespace
+
+    from companion.app import App as ClickApp
+
+    ctrl, opt, cmd = 1 << 18, 1 << 19, 1 << 20
+    fake = SimpleNamespace(dictation=object(), settings={"dictation_shortcut": "ctrl_opt_space"})
+    key = lambda code, flags: ClickApp._dictation_key(fake, code, flags, ctrl, opt, cmd)  # noqa: E731
+    assert key(49, ctrl | opt) and not key(49, ctrl) and not key(49, ctrl | opt | cmd) and not key(2, ctrl | opt)
+    fake.settings["dictation_shortcut"] = "ctrl_opt_d"
+    assert key(2, ctrl | opt) and not key(49, ctrl | opt)
+    fake.settings["dictation_shortcut"] = "off"
+    assert not key(49, ctrl | opt) and not key(2, ctrl | opt)

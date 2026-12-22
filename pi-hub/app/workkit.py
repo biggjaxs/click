@@ -266,6 +266,7 @@ CATS = {  # what kind of work, and about how many minutes Roxxe saves doing it
     "email": ("Emails", 6), "reply": ("Customer replies", 5), "summary": ("Summaries", 6), "script": ("Scripts & pitches", 10),
     "post": ("Posts & marketing", 6), "plan": ("Plans & schedules", 10), "doc": ("Documents", 12), "code": ("Code & tech", 15),
     "numbers": ("Numbers", 5), "tool": ("Custom tools", 8), "question": ("Questions", 3), "other": ("Other", 2),
+    "dictation": ("Dictation", 2),
 }
 _CAT_RE = [
     ("code", r"```|\b(?:code|coding|function|python|javascript|html|css|sql|bug|stack\s*trace|syntax|compile|regex|"

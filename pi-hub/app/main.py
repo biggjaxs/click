@@ -63,6 +63,7 @@ DEFAULT_SETTINGS = {
     "send_key": "enter",          # enter | cmd_enter
     "menu_hidden": [],
     "dictation_button": True,     # the dictation pill at the bottom of the screen
+    "dictation_shortcut": "ctrl_opt_space",   # a key combination that starts and stops dictation
     "dictation_style": "clean",   # clean (tidy up) or exact (just what you said)            # side menu pages you don't want to see
     "reduce_motion": False,
     "answer_length": "normal",    # short | normal | detailed
@@ -72,7 +73,7 @@ DEFAULT_SETTINGS = {
 SETTING_CHOICES = {"theme": {"system", "light", "dark"}, "chat_style": {"bubbles", "minimal"}, "font_size": {"small", "medium", "large"},
                    "cursor_style": {"arrow", "dot", "ring"}, "font_family": {"system", "rounded", "serif", "mono"},
                    "density": {"comfortable", "compact"}, "corners": {"round", "soft", "square"}, "message_width": {"normal", "wide"},
-                   "send_key": {"enter", "cmd_enter"}, "dictation_style": {"clean", "exact"}, "answer_length": {"short", "normal", "detailed"},
+                   "send_key": {"enter", "cmd_enter"}, "dictation_style": {"clean", "exact"}, "dictation_shortcut": {"ctrl_opt_space", "ctrl_opt_d", "off"}, "answer_length": {"short", "normal", "detailed"},
                    "tone": {"friendly", "professional", "casual"}}
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
@@ -166,6 +167,7 @@ class Services:
                 "watch_mode": self.permissions.enabled("watch_mode"), "paused": self.permissions.paused,
                 "hidden_patterns": business.patterns(self.db),  # Roxxe for Business: don't suggest hidden features
                 "dictation_button": bool(s.get("dictation_button", True)),
+                "dictation_shortcut": str(s.get("dictation_shortcut") or "ctrl_opt_space"),
             })
         except Exception:  # noqa: BLE001
             pass

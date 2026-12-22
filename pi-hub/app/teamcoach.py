@@ -204,7 +204,7 @@ def record(db) -> str:
         top = sorted(allc.items(), key=lambda kv: -kv[1])[:5]
         out.append(f"- **{total} tasks** done with Roxxe in the last two months, about **{workkit.minutes(allc) / 60:.1f} hours** "
                    "saved.")
-        out.append("- Most: " + ", ".join(f"{workkit.CATS[k][0].lower()} ({n})" for k, n in top) + ".")
+        out.append("- Most: " + ", ".join(f"{workkit.CATS.get(k, (str(k).title(), 0))[0].lower()} ({n})" for k, n in top) + ".")
         if st["last_week_minutes"]:
             ch = round(100 * (st["week_minutes"] - st["last_week_minutes"]) / st["last_week_minutes"])
             out.append(f"- This week vs. last week: {'+' if ch >= 0 else ''}{ch}% time saved.")

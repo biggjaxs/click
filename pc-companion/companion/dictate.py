@@ -240,7 +240,21 @@ class DictationPill(QWidget):
 
         threading.Thread(target=work, daemon=True, name="roxxe-dictate-setup").start()
 
+    def toggle(self) -> None:
+        """The keyboard shortcut: start listening, or stop and type. Works even when the bar is switched off (it shows
+        while you dictate, then hides again)."""
+        if self.state == "listening":
+            return self.stop()
+        if self.state in ("working", "setup"):
+            return
+        if not self.isVisible():
+            self._temp = True
+            self.show()
+        self.start()
+
     def cancel(self) -> None:
+        if self.state != "listening":
+            return
         self.rec.cancel()
         self._show("done", "Cancelled")
 
@@ -300,6 +314,9 @@ class DictationPill(QWidget):
             self.state, self.message = "idle", ""
             self.timer.stop()
             self._target()
+            if getattr(self, "_temp", False):  # shown only for the shortcut: hide again
+                self._temp = False
+                self.hide()
 
     def _tick(self) -> None:
         if self.state == "listening":

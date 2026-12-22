@@ -34,6 +34,7 @@ const SETTINGS_PANES = [
   ["update", "Software Update", "download", "#8e8e93", "update new version install"],
   ["appearance", "Appearance", "sun", "#0a84ff", "theme dark light colour color accent text size font corners density compact motion"],
   ["chat", "Chat", "chat", "#30b0c7", "messages send enter greeting suggestions width bubbles details thumbs ratings"],
+  ["dictation", "Dictation", "mic", "#ff453a", "dictation dictate voice talk type speech whisper shortcut words spelling"],
   ["menu", "Side Menu", "list", "#636366", "sidebar menu hide pages navigation"],
   ["cursor", "Roxxe's Cursor", "cursor", "#af52de", "pointer ghost cursor shape colour label"],
   ["personality", "Personality", "sparkle", "#ff9f0a", "system prompt rules tone personality length short detailed emoji"],
@@ -238,14 +239,24 @@ const PANE_DRAW = {
         row("Thumbs up and down", toggle(s.answer_ratings !== false, on => save({ answer_ratings: on })), "Tell Roxxe what helped")),
       heading("New chat"),
       group(row("Greeting", toggle(s.home_greeting !== false, on => save({ home_greeting: on })), "\u201cGood morning\u201d and the orb"),
-        row("Suggestions", toggle(s.home_suggestions !== false, on => save({ home_suggestions: on })), "Three quick ideas under the message box")),
-      heading("Dictation"),
-      group(row("Dictation button", toggle(s.dictation_button !== false, on => save({ dictation_button: on })),
-          "A small pill at the bottom of the screen: click, talk, click again, and Roxxe types it where your cursor is"),
-        row("Writing", popup(s.dictation_style || "clean", { clean: "Tidy it up", exact: "Exactly what I said" }, v => save({ dictation_style: v })),
-          s.dictation_style === "exact" ? "Your words as spoken" : "Spelling, punctuation and filler words fixed; lists and paragraphs when it fits"),
+        row("Suggestions", toggle(s.home_suggestions !== false, on => save({ home_suggestions: on })), "Three quick ideas under the message box")));
+  },
+
+  async dictation(body, s, acct, save) {
+    const KEYS = { ctrl_opt_space: "\u2303 \u2325 Space", ctrl_opt_d: "\u2303 \u2325 D", off: "Off" };
+    const sc = s.dictation_shortcut || "ctrl_opt_space";
+    body.append(
+      note("Talk instead of typing, in any app. Roxxe writes it up neatly and types it where your cursor is."),
+      heading("Start dictating"),
+      group(row("Keyboard shortcut", popup(sc, KEYS, v => save({ dictation_shortcut: v })),
+          sc === "off" ? "Use the button at the bottom of the screen" : `Press ${KEYS[sc]} to start, and again to type it. Esc cancels.`),
+        row("Button on screen", toggle(s.dictation_button !== false, on => save({ dictation_button: on })),
+          "A small bar above the Dock: click it, talk, click again")),
+      heading("Writing"),
+      group(row("Style", popup(s.dictation_style || "clean", { clean: "Tidy it up", exact: "Exactly what I said" }, v => save({ dictation_style: v })),
+          s.dictation_style === "exact" ? "Your words as spoken" : "Spelling, punctuation and filler words fixed; lists when it fits"),
         row("Words to spell right", wordsBox(), "Names, products and terms. Your company and team names are added for you.")),
-      note("Dictation runs on this Mac. Nothing you say is saved or sent anywhere."));
+      note("Say \u201ccomma\u201d, \u201cnew paragraph\u201d or \u201cscratch that\u201d while you talk. Dictation runs on this Mac: nothing you say is saved or sent anywhere."));
     function wordsBox() {
       const box = el("input", { class: "as-input", placeholder: "Roxxe, Tidewell, Sourdough Sunday", style: "min-width:220px" });
       api("/api/dictate/words").then(d => { box.value = (d.own || []).join(", "); }).catch(() => {});
