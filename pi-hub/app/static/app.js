@@ -588,6 +588,7 @@ function newChat() {
   $("#empty-state").classList.remove("hidden");
   closeSidebar();
   loadConversations();
+  refreshFirstSteps();
   $("#input").focus();
 }
 
@@ -646,7 +647,8 @@ function openPanel(name) {
   }, e => { if (gen === panelGen) content.replaceChildren(el("div", { class: "notice" }, icon("alert"), e.message)); });
 }
 function closePanel() { $("#panel").classList.add("hidden"); panelOpen = null; delete document.body.dataset.page;
-  document.querySelectorAll(".nav-btn.active").forEach(b => b.classList.remove("active")); }
+  document.querySelectorAll(".nav-btn.active").forEach(b => b.classList.remove("active"));
+  if (typeof refreshFirstSteps === "function") refreshFirstSteps(); }
 const section = (title, help, ...children) => el("div", { class: "section" }, el("h3", { text: title }), help ? el("p", { class: "help", text: help }) : null, ...children);
 const switchRow = (label, checked, onchange) => {
   const input = el("input", { type: "checkbox" });
@@ -2104,7 +2106,10 @@ function businessWelcome(c) {
 async function firstSteps() {
   const host = $("#empty-state"); if (!host) return;
   let d; try { d = await api("/api/first-steps"); } catch { return; }
-  host.querySelector(".first-steps")?.remove();
+  const old = document.querySelector(".first-steps");
+  const sig = JSON.stringify(d);
+  if (old && old.dataset.sig === sig) return;  // nothing changed: leave it alone (no flicker)
+  old?.remove();
   if (d.hidden || !d.steps?.length) return;
   const mark = key => api("/api/first-steps", { method: "POST", body: { key } }).catch(() => {});
   const run = (st) => {
@@ -2127,9 +2132,18 @@ async function firstSteps() {
       el("span", { class: "fs-tick", text: st.done ? "\u2713" : "" }),
       el("div", { class: "fs-text" }, el("b", { text: st.title }), el("small", { text: st.note || "" })),
       st.done ? null : el("button", { class: "btn" + (st === next ? " primary" : ""), type: "button", text: st.do[0], onclick: () => run(st) })))));
+  card.dataset.sig = sig;
+  if (old) card.classList.add("no-anim");  // an update, not a first appearance
   const quick = $("#quick");
   quick ? quick.after(card) : host.append(card);
 }
+// Keep the card up to date: steps finish on other pages (Company Brain, Rules & Training) or in the background
+// (reading the website), so check again whenever the start screen comes back, and now and then while it's showing.
+const startScreenShowing = () => !$("#empty-state")?.classList.contains("hidden") && $("#panel")?.classList.contains("hidden") && !document.hidden;
+const refreshFirstSteps = () => { if (startScreenShowing() && state.business?.role) firstSteps(); };
+document.addEventListener("visibilitychange", refreshFirstSteps);
+window.addEventListener("focus", refreshFirstSteps);
+setInterval(refreshFirstSteps, 15000);
 
 businessStart().then(b => { if (b && (b.needsSeat || (b.mode && !b.role))) openPanel("academy"); });
 

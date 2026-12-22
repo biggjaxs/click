@@ -2485,9 +2485,14 @@ html body .main:has(#empty-state.hidden) .first-steps { display: none; }
 .first-steps li { padding: 8px 0; }
 .first-steps .fs-bar { margin: 10px 0 4px; }
 .first-steps .fs-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-height: 720px) { html body .empty .hero-orb { transform: scale(.82); margin-bottom: -10px; } }
+@media (max-height: 720px) { html body .empty .hero-orb, html body.tile .empty .hero-orb { width: 80px !important; height: 80px !important; margin-bottom: 18px !important; } }
 /* With the checklist showing, no extra empty space above the orb (it pushed everything down) */
 html body .main:has(.first-steps) #messages { padding-top: 8px !important; }
 html body .main:has(.first-steps) #empty-state { margin-top: 0 !important; }
 /* The side menu: recent chats moved to the Chats page; the space below the menu stays empty and calm */
 html body .sidebar .side-spacer { flex: 1 1 auto; min-height: 8px; }
+.first-steps.no-anim{animation:none}
+
+/* The orb moves smoothly: the script already eases it a little every frame, so no CSS glide on top (that restarted
+   on every frame and made it stutter). Its own layer keeps it from shimmering while it moves. */
+html body .hero-orb, html body .empty .hero-orb, html body.tile .empty .hero-orb { transition: none !important; will-change: transform; backface-visibility: hidden; }
