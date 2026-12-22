@@ -100,13 +100,14 @@ class Recorder:
 
     def __init__(self):
         self.chunks: list = []
+        self.levels: list[float] = []   # one loudness value per chunk (0.05 s), to find the pauses
         self.level = 0.0
         self._on = False
         self._thread: threading.Thread | None = None
         self.error = ""
 
     def start(self) -> None:
-        self.chunks, self.error, self._on = [], "", True
+        self.chunks, self.levels, self.error, self._on = [], [], "", True
         self._thread = threading.Thread(target=self._run, name="roxxe-dictate-mic", daemon=True)
         self._thread.start()
 
@@ -119,6 +120,7 @@ class Recorder:
             rms = float(np.sqrt(np.mean(indata.astype(np.float32) ** 2))) / 32768.0
             db = 20 * math.log10(max(rms, 1e-6))
             self.level = max(0.0, min(1.0, (db + 52) / 40))
+            self.levels.append(self.level)
 
         t0 = time.time()
         try:
@@ -153,13 +155,60 @@ class Recorder:
             w.writeframes(audio.tobytes())
         return wav
 
+    def halt(self) -> None:
+        """Stop the microphone and keep what was recorded."""
+        self._on = False
+        if self._thread:
+            self._thread.join(timeout=2)
+
+    def wav(self, a: int, b: int | None = None) -> Path | None:
+        """A .wav of chunks a..b (None if it's under half a second)."""
+        import wave
+
+        import numpy as np
+
+        part = self.chunks[a:b]
+        if not part:
+            return None
+        audio = np.concatenate(part)
+        if len(audio) < 16000 * 0.4:
+            return None
+        f = Path(tempfile.mkstemp(suffix=".wav")[1])
+        with wave.open(str(f), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(audio.tobytes())
+        return f
+
+    def pause_at(self, start: int, min_s: float = 4.0, quiet_s: float = 0.45) -> int | None:
+        """If you've talked for a while since `start` and just paused, the chunk in the middle of that pause."""
+        lv, n = self.levels, len(self.levels)
+        q = int(quiet_s / 0.05)
+        if n - start < int(min_s / 0.05) or n < q + 1:
+            return None
+        recent = sorted(lv[start:n])
+        floor = recent[len(recent) // 10] if recent else 0.0   # the room's own noise
+        thr = min(0.32, floor + 0.12)
+        if all(x < thr for x in lv[n - q:n]):
+            return n - q // 2
+        return None
+
     def cancel(self) -> None:
         self._on = False
         self.chunks = []
+        self.levels = []
 
     @property
     def on(self) -> bool:
         return self._on
+
+
+def _blank(text: str) -> bool:
+    """What the speech engine 'hears' in silence."""
+    t = text.lower().strip(" .!")
+    return t in ("you", "thank you", "thanks", "bye", "[blank_audio]", "blank audio", "(silence)", "[silence]") or \
+        t.startswith("[") and t.endswith("]")
 
 
 # ------------------------------------------------------------------------------------------------- the pill
@@ -265,6 +314,7 @@ class DictationPill(QWidget):
         if not self.voice.model_ready():
             return self._get_model()
         self.rec.start()
+        self._live_start()
         try:
             self.on_start()
         except Exception:  # noqa: BLE001
@@ -359,46 +409,103 @@ class DictationPill(QWidget):
         self.rec.cancel()
         self._show("done", "Cancelled")
 
-    def stop(self) -> None:
-        wav = self.rec.stop()
-        if self.rec.error:
-            return self._show("error", self.rec.error)
-        if not wav:
-            return self._show("done", "Didn't catch anything")
-        self._show("working", "Writing it up\u2026", keep=True)
-        threading.Thread(target=self._work, args=(wav,), daemon=True, name="roxxe-dictate-work").start()
+    # ---- turning speech into text while you talk: at each pause, the part before it is transcribed, so when you stop
+    # only the last few seconds are left
+    def _hint(self, before: str = "") -> str:
+        words = getattr(self, "_words", None) or []
+        tail = " ".join(before.split()[-30:])
+        return (("Dictation. " + ", ".join(words[:30]) + ". ") if words else "Dictation. ") + tail
 
-    def _work(self, wav: Path) -> None:
-        import httpx
+    def _live_start(self) -> None:
+        self._gen = getattr(self, "_gen", 0) + 1
+        self._parts: list[str] = []
+        self._cut = 0
+        self._words = []
+        gen = self._gen
+        lock = self._live_lock = threading.Lock()
 
-        try:
+        def fetch_words():
             url = (self.hub_url_fn() or "").rstrip("/")
-            words: list[str] = []
             if url:
                 try:
-                    words = httpx.get(url + "/api/dictate/words", timeout=2).json().get("words") or []
+                    import httpx
+
+                    self._words = httpx.get(url + "/api/dictate/words", timeout=2).json().get("words") or []
                 except Exception:  # noqa: BLE001
                     pass
-            hint = ("Dictation. " + ", ".join(words[:30]) + ".") if words else "Dictation."
-            raw = self.voice.transcribe(wav, hint=hint).strip()
-            if not raw or raw.lower().strip(" .") in ("you", "thank you", "[blank_audio]", "blank audio"):
+
+        def loop():
+            fetch_words()
+            while self._gen == gen and self.rec.on:
+                time.sleep(0.25)
+                cut = self.rec.pause_at(self._cut)
+                if cut is None:
+                    continue
+                with lock:
+                    wav = self.rec.wav(self._cut, cut)
+                    self._cut = cut
+                    if wav is None:
+                        continue
+                    try:
+                        text = self.voice.transcribe(wav, hint=self._hint(" ".join(self._parts))).strip()
+                    except Exception:  # noqa: BLE001
+                        log.info("live transcription failed", exc_info=True)
+                        text = ""
+                    finally:
+                        wav.unlink(missing_ok=True)
+                    if self._gen == gen and text and not _blank(text):
+                        self._parts.append(text)
+
+        threading.Thread(target=loop, daemon=True, name="roxxe-dictate-live").start()
+
+    def stop(self) -> None:
+        self.rec.halt()
+        if self.rec.error:
+            return self._show("error", self.rec.error)
+        if not self.rec.chunks or len(self.rec.chunks) * 800 < 16000 * 0.4:
+            return self._show("done", "Didn't catch anything")
+        self._show("working", "Writing it up\u2026", keep=True)
+        threading.Thread(target=self._work, daemon=True, name="roxxe-dictate-work").start()
+
+    def _work(self) -> None:
+        import httpx
+
+        gen = self._gen
+        t0 = time.monotonic()
+        try:
+            with self._live_lock:              # wait for a part that's being transcribed right now
+                wav = self.rec.wav(self._cut)  # the last few seconds
+                self._cut = len(self.rec.chunks)
+                if wav is not None:
+                    try:
+                        text = self.voice.transcribe(wav, hint=self._hint(" ".join(self._parts))).strip()
+                    finally:
+                        wav.unlink(missing_ok=True)
+                    if text and not _blank(text):
+                        self._parts.append(text)
+            if gen != self._gen:
+                return
+            raw = " ".join(self._parts).strip()
+            t1 = time.monotonic()
+            if not raw:
                 self._done.emit("done", "Didn't catch anything")
                 return
-            text = raw
+            text, how = raw, "plain"
+            url = (self.hub_url_fn() or "").rstrip("/")
             if url:
                 try:
-                    r = httpx.post(url + "/api/dictate", json={"text": raw}, timeout=20).json()
-                    text = (r.get("text") or raw).strip()
+                    r = httpx.post(url + "/api/dictate", json={"text": raw}, timeout=12).json()
+                    text, how = (r.get("text") or raw).strip(), r.get("how", "?")
                 except Exception:  # noqa: BLE001
                     log.info("dictation tidy-up unavailable; typing the plain words", exc_info=True)
             paste_clean(text)
+            log.info("dictation: %d words, last part %.1fs, tidy-up %.1fs (%s)", len(text.split()), t1 - t0,
+                     time.monotonic() - t1, how)
             n = len(text.split())
             self._done.emit("done", f"Typed {n} word{'s' if n != 1 else ''}")
         except Exception as exc:  # noqa: BLE001
             log.warning("dictation failed: %s", exc)
             self._done.emit("error", "Something went wrong. Try again.")
-        finally:
-            wav.unlink(missing_ok=True)
 
     def _finish(self, state: str, message: str) -> None:
         self._show(state, message)

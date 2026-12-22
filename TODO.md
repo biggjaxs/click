@@ -22,6 +22,13 @@ Done:
   with flagsChanged; Option+a letter (typing) cancels quietly. The pill click is hands-free too. Tested: a spoken test sentence -> text in 1.8 s with
   "Tidewell" spelled right; rules and the safety check have tests. **Not yet seen on the Mac**: the AI tidy-up on
   real speech, and the paste into another app (needs the installed app and its Accessibility permission).
+- **Faster, better dictation** (was up to ~20 s): measured whisper at ~2 s for 18 s of speech and the AI rewrite at
+  4.5-10 s (the 3B rewriting every word at ~12 words/s on this Mac). Now: speech is transcribed at each pause while
+  you talk (Recorder.pause_at), so after you stop only the last part is left (1.7 s for the 18 s sample); the instant
+  rules do almost everything (fillers, stutters, spoken punctuation, names by sound: "Jackson" -> Jaxon, "tide well"
+  -> Tidewell, and "$400, no wait, $450" / "Tuesday, sorry, Wednesday"); only the one or two sentences with a
+  self-correction (or a dictated list) go to the small 1.5B model, with a short prompt. Clean-up 0-1.8 s measured.
+  Each dictation logs its timing in companion.log ("dictation: N words, last part Xs, tidy-up Ys").
 - **AI tools page** (side menu, pages.js EXTRA_PANELS.tools): paid AI apps built in. Included: Dictation, Ask your
   documents, Email replies, Posts and ads, Translate; Beta: Call and meeting notes; Coming soon: Fix my writing
   anywhere, How-to guides from clicks, Copy text from the screen, Remove photo backgrounds. Prices are rough

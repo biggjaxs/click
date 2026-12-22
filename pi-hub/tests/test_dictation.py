@@ -33,17 +33,39 @@ class _Orch:
         return self.answer
 
 
-def test_clean_uses_the_ai_and_falls_back_to_the_rules():
+def test_clean_is_instant_unless_you_correct_yourself():
     long = "um so for the meeting tomorrow we need the invoices the price list and uh the new menu for the front"
-    tidy = "For the meeting tomorrow we need:\n- the invoices\n- the price list\n- the new menu for the front"
-    o = _Orch(tidy)
+    o = _Orch("should not be used")
     r = asyncio.run(dictation.clean(o, long, ["Tidewell"]))
-    assert r == {"text": tidy, "how": "ai"} and "Tidewell" in o.prompts[0]
-    assert asyncio.run(dictation.clean(_Orch(fail=True), long))["how"] == "rules"
-    assert asyncio.run(dictation.clean(_Orch("Sure! I'd love to help you plan your meeting."), long))["how"] == "rules"
-    short = asyncio.run(dictation.clean(_Orch("x"), "uh buy milk"))
-    assert short == {"text": "Buy milk", "how": "rules"}  # short notes are instant (no AI)
+    assert r["how"] == "rules" and not o.prompts                     # no AI: instant
+    assert r["text"].startswith("So for the meeting tomorrow we need the invoices")
+
+
+def test_only_the_corrected_sentences_go_to_the_ai():
+    text = ("Hey Sam, the flyers are done. Can you check the invoices before noon? Actually make that before 11. "
+            "Thanks, talk soon.")
+    o = _Orch("Can you check the invoices before 11?")
+    r = asyncio.run(dictation.clean(o, text, ["Tidewell"]))
+    assert r == {"text": "Hey Sam, the flyers are done. Can you check the invoices before 11? Thanks, talk soon.", "how": "ai"}
+    assert "flyers" not in o.prompts[0].split("\n\n")[-1]           # the AI only saw the two sentences
+    assert "Tidewell" in o.prompts[0]
+    assert asyncio.run(dictation.clean(_Orch(fail=True), text))["how"] == "rules"
+    assert asyncio.run(dictation.clean(_Orch("Sure! I'd love to help you plan that."), text))["how"] == "rules"
     assert asyncio.run(dictation.clean(_Orch("x"), "um hello there", style="exact"))["text"] == "um hello there"
+
+
+def test_lists_go_to_the_ai():
+    text = "first we need the flyers second the price sheet and third the welcome email for the clients"
+    o = _Orch("We need:\n- the flyers\n- the price sheet\n- the welcome email for the clients")
+    assert asyncio.run(dictation.clean(o, text))["how"] == "ai"
+
+
+def test_names_are_spelled_right():
+    w = ["Jaxon", "Tidewell", "greenconnect", "Sam"]
+    f = lambda t: dictation.fix_names(t, w)  # noqa: E731
+    assert f("Can you check with Jackson about the tide well invoices?") == "Can you check with Jaxon about the Tidewell invoices?"
+    assert f("the Green Connect site") == "the GreenConnect site"
+    assert f("some of them, said Sam") == "some of them, said Sam"    # "some" isn't "Sam"
 
 
 def test_known_words_include_the_company_and_your_own(db):

@@ -97,3 +97,15 @@ def test_hold_to_talk_and_double_press_for_hands_free(qapp, monkeypatch):
     p.key_down(); clock[0] += 0.1; p.key_up()
     p._single_tap()
     assert p.state == "done" and "twice" in p.message and stopped == [1, 1]
+
+
+def test_finds_pauses_to_transcribe_while_you_talk():
+    r = dictate.Recorder()
+    r.levels = [0.6] * 60                                   # 3 s of talking: too soon to cut
+    assert r.pause_at(0) is None
+    r.levels = [0.6] * 100 + [0.05] * 10                    # 5 s of talking, then a half-second pause
+    cut = r.pause_at(0)
+    assert cut is not None and 100 <= cut <= 110
+    r.levels = [0.6] * 100 + [0.05] * 4 + [0.6] * 6         # only a tiny gap between words
+    assert r.pause_at(0) is None
+    assert dictate._blank("Thank you.") and dictate._blank("[BLANK_AUDIO]") and not dictate._blank("Send it")

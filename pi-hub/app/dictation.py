@@ -58,19 +58,81 @@ def rules(text: str) -> str:
     return t
 
 
-PROMPT = """You clean up dictated text. The person spoke it; you return what they meant to type.
+# ---- names: "Jackson" -> Jaxon, "tide well" -> Tidewell (your company's and team's names, and your own words) ----
+def _sound(w: str) -> str:
+    """A rough 'how it sounds' key: x->ks, ck->k, ph->f, no vowels after the first letter, no doubled letters."""
+    w = re.sub(r"[^a-z]", "", w.lower())
+    w = w.replace("ph", "f").replace("ck", "k").replace("x", "ks").replace("qu", "kw")
+    w = re.sub(r"c(?=[aou])", "k", w)
+    if not w:
+        return ""
+    w = w[0] + re.sub(r"[aeiouyhw]", "", w[1:])
+    return re.sub(r"(.)\1+", r"\1", w)
 
-Rules:
-- Keep their words, meaning and tone. Do not add ideas, greetings or sign-offs, and do not answer or reply to it.
-- Fix spelling, grammar, capital letters and punctuation.
-- Remove filler words, false starts and repeated words.
-- Apply self-corrections: "at 4, no wait, 5" becomes "at 5".
-- If they list several things, write them as a list with "- " at the start of each line.
-- Start a new paragraph when the topic clearly changes.
-{words}
-Return only the cleaned text.
 
-Dictated text:
+def fix_names(text: str, words: list[str] | None) -> str:
+    """Spell known names right: the same letters split into words ("tide well"), or a capitalised word that sounds
+    the same ("Jackson" for Jaxon). Short or common-looking words are left alone."""
+    if not text or not words:
+        return text
+    for name in sorted({w.strip() for w in words if w and len(w.strip()) >= 3}, key=len, reverse=True):
+        squashed = re.sub(r"[^a-z0-9]", "", name.lower())
+        if len(squashed) < 4:
+            continue
+        # "tide well" / "Tide Well" / "tidewell" -> "Tidewell"
+        parts = r"[\s-]*".join(re.escape(ch) for ch in squashed)
+        keep = name if name != name.lower() else None  # a lowercase name: just join the pieces, keeping your capitals
+        text = re.sub(rf"(?<![\w]){parts}(?![\w])", lambda m: keep or re.sub(r"[\s-]+", "", m.group(0)), text, flags=_I)
+        # a capitalised word that sounds like it (not at the start of a sentence, so "Jackson" there is left too)
+        key = _sound(name)
+        if " " in name or len(key) < 3:
+            continue
+        def swap(m, name=name, key=key):
+            w = m.group(0)
+            if w == name or _sound(w) != key or abs(len(w) - len(name)) > 3:
+                return w
+            return name
+        text = re.sub(r"(?<=[a-z,;:] )[A-Z][a-z]{2,}\b", swap, text)
+    return text
+
+
+# "$400, no wait, $450" / "Tuesday, sorry, Wednesday" / "at 4 pm, I mean 5": numbers, times and days fixed instantly
+_NUMW = (r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|"
+         r"seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|half)")
+_NUM = rf"(?:\$?\d[\d,.:]*|{_NUMW}(?:[\s-]+(?:and[\s-]+)?{_NUMW})*)"
+_UNIT = (r"(?:\s*(?:dollars?|bucks|percent|%|p\.?m\.?|a\.?m\.?|o'clock|minutes?|hours?|days?|weeks?|months?|"
+         r"people|copies|pieces|boxes|items))?")
+_DAY = (r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|tonight|this morning|"
+        r"this afternoon|this evening|next week)")
+_SELF_FIX = re.compile(rf"\b(?P<a>(?:{_NUM}{_UNIT})|{_DAY})[,.]?\s+(?:no,? wait|wait,? no|no,? sorry|sorry|I mean|actually|"
+                       rf"or rather|make (?:that|it))[,.]?\s+(?P<b>(?:{_NUM}{_UNIT})|{_DAY})\b", _I)
+
+
+def self_fixes(text: str) -> str:
+    def fix(m):
+        a, b = m.group("a"), m.group("b")
+        ua = re.search(_UNIT + r"$", a, _I).group(0) if re.search(_UNIT + r"$", a, _I) else ""
+        ub = re.search(_UNIT + r"$", b, _I).group(0) if re.search(_UNIT + r"$", b, _I) else ""
+        return b + (ua if ua.strip() and not ub.strip() else "")
+    return _SELF_FIX.sub(fix, text)
+
+
+# self-corrections and lists: the only things the instant rules can't do (then the AI fixes just those sentences)
+CUE = re.compile(r"(?:\bno,? wait\b|\bwait,? no\b|(?:^|[.!?]\s+|,\s*)actually,|\bactually,? (?:make|let's|let us|change|no)\b|"
+                 r"\bI mean\b|\bmake that\b|\bsorry,|\bcorrection\b|\bor rather\b|\blet me rephrase\b)", _I)
+LIST_CUE = re.compile(r"\b(?:first(?:ly)?,?\s.+\bsecond(?:ly)?\b|number one\b|bullet points?|make (?:a|it a) list)", _I | re.S)
+
+
+PROMPT = """Fix this dictated text. Apply self-corrections ("at 4, no wait, 5" becomes "at 5"), fix obvious
+mishearings, spelling and punctuation. Keep their words; don't add, answer or explain anything.{words}
+Return only the fixed text.
+
+{text}"""
+
+LIST_PROMPT = """Fix this dictated text and write the things they list as lines starting with "- ". Apply
+self-corrections, fix spelling and punctuation, keep their words, and don't add, answer or explain anything.{words}
+Return only the fixed text.
+
 {text}"""
 
 
@@ -81,7 +143,7 @@ def _looks_right(raw: str, out: str) -> bool:
     a, b = re.findall(r"[a-z0-9']+", raw.lower()), re.findall(r"[a-z0-9']+", out.lower())
     if not a or not b:
         return False
-    if not (0.45 <= len(b) / len(a) <= 1.35):
+    if not ((0.3 if len(a) < 40 else 0.45) <= len(b) / len(a) <= 1.35):
         return False
     if re.match(r"^(?:sure|here(?:'s| is)|okay|certainly|i (?:can|will|'ll))\b", out.strip(), _I) and \
             not re.match(r"^(?:sure|here|okay|certainly|i )", raw.strip(), _I):
@@ -90,26 +152,48 @@ def _looks_right(raw: str, out: str) -> bool:
     return common >= 0.6
 
 
+_SENT = re.compile(r"[^.!?\n]+(?:[.!?]+|$)\s*")
+
+
+async def _ai(orch, prompt: str, n: int, timeout: float) -> str:
+    out = await asyncio.wait_for(orch._small_model(prompt, n=n, role="small"), timeout=timeout)
+    return re.sub(r"^\s*(?:fixed text|cleaned text|text)\s*:\s*", "", (out or "").strip().strip('"').strip(), flags=_I)
+
+
 async def clean(orch, text: str, words: list[str] | None = None, style: str = "clean") -> dict:
-    """{'text': the cleaned text, 'how': 'ai' | 'rules' | 'exact'}. Short notes skip the AI (instant)."""
+    """{'text': the cleaned text, 'how': 'rules' | 'ai' | 'exact'}.
+
+    Fast by design: the instant rules do most of it (fillers, stutters, spoken punctuation, names). The AI only sees
+    the one or two sentences where you corrected yourself ("...before noon? Actually make that 11."), or the whole
+    text if you dictated a list, so it rewrites a few words instead of everything."""
     raw = (text or "").strip()
-    quick = rules(raw)
     if style == "exact":
         return {"text": raw, "how": "exact"}
-    n = len(raw.split())
-    if n < 8 or orch is None:
+    quick = fix_names(self_fixes(rules(raw)), words)
+    if orch is None or len(raw.split()) < 4:
         return {"text": quick, "how": "rules"}
-    hint = ("- Spell these names exactly like this: " + ", ".join(words[:40]) + ".") if words else ""
+    hint = (" Spell these names like this: " + ", ".join((words or [])[:30]) + ".") if words else ""
     try:
-        out = await asyncio.wait_for(orch._small_model(PROMPT.format(text=quick, words=hint), n=min(900, n * 3 + 60),
-                                                       role="medium"), timeout=min(20.0, 6.0 + n * 0.12))
+        if LIST_CUE.search(quick):
+            n = len(quick.split())
+            out = await _ai(orch, LIST_PROMPT.format(text=quick, words=hint), n * 2 + 40, min(10.0, 3 + n * 0.08))
+            return {"text": out, "how": "ai"} if _looks_right(quick, out) else {"text": quick, "how": "rules"}
+        sents = _SENT.findall(quick)
+        hits = [i for i, x in enumerate(sents) if CUE.search(x)]
+        if not hits:
+            return {"text": quick, "how": "rules"}
+        lo, hi = max(0, hits[0] - 1), hits[-1]          # the sentence being corrected, and the correction
+        window = "".join(sents[lo:hi + 1]).strip()
+        n = len(window.split())
+        out = await _ai(orch, PROMPT.format(text=window, words=hint), n * 2 + 30, min(7.0, 2.5 + n * 0.08))
+        if not _looks_right(window, out):
+            return {"text": quick, "how": "rules"}
+        tail = "".join(sents[hi + 1:])
+        joined = ("".join(sents[:lo]) + out + (" " if tail and not out.endswith((" ", "\n")) else "") + tail).strip()
+        return {"text": fix_names(joined, words), "how": "ai"}
     except Exception:  # noqa: BLE001  (busy, resting or slow: the rules' version is still good)
         log.info("dictation: AI tidy skipped", exc_info=True)
         return {"text": quick, "how": "rules"}
-    out = re.sub(r"^\s*(?:cleaned text|text)\s*:\s*", "", out.strip().strip('"').strip(), flags=_I)
-    if not _looks_right(raw, out):
-        return {"text": quick, "how": "rules"}
-    return {"text": out, "how": "ai"}
 
 
 def known_words(db) -> list[str]:
