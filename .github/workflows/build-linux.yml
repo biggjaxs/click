@@ -1,5 +1,6 @@
 # Builds and tests Roxxe for Linux (Ubuntu 22.04 and newer, Debian 12, Mint 21) on GitHub's Linux computers, on a pretend screen.
-# It can't publish anything: the installer is kept on the run's page.
+# When everything passes, the installer goes on a PRE-release ("linux-N"), never a normal release: the Mac download and the Mac
+# app's updates use the newest normal release.
 name: Build Roxxe for Linux
 
 on:
@@ -100,3 +101,23 @@ jobs:
           name: Roxxe-Linux
           path: dist/Roxxe-Linux.deb
           retention-days: 30
+
+  publish:  # only after everything above passed; the only part allowed to publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Roxxe-Linux
+      - name: Put the installer on a pre-release
+        run: |
+          sum=$(sha256sum Roxxe-Linux.deb | cut -d' ' -f1)
+          gh release create "linux-$GITHUB_RUN_NUMBER" Roxxe-Linux.deb --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Roxxe for Linux, early test $GITHUB_RUN_NUMBER" \
+            --notes "Early test version for Ubuntu 22.04+, Debian 12+ and Linux Mint 21+ (Intel or AMD). SHA-256: $sum"
+          case "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" in build-*) ;; *) echo "::error::the newest release isn't the Mac app"; gh release delete "linux-$GITHUB_RUN_NUMBER" --yes; exit 1;; esac
