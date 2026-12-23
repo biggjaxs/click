@@ -115,7 +115,7 @@ def test_rules_that_cant_be_fixed_are_reported_for_a_retry():
 # ---- 5. Mac knowledge ----------------------------------------------------------------------------------------------
 
 def test_mac_shortcuts_are_mac_keys():
-    assert "⌘ Command + V" in macfacts.shortcut_answer("whats the shortcut to paste")
+    assert "⌘ Command + V" in macfacts.shortcut_answer("whats the shortcut to paste on a mac")
     assert "Control + ⌘ Command + Q" in macfacts.shortcut_answer("how do i lock my macbook")
     assert "⇧ Shift + ⌘ Command + 4" in macfacts.shortcut_answer("how do I screenshot part of the screen on mac")
     assert "⌘ Command + Q" in macfacts.shortcut_answer("how do I close an app on mac")

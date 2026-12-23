@@ -27,3 +27,15 @@ def test_credential_manager():
         assert winvault.get("selftest") == v
     winvault.delete("selftest")
     assert winvault.get("selftest") == ""
+
+
+def test_our_own_word_list_works_like_the_macs(monkeypatch):
+    """Windows has no word list: without one, "exit chrome" was 'corrected' to "edit chrome" and nothing happened."""
+    import builtins
+
+    from app import language
+
+    real = builtins.open
+    monkeypatch.setattr(language, "_DICT", None)
+    monkeypatch.setattr(builtins, "open", lambda p, *a, **k: real("/no/such/file" if "share/dict" in str(p) else p, *a, **k))
+    assert language.plan("exit chrome")["plan"][0]["skill"] == "quit_app" and len(language._DICT) > 100000

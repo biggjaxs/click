@@ -1,5 +1,7 @@
 """A stray empty folder inside a framework's Versions folder breaks Roxxe's signature (and with it the Mac
 permissions); it's taken out, and real versions and links are left alone."""
+import sys
+import pytest
 import os
 
 from companion.selfsign import Signer
@@ -14,6 +16,7 @@ def make(tmp_path):
     return app, v
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="about the inside of a Mac app")
 def test_stray_empty_folder_is_taken_out(tmp_path):
     app, v = make(tmp_path)
     (v / "Resources").mkdir()

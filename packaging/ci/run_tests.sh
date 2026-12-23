@@ -4,7 +4,8 @@
 #   bash packaging/ci/run_tests.sh pi-hub
 cd "$1" || exit 1
 log=$(mktemp)
-show() { grep -E "^(FAILED|ERROR|E  )" "$log" | cut -c1-300 | head -12 | while IFS= read -r l; do echo "::$1::$2 $l"; done; }
+show() { { grep -E "^(FAILED|ERROR)" "$log"; grep -E "^E  " "$log" | grep -vE '^E +([?]|[+] |- |$)'; } | cut -c1-300 | head -40 |
+  while IFS= read -r l; do echo "::$1::$2 $l"; done; }
 python -m pytest -q -rfE > "$log" 2>&1; code=$?
 cat "$log"
 [ $code = 0 ] && exit 0

@@ -93,8 +93,15 @@ def _english(w: str) -> bool:
         try:
             with open("/usr/share/dict/words", encoding="utf-8", errors="ignore") as f:
                 _DICT = {x.strip().lower() for x in f if 3 <= len(x.strip()) <= 14}
-        except OSError:
-            _DICT = set()
+        except OSError:  # Windows doesn't come with one: use our copy (the same public-domain list)
+            import gzip
+
+            from .config import CONFIG_DIR
+
+            try:
+                _DICT = set(gzip.decompress((CONFIG_DIR / "words.txt.gz").read_bytes()).decode().split("\n"))
+            except OSError:
+                _DICT = set()
     return w in _DICT or (w.endswith("s") and w[:-1] in _DICT) or (w.endswith("ing") and w[:-3] in _DICT)
 
 
