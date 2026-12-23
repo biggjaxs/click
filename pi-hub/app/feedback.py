@@ -75,7 +75,7 @@ def report_text(db, version: str = "", build: str = "", permissions: dict | None
     c = team.info(db)
     lines = ["Roxxe problem report", "=" * 40, time.strftime("Made %Y-%m-%d %H:%M"),
              f"Roxxe {version or '?'}" + (f" (build {build})" if build else ""),
-             f"macOS {platform.mac_ver()[0] or platform.platform()} on {platform.machine()}",
+             ("macOS " + platform.mac_ver()[0] if platform.mac_ver()[0] else platform.platform()) + f" on {platform.machine()}",
              f"Seat: {c.get('seat') or c.get('role') or 'not set up'}", ""]
     if what.strip():
         lines += ["What happened (in their words):", what.strip()[:3000], ""]

@@ -4,6 +4,8 @@ Start it with:  python -m companion
 """
 from __future__ import annotations
 
+from click_protocol import winfix as _winfix  # noqa: F401 - dates on Windows (nothing on a Mac)
+
 import asyncio
 import logging
 import os
@@ -643,6 +645,13 @@ class App:
 
     def _relaunch(self) -> None:
         """Quit and open Roxxe again (macOS applies a new Screen Recording answer only to a fresh start)."""
+        if sys.platform == "win32":
+            from .winsys import reopen_after_quit
+
+            if getattr(sys, "frozen", False):
+                reopen_after_quit()
+                QTimer.singleShot(200, self.quit)
+            return
         me = _bundle_path()
         if not me:
             return
@@ -2245,7 +2254,7 @@ end tell"""
         try:
             import platform as _pf
 
-            mac = _pf.mac_ver()[0]
+            mac = _pf.mac_ver()[0] or (f"{_pf.release()} ({_pf.version()})" if sys.platform == "win32" else "")
         except Exception:  # noqa: BLE001
             pass
         upd = self.updater.view()

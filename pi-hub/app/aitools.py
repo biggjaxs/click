@@ -14,6 +14,8 @@ import logging
 import re
 import subprocess
 import sys
+
+from click_protocol import winfix
 from pathlib import Path
 
 from . import companybrain, team
@@ -397,16 +399,14 @@ def reveal(path: str) -> None:
     p = Path(path).expanduser()
     if not p.exists():
         raise ValueError("That file isn't there anymore.")
-    if sys.platform == "darwin":
-        subprocess.Popen(["open", "-R", str(p)])
+    winfix.reveal(p)
 
 
 def open_path(path: str) -> None:
     p = Path(path).expanduser()
     if not p.exists():
         raise ValueError("That file isn't there anymore.")
-    if sys.platform == "darwin":
-        subprocess.Popen(["open", str(p)])
+    winfix.open_path(p)
 
 
 # ------------------------------------------------------------------------------------------- 6. voice notes -> tasks

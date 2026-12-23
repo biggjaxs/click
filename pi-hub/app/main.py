@@ -22,6 +22,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from click_protocol import winfix
 from pydantic import BaseModel
 
 from . import business, dictation, team
@@ -459,7 +460,21 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Roxxe", lifespan=lifespan, docs_url=None, redoc_url=None)
 STATIC = APP_DIR / "static"
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+class _Files(StaticFiles):
+    """Roxxe's own pages and scripts; on Windows they say "this PC" and "Alt" instead of "this Mac" and "Option"."""
+
+    async def get_response(self, path, scope):
+        if winfix.WINDOWS and path.endswith((".js", ".html")):
+            f = (STATIC / path).resolve()
+            if f.is_relative_to(STATIC.resolve()) and f.is_file():
+                kind = "text/javascript" if path.endswith(".js") else "text/html"
+                return Response(winfix.page_to_windows(f.read_text(encoding="utf-8"), f.name), media_type=kind)
+        return await super().get_response(path, scope)
+
+
+app.mount("/static", _Files(directory=STATIC), name="static")
 
 
 def _from_outside(headers) -> bool:
@@ -522,6 +537,8 @@ def _fresh(html: str) -> str:
         except OSError:
             return m.group(0)
 
+    if winfix.WINDOWS:
+        html = winfix.page_to_windows(html)
     return _re.sub(r'((?:href|src)=")/static/([\w./-]+?\.(?:css|js))"', stamp, html)
 
 
@@ -958,8 +975,7 @@ async def make_report(body: dict):
         pass
     text = feedback.report_text(s.db, version, build, perms, str(body.get("what") or ""))
     path = await asyncio.to_thread(feedback.save_report, text)
-    if sys.platform == "darwin":
-        await asyncio.to_thread(subprocess.run, ["open", "-R", str(path)], capture_output=True)
+    await asyncio.to_thread(winfix.reveal, str(path))
     return {"path": str(path), "name": path.name}
 
 
@@ -970,8 +986,8 @@ async def contact(body: dict):
     s = S()
     if body.get("reveal"):
         p = Path(str(body["reveal"]))
-        if sys.platform == "darwin" and p.name.startswith("Roxxe message") and p.exists():
-            await asyncio.to_thread(subprocess.run, ["open", "-R", str(p)], capture_output=True)
+        if p.name.startswith("Roxxe message") and p.exists():
+            await asyncio.to_thread(winfix.reveal, p)
         return {"ok": True}
     msg = str(body.get("text") or "").strip()[:8000]
     if not msg:
@@ -1079,7 +1095,7 @@ def _local_app_info() -> dict:
     try:
         import platform as _pf
 
-        info["macos"] = _pf.mac_ver()[0] or ""
+        info["macos"] = _pf.mac_ver()[0] or (f"{_pf.release()} ({_pf.version()})" if winfix.WINDOWS else "")
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -1834,11 +1850,10 @@ async def easy_connect(cid: str, request: Request):
         raise HTTPException(404, "No easy connect for that one")
     s = S()
     port = request.url.port
-    if sys.platform == "darwin":
-        for i, url in enumerate(plan["open"]):
-            if i:
-                await asyncio.sleep(1.5)
-            await asyncio.to_thread(subprocess.run, ["open", url], capture_output=True)
+    for i, url in enumerate(plan["open"]):
+        if i:
+            await asyncio.sleep(1.5)
+        await asyncio.to_thread(winfix.open_url, url)
     old = _EASY_WATCH.pop(cid, None)
     if old:
         old.cancel()
@@ -1864,7 +1879,7 @@ async def easy_connect(cid: str, request: Request):
                     await asyncio.to_thread(connectors.secret_set, k, v)
                 url = await asyncio.to_thread(connectors.google_auth_url,
                                               f"http://127.0.0.1:{port}/api/connectors/google/callback")
-                await asyncio.to_thread(subprocess.run, ["open", url], capture_output=True)
+                await asyncio.to_thread(winfix.open_url, url)
                 await s._broadcast({"type": "toast", "label": "Google", "text": "Now sign in on Google's page in your browser."})
                 s.audit.log("permission", "google client saved", "easy connect")
                 return
@@ -1919,8 +1934,7 @@ async def google_start(request: Request):
                                       bool(S().db.get_setting("google_reviews_wanted", False)))
     except connectors.ConnectError as exc:
         raise HTTPException(400, str(exc)) from None
-    if sys.platform == "darwin":
-        await asyncio.to_thread(subprocess.run, ["open", url], capture_output=True)
+    await asyncio.to_thread(winfix.open_url, url)
     return {"url": url}
 
 
@@ -1946,8 +1960,7 @@ async def oauth_start(prov: str, request: Request):
         url = await asyncio.to_thread(bizconnect.auth_url, prov, redirect)
     except connectors.ConnectError as exc:
         raise HTTPException(400, str(exc)) from None
-    if sys.platform == "darwin":
-        await asyncio.to_thread(subprocess.run, ["open", url], capture_output=True)
+    await asyncio.to_thread(winfix.open_url, url)
     return {"url": url, "redirect": redirect}
 
 
@@ -2026,8 +2039,7 @@ async def weekly_act(what: str):
     if what == "save":
         r = await asyncio.to_thread(weekly.report, s.db, {})
         path = await asyncio.to_thread(weekly.save_page, r)
-        if sys.platform == "darwin":
-            await asyncio.to_thread(subprocess.run, ["open", path], capture_output=True)
+        await asyncio.to_thread(winfix.open_path, path)
         weekly.seen(s.db)
         return {"path": path}
     raise HTTPException(404, "No such action")

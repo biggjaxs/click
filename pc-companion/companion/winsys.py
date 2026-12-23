@@ -455,6 +455,13 @@ def other_copies() -> list[int]:
     return out
 
 
+def reopen_after_quit() -> None:
+    """Open Roxxe again once this one has fully closed."""
+    subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                      "Wait-Process -Id $env:ROXXE_PID -Timeout 30 -ErrorAction SilentlyContinue; Start-Process -FilePath $env:ROXXE_EXE"],
+                     env={**os.environ, "ROXXE_PID": str(os.getpid()), "ROXXE_EXE": sys.executable}, creationflags=NO_WINDOW)
+
+
 def quiet_helpers() -> None:
     """Roxxe has no black window of its own, so Windows would flash one for every helper it starts: ask it not to."""
     if getattr(subprocess.Popen, "_roxxe_quiet", False):

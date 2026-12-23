@@ -222,6 +222,13 @@ EASY = {
 
 
 def clipboard_text() -> str:
+    if sys.platform == "win32":
+        from companion import winsys
+
+        try:
+            return "" if winsys.clipboard_is_secret() else (winsys.clipboard_text() or "")[:4000]
+        except OSError:
+            return ""
     if sys.platform != "darwin":
         return ""
     try:

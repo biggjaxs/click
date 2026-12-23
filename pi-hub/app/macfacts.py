@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import re
 
+from click_protocol import winfix
+
 # (words that name the action, the shortcut, a short note)
 SHORTCUTS: list[tuple[str, str, str]] = [
     (r"copy", "⌘ Command + C", "copies what's selected"),
@@ -73,16 +75,50 @@ def shortcut_answer(text: str, on_mac: bool = True) -> str | None:
         return None
     if not (re.search(r"\b(?:shortcut|keyboard|hotkey|key\s+combo|keys?)\b", t, re.I) or _MAC.search(t)):
         return None  # "how do I bake bread": not about the computer
-    if re.search(r"\b(?:windows|pc|chromebook|linux|iphone|ipad|android)\b", t, re.I) and not _MAC.search(t):
+    if not winfix.WINDOWS and re.search(r"\b(?:windows|pc|chromebook|linux|iphone|ipad|android)\b", t, re.I) and not _MAC.search(t):
         return None
     body = re.sub(r"\b(?:on\s+(?:a|my|the)\s+)?(?:mac(?:book)?|imac|macos)\b|\bjust\s+tell\s+me\b.*$|\bdon'?t\s+do\s+it\b", " ", t,
                   flags=re.I)
+    if winfix.WINDOWS and not _MAC.search(t):
+        return windows_answer(body)
     for pat, keys, note in SHORTCUTS:
         if re.search(pat, body, re.I) or re.search(pat, t, re.I):
             return f"On a Mac, press **{keys}**: it {note}." if keys else f"On a Mac, {note}."
     return None
 
 
+WIN_SHORTCUTS = [
+    (r"screen\s*shot|snip|(?:capture|picture\s+of)\s+(?:my\s+|the\s+)?screen", "Windows + Shift + S", "lets you pick part of the screen (Windows + Print Screen saves the whole screen)"),
+    (r"screen\s+record", "Windows + Alt + R", "starts and stops recording the window you're in"),
+    (r"paste\s+(?:without|plain)|plain\s+text", "Ctrl + Shift + V", "pastes without the formatting in most apps"),
+    (r"clipboard\s+history", "Windows + V", "shows what you copied lately"),
+    (r"\bcopy\b", "Ctrl + C", "copies what's selected"), (r"\bpaste\b", "Ctrl + V", "pastes"), (r"\bcut\b", "Ctrl + X", "cuts what's selected"),
+    (r"\bredo\b", "Ctrl + Y", "does it again"), (r"\bundo\b", "Ctrl + Z", "takes back the last thing"),
+    (r"select\s+(?:all|everything)", "Ctrl + A", "selects everything"), (r"\bsave\b", "Ctrl + S", "saves"), (r"\bprint\b", "Ctrl + P", "prints"),
+    (r"\bfind\b|search\s+(?:a|the|this)\s+(?:page|document)", "Ctrl + F", "finds a word on the page"),
+    (r"force\s+quit|not\s+responding|frozen|task\s+manager", "Ctrl + Shift + Esc", "opens Task Manager: pick the app, then End task"),
+    (r"reopen|closed\s+tab", "Ctrl + Shift + T", "brings back the tab you just closed"), (r"new\s+tab", "Ctrl + T", "opens a new tab"),
+    (r"close\s+(?:a\s+|the\s+|this\s+)?tab", "Ctrl + W", "closes the tab"), (r"(?:quit|close)\s+(?:an?\s+|the\s+|this\s+)?(?:app|program|window)", "Alt + F4", "closes the app you're in"),
+    (r"switch\s+(?:between\s+)?(?:apps?|windows?|programs?)", "Alt + Tab", "switches between open windows"),
+    (r"lock", "Windows + L", "locks the PC"), (r"(?:show|see)\s+(?:the\s+|my\s+)?desktop", "Windows + D", "shows the desktop"),
+    (r"emoji", "Windows + . (period)", "opens the emoji picker"), (r"split\s*screen|side\s+by\s+side|snap", "Windows + Left or Right Arrow", "snaps the window to that half"),
+    (r"zoom\s+in|bigger", "Ctrl + Plus", "makes things bigger"), (r"zoom\s+out|smaller", "Ctrl + Minus", "makes things smaller"),
+    (r"full\s*screen", "F11", "turns full screen on or off"), (r"rename", "F2", "renames the selected file"), (r"refresh|reload", "F5", "reloads the page"),
+    (r"\bsettings\b", "Windows + I", "opens Settings"), (r"file\s+explorer|\bfiles\b", "Windows + E", "opens File Explorer"),
+    (r"delete\s+(?:a\s+)?(?:file|item)", "Delete", "moves the selected file to the Recycle Bin"), (r"\bback\b", "Alt + Left Arrow", "goes back a page"),
+]
+
+
+def windows_answer(text: str) -> str | None:
+    for pat, keys, note in WIN_SHORTCUTS:
+        if re.search(pat, text, re.I):
+            return f"Press **{keys}**: it {note}."
+    return None
+
+
 # ("only when": told just "give Mac keys", the 3B said Canberra is "found by pressing Control+Cmd+F")
 SYSTEM_NOTE = ("Only when they ask how to do something on a computer: it's a Mac, so give Mac keys and steps (⌘ Command, "
                "⌥ Option, ⌃ Control, Finder, System Settings), never Windows ones like Ctrl+C, unless they ask about Windows.")
+if winfix.WINDOWS:
+    SYSTEM_NOTE = ("Only when they ask how to do something on a computer: it's a Windows PC, so give Windows keys and steps (Ctrl, Alt, "
+                   "Windows key, File Explorer, Settings), never Mac ones like Command, unless they ask about a Mac.")

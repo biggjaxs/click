@@ -21,6 +21,8 @@ import logging
 import re
 import time
 import uuid
+
+from click_protocol import winfix
 from pathlib import Path
 
 from .extract import is_image
@@ -247,6 +249,9 @@ LIST_RE_JOBS = re.compile(r"\b(?:what|which)\s+(?:jobs?|companies|applications?)
 class Reply(str):
     """A finished answer from Roxxe's own quick paths: sent straight to the user, no AI model needed
     (this is what makes "where is X" / "open X" / "show me Roxxe" answer in about a second)."""
+
+    def __new__(cls, text=""):  # (on Windows: "this PC", "File Explorer"...)
+        return super().__new__(cls, winfix.say(str(text)))
 
 
 def _yours(t: str) -> str:
@@ -706,7 +711,7 @@ class Orchestrator:
                         f"{b.get('max_capacity', '?')}")
         if mac.get("bluetooth"):
             bits.append("connected: " + ", ".join(mac["bluetooth"]))
-        return "This Mac (answer for THIS computer): " + "; ".join(x for x in bits if x) + "."
+        return winfix.say("This Mac") + " (answer for THIS computer): " + "; ".join(x for x in bits if x) + "."
 
     async def _prefetch_screen(self, text: str, send) -> dict | None:
         """When the question is clearly about the screen, grab it BEFORE asking the model.
@@ -2560,6 +2565,10 @@ class Orchestrator:
         def open_in_safari(path) -> None:
             if sys.platform == "darwin":
                 subprocess.run(["open", "-a", "Safari", str(path)], capture_output=True)
+            elif str(path).startswith("https://"):
+                winfix.open_url(str(path))
+            else:
+                winfix.open_path(path)
 
         edit = sb.EDIT.match(t) if last.get("folder") else None
         if edit:
@@ -2577,8 +2586,7 @@ class Orchestrator:
             return Reply(f"Done: updated **{c['name']}** and opened it in Safari.")
         if sb.PUBLISH.search(t) and last.get("folder"):
             open_in_safari("https://app.netlify.com/drop")
-            if sys.platform == "darwin":
-                subprocess.run(["open", "-R", str(Path(last["folder"]) / "index.html")], capture_output=True)
+            winfix.reveal(Path(last["folder"]) / "index.html")
             return Reply("To put it online for free: I opened **Netlify Drop** in Safari and your site's folder in Finder. "
                          f"Drag the **{Path(last['folder']).name}** folder onto the Netlify page. You'll get a web address "
                          "in seconds (sign in with a free account to keep it). That last step is yours: I don't sign "
@@ -5050,7 +5058,7 @@ class Orchestrator:
             place = re.sub(r"^i\s+live\s+in\s+", "", lives[0], flags=re.I) if lives else ""
         if not place:
             try:
-                tz = os.path.realpath("/etc/localtime").split("zoneinfo/")[-1]
+                tz = winfix.zone()
                 city = tz.split("/")[-1].replace("_", " ") if "/" in tz else ""
                 place = city if city not in ("", "UTC", "GMT") else ""
             except OSError:
@@ -5511,8 +5519,7 @@ class Orchestrator:
                 return Reply(f"{hit['icon']} {hit['name']} is {'on' if turning_on else 'off'}.")
             if re.search(r"folder|add|make|create", t, re.I):
                 folder = await asyncio.to_thread(plugins.ensure_folder)
-                if sys.platform == "darwin":
-                    await asyncio.to_thread(subprocess.run, ["open", str(folder)], capture_output=True)
+                await asyncio.to_thread(winfix.open_path, folder)
                 return Reply("I opened your plugins folder (Documents/Roxxe/Plugins). To add a plugin, put a small .json "
                              "file there: the README.txt in that folder shows how, with examples. Then say \u201cwhat "
                              "plugins do I have\u201d to check it loaded.")
@@ -6134,7 +6141,7 @@ class Orchestrator:
             return self._work_text
         if getattr(self, "_lean_day", None) != today:
             self._lean_text = (
-                f"You are {name}, a friendly, private AI assistant that runs on the user's Mac. Today is "
+                f"You are {name}, a friendly, private AI assistant that runs on the user's {winfix.say("your Mac")[5:]}. Today is "
                 f"{today.strftime('%A, %B %-d, %Y')}. Answer the user's message directly and correctly in 1-3 short "
                 "sentences of plain, everyday words (more only if they ask for detail or steps). Understand casual talk, "
                 "slang and typos. Never make up facts, prices, scores or recent events: if something may have changed "
@@ -6440,7 +6447,7 @@ class Orchestrator:
         guessed = False
         if not place:  # the Mac's own time zone city (America/Chicago -> Chicago) until they tell me
             try:
-                tz = os.path.realpath("/etc/localtime").split("zoneinfo/")[-1]
+                tz = winfix.zone()
                 city = tz.split("/")[-1].replace("_", " ") if "/" in tz else ""
                 if city and city not in ("UTC", "GMT"):
                     place, guessed = city, True

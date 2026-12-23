@@ -1,0 +1,125 @@
+# Builds and tests Roxxe for Windows on GitHub's Windows computers.
+# It can't publish anything (contents: read): the installer is kept as a file on the run's page. The website's download and the
+# Mac app's updates both use the newest *release*, so a Windows build must never become one.
+name: Build Roxxe for Windows
+
+on:
+  push:
+    branches: [feature/windows]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Roxxe's Python packages (ready-made only)
+        run: |
+          python -m pip install --upgrade pip wheel
+          pip install --only-binary :all: -r pi-hub/requirements.txt -r pc-companion/requirements.txt
+          pip install -r pc-companion/requirements-windows.txt "pyinstaller>=6.10" pytest pytest-asyncio
+          python -c "from sqlcipher3 import dbapi2 as s; v = s.connect(':memory:').execute('pragma cipher_version').fetchone(); print('sqlcipher', v); assert v and v[0]"
+
+      - name: Test the Windows parts (must pass)
+        run: |
+          (cd pc-companion && QT_QPA_PLATFORM=offscreen python -m pytest -q -rfE tests/test_windows.py)
+          (cd pi-hub && python -m pytest -q -rfE tests/test_windows.py)
+
+      - name: All chat tests (shows what still differs from the Mac)
+        continue-on-error: true
+        run: bash packaging/ci/run_tests.sh pi-hub
+
+      - name: All app tests (shows what still differs from the Mac)
+        continue-on-error: true
+        run: QT_QPA_PLATFORM=offscreen bash packaging/ci/run_tests.sh pc-companion
+
+      - name: Build the offline speech engine (whisper.cpp)
+        run: |
+          git clone --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp "$RUNNER_TEMP/whisper.cpp"
+          cmake -S "$RUNNER_TEMP/whisper.cpp" -B "$RUNNER_TEMP/wbuild" -A x64 -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF \
+            -DWHISPER_BUILD_SERVER=OFF -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_OPENMP=OFF \
+            -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          cmake --build "$RUNNER_TEMP/wbuild" --config Release -j 4 --target whisper-cli
+          mkdir -p packaging/bin
+          cp "$RUNNER_TEMP/wbuild/bin/Release/whisper-cli.exe" packaging/bin/
+
+      - name: Make the app icon
+        run: |
+          QT_QPA_PLATFORM=offscreen python packaging/make_icon.py packaging/Roxxe.iconset
+          python -c "from PIL import Image; Image.open('packaging/Roxxe.iconset/icon_256x256.png').save('packaging/Roxxe.ico', sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])"
+
+      - name: Build Roxxe.exe
+        run: pyinstaller --noconfirm --distpath dist --workpath build packaging/Roxxe-windows.spec
+
+      - name: Check the bundled speech engine understands speech
+        run: |
+          W=$(find dist/Roxxe -name whisper-cli.exe | head -1); test -n "$W"
+          curl -sSfL -o "$RUNNER_TEMP/tiny.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
+          "$W" -m "$RUNNER_TEMP/tiny.bin" -f "$RUNNER_TEMP/whisper.cpp/samples/jfk.wav" -nt -np -l en -t 4 | tee heard.txt
+          grep -qi "ask not what your country" heard.txt
+
+      - name: Self-test the finished app, twice (the second start is like an update)
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP\selftest"; $env:QT_QPA_PLATFORM = "offscreen"; $env:ROXXE_OUTPUT = "$PWD\selftest.log"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          foreach ($i in 1, 2) {
+            $p = Start-Process dist\Roxxe\Roxxe.exe -ArgumentList "--selftest", "--ui" -PassThru
+            if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Output "::error::the self-test never finished" }
+          }
+          Get-Content selftest.log
+          Get-ChildItem -Recurse $env:APPDATA -Filter *.log | ForEach-Object { "---- $($_.Name)"; Get-Content $_ -Tail 60 }
+          $t = Get-Content selftest.log -Raw
+          if (([regex]::Matches($t, "SELFTEST OK")).Count -lt 2) { Write-Output "::error::Roxxe didn't start on Windows"; exit 1 }
+          if ($t -notmatch "SELFTEST VOICE OK") { Write-Output "::error::voice isn't fully inside the app"; exit 1 }
+          if ($t -notmatch "SELFTEST UI OK") { Write-Output "::warning::the chat page didn't display in the test" }
+
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $v = python -c "import re; print(re.search(r'__version__ = .([\d.]+)', open('pc-companion/companion/__init__.py').read())[1])"
+          & $iscc "/DVersion=$v" packaging\windows\Roxxe.iss
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Install it, start the installed copy, uninstall it
+        shell: pwsh
+        run: |
+          Start-Process dist\Roxxe-Windows-Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          $app = "$env:LOCALAPPDATA\Programs\Roxxe"
+          $env:APPDATA = "$env:RUNNER_TEMP\installed"; $env:QT_QPA_PLATFORM = "offscreen"; $env:ROXXE_OUTPUT = "$PWD\installed.log"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $p = Start-Process "$app\Roxxe.exe" -ArgumentList "--selftest" -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill() }
+          Get-Content installed.log
+          if ((Get-Content installed.log -Raw) -notmatch "SELFTEST OK") { Write-Output "::error::the installed copy didn't start"; exit 1 }
+          Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
+          Start-Sleep 5
+          if (Test-Path "$app\Roxxe.exe") { Write-Output "::error::uninstalling left Roxxe behind"; exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Roxxe-Windows-Setup
+          path: dist/Roxxe-Windows-Setup.exe
+          retention-days: 30

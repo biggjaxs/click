@@ -4,6 +4,17 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
+## Windows version, first build (Dec 23, night; branch `feature/windows`, NOT run on a real PC yet)
+- [x] Windows skills (`winskills.py`, `winsys.py`): open and close apps, links, files, folders, settings pages, volume, play/pause/skip,
+      dark mode, lock, sleep, screenshot, Recycle Bin, notes (a file in Documents/Roxxe), email drafts. Mac skills untouched.
+- [x] Dictation, talking, clipboard history and shortcuts (`winkeys.py`): Ctrl+Alt+Space talk, Ctrl+Alt+Esc stop, Ctrl+Shift+Space.
+- [x] Safety: links and files never pass through a command line; programs are shown, not opened; keys and sign-ins are in Windows
+      Credential Manager (`winvault.py`); the Ollama installer's signature is checked before it runs.
+- [x] Words: "this PC", "File Explorer", "Alt" (`winfix.py`), Windows shortcuts when asked. Dates that would have crashed: fixed.
+- [x] Installer recipe and GitHub build (`build-windows.yml`): can't publish, so the Mac download and updates can't break.
+- Not on Windows yet: Roxxe's own engine (uses Ollama), video maker, text messages, reminders app, call summaries, playing one exact
+  song (opens Spotify's results), self-updating. Windows shows "unknown publisher" until there's a signing certificate.
+
 ## Removing someone who left, and the video on the site (Dec 23, night)
 
 - **Control Center > Remove**: "Remove and delete the seat" (code dead, Stripe bill one seat smaller from the next charge, no refund for the month) or "Remove, keep the seat"

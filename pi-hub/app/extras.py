@@ -16,6 +16,8 @@ import socket
 import subprocess
 import sys
 import time
+
+from click_protocol import winfix
 from collections import Counter
 from pathlib import Path
 
@@ -283,7 +285,63 @@ def _run(cmd: list[str], timeout: int = 10) -> str:
         return ""
 
 
+def _pc() -> dict:
+    """The same facts on Windows."""
+    import platform
+
+    import psutil
+
+    d, m = psutil.disk_usage(str(Path.home().anchor)), psutil.virtual_memory()
+    return {"disk": d, "mem": m, "batt": psutil.sensors_battery(), "days": (time.time() - psutil.boot_time()) / 86400,
+            "windows": f"Windows {platform.release()} ({platform.version()})", "chip": platform.processor()}
+
+
+def _pc_profile() -> str:
+    f = _pc()
+    d, b = f["disk"], f["batt"]
+    lines = ["**Your PC:**", f"- **Chip:** {f['chip']}", f"- **Memory:** {f['mem'].total / 2**30:.0f} GB", f"- **System:** {f['windows']}",
+             f"- **Storage:** {human(d.free)} free of {human(d.total)}",
+             f"- **Battery:** {b.percent:.0f}% ({'charging' if b.power_plugged else 'on battery'})" if b else "",
+             f"- **On for:** {f['days']:.0f} days since the last restart"]
+    tips = (["storage is almost full (under 10% free), which slows everything down: say \u201cfind big files\u201d"]
+            if d.free / d.total < 0.1 else []) + (["it hasn't restarted in over a week; a restart clears things out"]
+                                                   if f["days"] > 7 else [])
+    return "\n".join([x for x in lines if x] + (["", "**Worth knowing:** " + "; ".join(tips) + "."] if tips else []))
+
+
+def _pc_slow() -> str:
+    import psutil
+
+    procs = list(psutil.process_iter(["name"]))
+    for p in procs:
+        try:
+            p.cpu_percent()
+        except psutil.Error:
+            pass
+    time.sleep(1.0)
+    use: dict[str, float] = {}
+    for p in procs:
+        try:
+            if p.pid and p.info["name"] != "System Idle Process":
+                use[p.info["name"]] = use.get(p.info["name"], 0) + p.cpu_percent() / (psutil.cpu_count() or 1)
+        except psutil.Error:
+            continue
+    busy = [f"**{re.sub(r'[.]exe$', '', n, flags=re.I)}** ({c:.0f}% of the processor)"
+            for n, c in sorted(use.items(), key=lambda x: -x[1])[:5] if c >= 5]
+    f = _pc()
+    out = ["The busiest right now: " + ", ".join(busy) + "." if busy else "Nothing is working the processor hard right now."]
+    out.append(f"Memory: {f['mem'].percent:.0f}% in use" + (", which is a lot: close apps or browser tabs you don't need."
+                                                               if f["mem"].percent > 85 else "."))
+    if f["disk"].free / f["disk"].total < 0.1:
+        out.append("Storage is almost full, which slows everything down: say \u201cfind big files\u201d.")
+    if f["days"] > 7:
+        out.append(f"It's been on for {f['days']:.0f} days: a restart often helps.")
+    return "\n\n".join(out)
+
+
 def mac_profile() -> str:
+    if winfix.WINDOWS:
+        return _pc_profile()
     if sys.platform != "darwin":
         return "This only works on a Mac."
     hw = _run(["system_profiler", "SPHardwareDataType"], 20)
@@ -329,6 +387,8 @@ def mac_profile() -> str:
 
 
 def slow_report() -> str:
+    if winfix.WINDOWS:
+        return _pc_slow()
     if sys.platform != "darwin":
         return "This only works on a Mac."
     ps = _run(["ps", "-Aceo", "pcpu,pmem,comm", "-r"]).splitlines()[1:9]
@@ -1030,8 +1090,7 @@ async def handle(orch, text: str, send, conv) -> "object | None":
         paths = []
         for sc in mine[:30]:
             paths.append(await asyncio.to_thread(export_workflow, sc, language.plan(sc["text"], language.DialogState())))
-        if sys.platform == "darwin":
-            await asyncio.to_thread(subprocess.run, ["open", "-R", str(paths[0])], capture_output=True)
+        await asyncio.to_thread(winfix.reveal, paths[0])
         names = ", ".join(f"**{p.name}**" for p in paths[:8]) + (" …" if len(paths) > 8 else "")
         return Reply(f"📤 Exported {len(paths)} workflow{'s' if len(paths) != 1 else ''} to Documents/Roxxe/Shared Workflows "
                      f"(shown in Finder): {names}. Send a file to anyone with Roxxe: they put it in the same folder and "
@@ -1042,8 +1101,7 @@ async def handle(orch, text: str, send, conv) -> "object | None":
         if not sc:
             return Reply(f"I don't have a shortcut called “{g['name']}”. Say “what are my shortcuts”.")
         path = await asyncio.to_thread(export_workflow, sc, language.plan(sc["text"], language.DialogState()))
-        if sys.platform == "darwin":
-            await asyncio.to_thread(subprocess.run, ["open", "-R", str(path)], capture_output=True)
+        await asyncio.to_thread(winfix.reveal, path)
         return Reply(f"📤 Saved **{path.name}** in Documents/Roxxe/Shared Workflows (shown in Finder). Send that file to "
                      "anyone with Roxxe: they put it in the same folder and say “import a workflow”. It lists what it "
                      "does, the apps it needs and what it asks permission for.")

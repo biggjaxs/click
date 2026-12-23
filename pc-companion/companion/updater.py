@@ -110,6 +110,9 @@ class Updater:
         with self._lock:
             if self.state.get("state") in ("downloading", "installing"):
                 return self.view()
+            if sys.platform == "win32":  # (the releases page's newest is the Mac app)
+                self.state = {"state": "error", "error": "This early Windows version doesn't update itself yet."}
+                return self.view()
             self.state = {"state": "checking"}
         try:
             req = urllib.request.Request(LATEST, headers={"User-Agent": UA, "Accept": "application/vnd.github+json"})
