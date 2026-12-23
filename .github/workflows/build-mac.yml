@@ -78,8 +78,8 @@ jobs:
 
       - name: Run the tests
         run: |
-          (cd pi-hub && python -m pytest -q)
-          (cd pc-companion && QT_QPA_PLATFORM=offscreen python -m pytest -q)
+          bash packaging/ci/run_tests.sh pi-hub
+          QT_QPA_PLATFORM=offscreen bash packaging/ci/run_tests.sh pc-companion
 
       - name: Make the app icon
         run: |
