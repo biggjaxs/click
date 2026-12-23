@@ -23,6 +23,7 @@ The test benches in `tools/evals/` (see the bottom) measure most of these with t
   are made from the saved facts by code, because the small AI told people the refund rule backwards.
 - Limits: wordings nobody tried can still be misunderstood; replies to upset customers and long texts need a read before sending; "summarize this page" needs a longer page.
 - GitHub builds 77 and 78 failed at the signing check: Homebrew's newer openssl was used instead of macOS's own (fixed in selfsign.py).
+- Builds 79-81 also stopped before publishing: Homebrew's SQLCipher needed macOS 15 (now the ready-made package), the real-start check didn't know seat codes, a team test guessed 0.6 s for the team door to open (start() now waits until it's open), and cryptography 49+ / newer zeroconf have no Intel Mac version (the build now uses ready-made packages only, so Intel stays on cryptography 48.x: check for security fixes now and then).
 
 ## Password at every opening, payments and the download page (Dec 23, evening)
 

@@ -649,6 +649,10 @@ class TeamServer:
                                 log_config=None, access_log=False)
         self.server = uvicorn.Server(config)
         self.task = asyncio.create_task(self.server.serve())
+        for _ in range(200):  # really open before telling the Wi-Fi about it (a busy computer can need a few seconds)
+            if self.server.started or self.task.done():
+                break
+            await asyncio.sleep(0.05)
         await self._announce()
 
     async def _announce(self) -> None:

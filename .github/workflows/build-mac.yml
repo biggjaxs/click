@@ -69,7 +69,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip wheel
           grep -v '^sqlcipher3' pi-hub/requirements.txt > /tmp/hub-reqs.txt
-          pip install -r /tmp/hub-reqs.txt -r pc-companion/requirements.txt -r pc-companion/requirements-mac.txt
+          # ready-made packages only: some (cryptography 49+, zeroconf) stopped making Intel Mac versions, and one built
+          # here uses Homebrew's openssl, which doesn't match the one in the app. pip picks the newest that still fits.
+          pip install --only-binary :all: -r /tmp/hub-reqs.txt -r pc-companion/requirements.txt -r pc-companion/requirements-mac.txt
+          python -c "import cryptography, zeroconf; print('cryptography', cryptography.__version__, 'zeroconf', zeroconf.__version__)"
+          if otool -L "$(python -c 'import cryptography.hazmat.bindings._rust as r; print(r.__file__)')" | grep -E "libssl|libcrypto"; then
+            echo "::error::cryptography was built here against another openssl"; exit 1; fi
           pip install "pyinstaller>=6.10" pytest pytest-asyncio
 
       - name: Install image generation (Apple Silicon only)

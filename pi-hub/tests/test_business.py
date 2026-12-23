@@ -156,7 +156,7 @@ def test_employee_joins_owner_over_the_network(tmp_path, monkeypatch):
     async def go():
         await server.start()
         try:
-            await asyncio.sleep(0.6)
+            assert server.server.started  # start() waits until the door is really open
             ok, msg = await team.join(emp, f"127.0.0.1:{team.TEAM_PORT}")
             assert ok, msg
             emp.set_setting(ailicense.KEY, {"stage": "between", "lesson": 2, "done": [0, 1, 2]})
