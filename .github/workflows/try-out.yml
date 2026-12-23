@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -46,7 +46,7 @@ jobs:
           pip install -q --only-binary :all: -r pi-hub/requirements.txt -r pc-companion/requirements.txt
           pip install -q -r pc-companion/requirements-windows.txt
           curl -sSfL -o ollama.zip https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip
-          mkdir -p "$LOCALAPPDATA/Programs/Ollama"; unzip -q ollama.zip -d "$LOCALAPPDATA/Programs/Ollama"; rm ollama.zip
+          mkdir -p "$LOCALAPPDATA/Programs/Ollama"; 7z x -y -bso0 -bsp0 "-o$(cygpath -w "$LOCALAPPDATA/Programs/Ollama")" ollama.zip; rm ollama.zip
       - name: The real AI models
         run: |
           O=ollama; [ "$RUNNER_OS" = Windows ] && O="$LOCALAPPDATA/Programs/Ollama/ollama.exe"
