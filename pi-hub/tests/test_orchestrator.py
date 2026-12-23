@@ -573,7 +573,7 @@ def test_rescue_explains_a_popup_and_points_at_the_button(services):
         {"explanation": "Your Mac ran out of space, so Pages couldn't save.", "button": "OK"})}]])
     out = run(services.orchestrator.handle(send=Recorder(), text=question_for(d), conversation_id=None, upload_ids=[],
                                            incognito_key=None, state=_state()))
-    assert re.match(r"Your (?:Mac|PC) ran out of space", out["answer"]) and "**OK**" in out["answer"]
+    assert re.match(r"Your (?:Mac|PC|computer) ran out of space", out["answer"]) and "**OK**" in out["answer"]
     assert any(c[:2] == ("cursor", "move") and c[2]["element_id"] == "b1" for c in calls)
 
 

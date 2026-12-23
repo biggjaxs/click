@@ -134,6 +134,7 @@ def test_words():
 
 def test_someones_own_words_are_kept(monkeypatch):
     monkeypatch.setattr(winfix, "WINDOWS", True)
+    monkeypatch.setattr(winfix, "LINUX", False)
     assert winfix.say("Saved on this Mac: \u201cfix your Mac\u201d") == "Saved on this PC: \u201cfix your Mac\u201d"
 
 

@@ -118,6 +118,26 @@ def test_clipboard_from_another_thread():
 
 
 # ---- on a real Linux screen
+def _what_x_says(p) -> str:
+    from companion.platforms import linux as L
+
+    d = L._display()
+    root = d.screen().root
+    out = [f"xterm running: {p.poll() is None}"]
+    for n in ("_NET_SUPPORTING_WM_CHECK", "_NET_CLIENT_LIST", "_NET_CLIENT_LIST_STACKING"):
+        try:
+            v = root.get_full_property(d.intern_atom(n), 0)
+            out.append(f"{n}={list(v.value) if v else v}")
+        except Exception as e:  # noqa: BLE001
+            out.append(f"{n} {e!r}")
+    for c in root.query_tree().children[:12]:
+        try:
+            out.append(f"{c.id}:{c.get_wm_name()!r}/{c.get_wm_class()}")
+        except Exception as e:  # noqa: BLE001
+            out.append(repr(e))
+    return " ; ".join(out).replace("\n", " ")
+
+
 @lin
 def test_linux_windows_and_closing():
     from companion.platforms.linux import LinuxPlatform
@@ -130,7 +150,8 @@ def test_linux_windows_and_closing():
             if w:
                 break
             time.sleep(0.25)
-        assert w and w.app.lower() == "xterm" and w.rect.w > 100
+        assert w, _what_x_says(p)
+        assert w.app.lower() == "xterm" and w.rect.w > 100
         assert linsys.close_windows(linsys.windows_of("xterm", pf.list_windows())) == 1
         p.wait(timeout=10)
     finally:

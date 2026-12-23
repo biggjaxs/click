@@ -116,7 +116,7 @@ def test_rules_that_cant_be_fixed_are_reported_for_a_retry():
 
 # ---- 5. Mac knowledge ----------------------------------------------------------------------------------------------
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows gives Windows keys (test_windows.py)")
+@pytest.mark.skipif(sys.platform != "darwin", reason="Windows and Linux give their own keys (test_windows.py)")
 def test_mac_shortcuts_are_mac_keys():
     assert "⌘ Command + V" in macfacts.shortcut_answer("whats the shortcut to paste on a mac")
     assert "Control + ⌘ Command + Q" in macfacts.shortcut_answer("how do i lock my macbook")
