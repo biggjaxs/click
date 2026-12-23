@@ -50,7 +50,7 @@ def _default_folders() -> list[str]:
 DEFAULT_BLOCKLIST = [
     # password managers
     "1Password", "Bitwarden", "LastPass", "KeePass", "KeePassXC", "Dashlane", "Keeper", "Keychain Access",
-    "Passwords", "NordPass", "Proton Pass", "RoboForm", "Enpass",
+    "Passwords", "Credential Manager", "CredentialUIBroker", "Windows Security", "NordPass", "Proton Pass", "RoboForm", "Enpass",
     # banking and payments (matched against window titles, which include browser tab titles)
     "bank", "banking", "credit union", "paypal", "venmo", "cash app", "zelle", "stripe dashboard",
     "chase", "wells fargo", "citibank", "capital one", "american express", "amex", "barclays", "hsbc",

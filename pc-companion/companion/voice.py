@@ -42,12 +42,17 @@ def speak(text: str, wait: bool = False, rate: int = 190) -> None:
     import re
 
     plain = re.sub(r"[*_`#>\[\]()]", "", text or "").strip()[:900]
-    if not plain or sys.platform != "darwin":
+    if not plain or sys.platform not in ("darwin", "win32"):
         return
     with _say_lock:
         stop_speaking()
         try:
-            _say = subprocess.Popen(["say", "-r", str(rate), plain], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if sys.platform == "win32":
+                from .winsys import say
+
+                _say = say(plain, rate)
+            else:
+                _say = subprocess.Popen(["say", "-r", str(rate), plain], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception:  # noqa: BLE001
             return
     if wait:
@@ -77,8 +82,8 @@ def engine_path() -> Path | None:
     cands = []
     if getattr(sys, "frozen", False):
         base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
-        cands += [base / "bin" / "whisper-cli", Path(sys.executable).parent.parent / "Resources" / "bin" / "whisper-cli"]
-    cands += [Path(p) / "whisper-cli" for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+        cands += [base / "bin" / "whisper-cli.exe", base / "bin" / "whisper-cli", Path(sys.executable).parent.parent / "Resources" / "bin" / "whisper-cli"]
+    cands += [Path(p) / ("whisper-cli.exe" if sys.platform == "win32" else "whisper-cli") for p in os.environ.get("PATH", "").split(os.pathsep) if p]
     for c in cands:
         if c.exists() and os.access(c, os.X_OK):
             return c
@@ -98,8 +103,8 @@ class Voice:
         return self.model.exists() and self.model.stat().st_size > MODEL_MIN_BYTES
 
     def available(self) -> tuple[bool, str]:
-        if sys.platform != "darwin":
-            return False, "Voice is Mac-only for now."
+        if sys.platform not in ("darwin", "win32"):
+            return False, "Voice works on Mac and Windows."
         if not engine_path():
             return False, "The speech engine isn't included in this build."
         return True, ""
@@ -236,13 +241,14 @@ class Voice:
         if not self.model_ready():
             raise RuntimeError("the speech model isn't downloaded yet")
         cpus = os.cpu_count() or 4
-        busy = os.getloadavg()[0] > cpus * 0.75  # another program is working hard: fewer threads finish sooner
+        busy = hasattr(os, "getloadavg") and os.getloadavg()[0] > cpus * 0.75  # another program is working hard: fewer threads finish sooner
         threads = str(4 if busy else max(2, cpus // 2))
         better = self.better_ready()
 
         def run(model: Path, extra: list[str]) -> str:
             r = subprocess.run([str(exe), "-m", str(model), "-f", str(wav), "-nt", "-np", "-l", "en", "-t", threads,
-                                "--prompt", hint or HINT, *extra], capture_output=True, text=True, timeout=600)
+                                "--prompt", hint or HINT, *extra], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=600)
             if r.returncode != 0:
                 raise RuntimeError(f"speech engine error: {r.stderr.strip()[-200:]}")
             return r.stdout

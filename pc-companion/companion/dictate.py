@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import math
+import sys
 import tempfile
 import threading
 import time
@@ -29,6 +30,8 @@ TRANSIENT = "org.nspasteboard.TransientType"
 # ------------------------------------------------------------------------------------------------- typing it in
 def paste_clean(text: str, keep: bool = False) -> None:
     """Paste into the front app; the clipboard history skips it and your clipboard comes back afterwards."""
+    if sys.platform == "win32":
+        return _paste_windows(text, keep)
     from AppKit import NSPasteboard, NSPasteboardTypeString
 
     from .macinput import press
@@ -51,6 +54,23 @@ def paste_clean(text: str, keep: bool = False) -> None:
         pb.setString_forType_(text, NSPasteboardTypeString)
     elif old is not None:
         put(str(old))
+
+
+def _paste_windows(text: str, keep: bool) -> None:
+    from . import winsys
+
+    try:
+        old = None if winsys.clipboard_is_secret() else winsys.clipboard_text()
+    except OSError:
+        old = None
+    winsys.set_clipboard(text, private=True)
+    time.sleep(0.08)
+    winsys.tap(0x11, 0x56)  # Ctrl+V
+    time.sleep(0.45)
+    if keep:
+        winsys.set_clipboard(text)
+    elif old is not None:
+        winsys.set_clipboard(old, private=True)
 
 
 # ------------------------------------------------------------------------------------------------- the key
@@ -106,6 +126,10 @@ NOT_TEXT = {"AXList", "AXOutline", "AXTable", "AXBrowser", "AXRow", "AXCell", "A
 
 def text_box_focused() -> bool | None:
     """Is the cursor in a place you can type (a text box) right now? True, False, or None if macOS won't say."""
+    if sys.platform == "win32":
+        from . import winsys
+
+        return winsys.text_box_focused()
     try:
         from AppKit import NSWorkspace
         from ApplicationServices import (AXUIElementCopyAttributeValue, AXUIElementCreateApplication,
@@ -160,6 +184,10 @@ def _full_speed(on: bool) -> None:
 
 def copy_only(text: str) -> None:
     """Put the text on the clipboard so it can be pasted with Command+V."""
+    if sys.platform == "win32":
+        from . import winsys
+
+        return winsys.set_clipboard(text)
     from AppKit import NSPasteboard, NSPasteboardTypeString
 
     pb = NSPasteboard.generalPasteboard()
@@ -627,7 +655,7 @@ class DictationPill(QWidget):
                      time.monotonic() - t1, how, box)
             if box is False:   # you clicked away from the text box: keep it for you to paste
                 copy_only(text)
-                self._done.emit("copied", "Copied \u2014 press \u2318V to paste")
+                self._done.emit("copied", "Copied \u2014 press Ctrl+V to paste" if sys.platform == "win32" else "Copied \u2014 press \u2318V to paste")
                 return
             paste_clean(text, keep=box is None)   # not sure it landed: it stays on the clipboard too
             self._done.emit("done", f"Typed {n} word{'s' if n != 1 else ''}" + (" \u00b7 copied too" if box is None else ""))

@@ -38,7 +38,7 @@ class ClipboardWatcher:
         self._last = -1
 
     def start(self) -> None:
-        if sys.platform != "darwin":
+        if sys.platform not in ("darwin", "win32"):
             return
         threading.Thread(target=self._loop, name="click-clipboard", daemon=True).start()
 
@@ -46,6 +46,8 @@ class ClipboardWatcher:
         self._stop.set()
 
     def _loop(self) -> None:
+        if sys.platform == "win32":
+            return self._loop_windows()
         from AppKit import NSPasteboard
 
         pb = NSPasteboard.generalPasteboard()
@@ -62,6 +64,39 @@ class ClipboardWatcher:
                     self.app.server.send_event_threadsafe("system", "clipboard", item)
             except Exception:  # noqa: BLE001
                 log.debug("clipboard check failed", exc_info=True)
+
+    def _loop_windows(self) -> None:
+        from . import winsys
+
+        self._last = winsys.clipboard_count()
+        while not self._stop.is_set():
+            self._stop.wait(1.0)
+            try:
+                n = winsys.clipboard_count()
+                if n == self._last:
+                    continue
+                self._last = n
+                item = self.read_windows(winsys)
+                if item:
+                    self.app.server.send_event_threadsafe("system", "clipboard", item)
+            except Exception:  # noqa: BLE001
+                log.debug("clipboard check failed", exc_info=True)
+
+    def read_windows(self, ws) -> dict | None:
+        app = self.app
+        if app.paused or not app.settings.get("clipboard_history", True) or ws.clipboard_is_secret():
+            return None  # (secret: a password manager said "don't keep this")
+        w = app.platform.active_window()
+        from .safety import is_blocked
+
+        if w and is_blocked(w.title, w.app, app.settings["blocklist"]):
+            return None
+        text = ws.clipboard_text()
+        if text and len(text.strip()) >= 2:
+            return {"kind": kind_of(text), "text": text[:4000], "app": (w.app if w else ""), "at": time.time()}
+        if not text and ws.clipboard_has_image():
+            return {"kind": "image", "text": "(an image)", "app": (w.app if w else ""), "at": time.time()}
+        return None
 
     def read(self, pb) -> dict | None:
         app = self.app
@@ -88,6 +123,10 @@ class ClipboardWatcher:
 
 def put_on_clipboard(text: str) -> None:
     """Make `text` the thing that pastes next (Command+V)."""
+    if sys.platform == "win32":
+        from .winsys import set_clipboard
+
+        return set_clipboard(text)
     if sys.platform != "darwin":
         return
     from AppKit import NSPasteboard, NSPasteboardTypeString

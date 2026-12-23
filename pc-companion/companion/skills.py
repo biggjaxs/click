@@ -863,11 +863,18 @@ return out"""),
                     if st.get("app"):
                         name = app_name(st["app"])
                         await self._point(name, say, fallback_center=False)
-                        opener = ["open", "-a", name] if sys.platform == "darwin" else ["cmd", "/c", "start", "", name]
+                        opener = ["open", "-a", name]
                     else:
                         name = None
-                        opener = ["open", st["url"]] if sys.platform == "darwin" else ["cmd", "/c", "start", "", st["url"]]
-                    if sys.platform in ("darwin", "win32"):
+                        opener = ["open", st["url"]]
+                    if sys.platform == "win32":
+                        from . import winsys
+
+                        try:
+                            await asyncio.to_thread(winsys.open_app if st.get("app") else winsys.open_url, st.get("app") or st["url"])
+                        except (OSError, ValueError):
+                            log.info("lesson couldn't open %s", st.get("app") or st.get("url"))
+                    elif sys.platform == "darwin":
                         await asyncio.to_thread(subprocess.run, opener, capture_output=True)
                     await asyncio.sleep(1.5)
                     await self._point_at_front_window(say, name)
@@ -962,9 +969,7 @@ return out"""),
                     raise SkillError(f"Couldn't find an app called {name} on this Mac.")
                 await asyncio.to_thread(subprocess.run, ["open", path], capture_output=True)
                 name = path.rsplit("/", 1)[-1].removesuffix(".app")
-        elif sys.platform == "win32":
-            await asyncio.to_thread(subprocess.run, ["cmd", "/c", "start", "", name], capture_output=True)
-        else:
+        else:  # (Windows has its own: winskills.py)
             raise SkillError("Opening apps isn't supported on this computer yet.")
         await asyncio.sleep(1.2)  # give the app a moment to come to the front
         # now point at the app's window, so you can see where it opened
@@ -1021,8 +1026,7 @@ return out"""),
             raise SkillError("That doesn't look like a web address.")
         w = self.app.ghost.primary_center()
         self.app.bridge.ghostMove.emit(float(w[0]), float(w[1]), describe(step))
-        opener = ["open", url] if sys.platform == "darwin" else ["cmd", "/c", "start", "", url]
-        await asyncio.to_thread(subprocess.run, opener, capture_output=True)
+        await asyncio.to_thread(subprocess.run, ["open", url], capture_output=True)
         await asyncio.sleep(1.0)
         return describe(step).lower()
 
@@ -1079,7 +1083,7 @@ return out"""),
         from pathlib import Path
 
         name = "the Trash" if Path(path).name == ".Trash" else Path(path).name
-        opener = ["open", path] if sys.platform == "darwin" else ["cmd", "/c", "start", "", path]
+        opener = ["open", path]
         if path.lower().rstrip("/").endswith(RUNS_CODE):  # opening it would run it: show where it is instead
             await asyncio.to_thread(subprocess.run, ["open", "-R", path], capture_output=True)
             return f"found {name}, but it's a program, not a document. I showed you where it is: open it yourself only if you trust it"

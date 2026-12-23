@@ -78,7 +78,12 @@ class SetupWorker(QObject):
             exe = tmp / "OllamaSetup.exe"
             self._download("https://ollama.com/download/OllamaSetup.exe", exe, "Downloading Ollama")
             self.progress.emit(None, "Installing Ollama…")
-            subprocess.run([str(exe), "/SILENT"], check=True)
+            check = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                                    "(Get-AuthenticodeSignature -LiteralPath $env:ROXXE_FILE).Status"], capture_output=True,
+                                   text=True, timeout=120, env={**os.environ, "ROXXE_FILE": str(exe)}).stdout.strip()
+            if check != "Valid":  # damaged, or not the real one: never run it
+                raise RuntimeError("The Ollama download didn't pass Windows' signature check. Please try again.")
+            subprocess.run([str(exe), "/VERYSILENT", "/NORESTART"], check=True)
         else:
             raise RuntimeError("Install Ollama from https://ollama.com, then reopen Roxxe.")
 
@@ -89,6 +94,9 @@ class SetupWorker(QObject):
                     subprocess.run(["open", "-ga", str(app)], check=False)
                     return
         exe = shutil.which("ollama")
+        if not exe and sys.platform == "win32":  # just installed: this Roxxe doesn't know the new path yet
+            p = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
+            exe = str(p) if p.exists() else None
         if exe:
             subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

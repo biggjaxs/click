@@ -20,6 +20,7 @@ from . import config  # noqa: F401 - sets up the path to the shared protocol pac
 from .config import Settings
 
 log = logging.getLogger("click")
+DICTATES = ("darwin", "win32")  # where the dictation pill works
 
 
 class App:
@@ -42,10 +43,12 @@ class App:
         if "--selftest" not in sys.argv and not os.environ.get("CLICK_CI_REALSTART"):
             _move_to_applications()   # opened from the download / disk image: offer to install properly
             _finish_install()         # stamp this version with this Mac's own signature (keeps permissions)
-        if "--selftest" not in sys.argv:
+        if "--selftest" not in sys.argv and sys.platform != "win32":
             _close_other_copies()     # any other Roxxe still running (an older version, a leftover): close it
         if _already_running():
             sys.exit(0)  # the running Roxxe was asked to show itself
+        if "--selftest" not in sys.argv and sys.platform == "win32":
+            _close_other_copies()     # on Windows, opening Roxxe again shows it; only one that no longer answers is closed
         _hide_dock_icon()
         self.settings = Settings()
         self.platform = get_platform()
@@ -79,7 +82,10 @@ class App:
         self.inference.engine = self.engine
         self.imagegen = ImageGenerator(self.models, self.settings)
         self.actions = Actions(self.bridge, self.ghost, self.screen, self.platform, self.settings)
-        from .skills import Skills
+        if sys.platform == "win32":
+            from .winskills import WinSkills as Skills
+        else:
+            from .skills import Skills
 
         self.skills = Skills(self)
         self.server = CompanionServer(self)
@@ -202,14 +208,14 @@ class App:
 
         self.dictation = DictationPill(self.voice, lambda: self.tile.url if self.tile else None, self.settings,
                                        on_start=_wake_brain)
-        self.bridge.dictationShown.connect(lambda on: self.dictation.setVisible(on and sys.platform == "darwin"))
+        self.bridge.dictationShown.connect(lambda on: self.dictation.setVisible(on and sys.platform in DICTATES))
         self.opening = False  # True from the start-up animation until the password is in: nothing else shows or starts
         self.bridge.dictationToggle.connect(lambda: None if self.opening else self.dictation.toggle())
         self.bridge.dictationDown.connect(lambda: None if self.opening else self.dictation.key_down())
         self.bridge.dictationUp.connect(self.dictation.key_up)
         self.bridge.dictationQuiet.connect(self.dictation.quiet_cancel)
         self.bridge.dictationCancel.connect(self.dictation.cancel)
-        if self.settings.get("dictation_button", True) and not self.selftest and sys.platform == "darwin":
+        if self.settings.get("dictation_button", True) and not self.selftest and sys.platform in DICTATES:
             QTimer.singleShot(4000, lambda: None if self.opening else self.dictation.show())
         from .wakeword import WakeWord
 
@@ -332,7 +338,7 @@ class App:
 
         def opened():
             self.opening = False
-            if self.settings.get("dictation_button", True) and sys.platform == "darwin":
+            if self.settings.get("dictation_button", True) and sys.platform in DICTATES:
                 QTimer.singleShot(900, self.dictation.show)
             then()
         new = self.settings.get("intro_seen_build") != _this_build()
@@ -1205,7 +1211,7 @@ class App:
         try:
             st = httpx.get(f"{self.tile.url}/api/status", timeout=2).json()
             if st["pc"]["connected"]:
-                if sys.platform == "darwin":  # everything voice needs must be inside the app
+                if sys.platform in DICTATES:  # everything voice needs must be inside the app
                     try:
                         import sounddevice  # noqa: F401  (the microphone library must load inside the app)
 
@@ -1646,6 +1652,14 @@ class App:
         """Ctrl+Alt+Esc stops everything; Cmd+Shift+Space (Ctrl+Shift+Space on Windows) shows/hides the tile."""
         if sys.platform == "darwin":
             self._start_mac_hotkeys()
+            return
+        if sys.platform == "win32":
+            try:
+                from . import winkeys
+
+                self._hotkey = winkeys.start(self)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("shortcuts unavailable: %s", exc)
             return
         try:
             from pynput import keyboard
@@ -2432,7 +2446,7 @@ def _close_other_copies() -> None:
         for pid in victims:
             try:
                 os.kill(pid, signal.SIGKILL)
-            except OSError:
+            except (OSError, AttributeError):  # (Windows has no SIGKILL: the first one already closed it)
                 pass
 
 
@@ -2440,6 +2454,10 @@ def _other_click_pids() -> list[int]:
     import os
     import subprocess
 
+    if sys.platform == "win32":
+        from .winsys import other_copies
+
+        return other_copies()
     try:
         out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=5).stdout
     except Exception:  # noqa: BLE001
@@ -2731,6 +2749,11 @@ def main() -> int:
         from .selfsign import selftest
 
         return selftest(_bundle_path())
+    if sys.platform == "win32":
+        from . import winsys
+
+        winsys.fix_output()
+        winsys.quiet_helpers()
     _webengine_env()
     if sys.platform == "darwin" and "--selftest" not in sys.argv and not os.environ.get("CLICK_CI_REALSTART"):
         _close_other_copies()  # first: an old Click/Roxxe still running must not write into the data folder we move

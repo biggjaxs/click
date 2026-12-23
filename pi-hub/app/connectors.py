@@ -23,6 +23,8 @@ from urllib.parse import urlencode
 
 import httpx
 
+from . import winvault
+
 log = logging.getLogger("click.connectors")
 
 GOOGLE_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose",
@@ -75,6 +77,8 @@ _MEM: dict[str, str] = {}  # only used off macOS (tests)
 
 
 def secret_get(name: str) -> str:
+    if sys.platform == "win32":
+        return winvault.get(name)
     if sys.platform != "darwin":
         return _MEM.get(name, "")
     r = subprocess.run(["security", "find-generic-password", "-s", f"Roxxe {name}", "-a", "roxxe", "-w"],
@@ -83,6 +87,8 @@ def secret_get(name: str) -> str:
 
 
 def secret_set(name: str, value: str) -> None:
+    if sys.platform == "win32":
+        return winvault.put(name, value)
     if sys.platform != "darwin":
         _MEM[name] = value
         return
@@ -94,6 +100,8 @@ def secret_set(name: str, value: str) -> None:
 
 
 def secret_del(name: str) -> None:
+    if sys.platform == "win32":
+        return winvault.delete(name)
     if sys.platform != "darwin":
         _MEM.pop(name, None)
         return
