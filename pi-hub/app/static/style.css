@@ -2717,3 +2717,7 @@ html body.tile aside.sidebar nav.side-nav .nav-btn.user-hidden { display: none !
 .wk-text small { color: var(--muted); font-size: 12px; }
 .wk-lines { margin: 12px 0 0; padding-left: 20px; color: var(--text-2); font-size: 13.5px; line-height: 1.55; }
 .wk-actions { display: flex; gap: 6px; margin-top: 12px; padding-left: 48px; flex-wrap: wrap; }
+
+/* Dec 23 polish: things that sat a little off */
+html body .rule > .link-btn { margin: 0; flex: none; }
+.hub-compose + .help { margin: 14px 0 0; }

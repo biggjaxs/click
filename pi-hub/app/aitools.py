@@ -34,7 +34,15 @@ def _me(db) -> str:
 
 def _facts_for(db, text: str, k: int = 6) -> list[dict]:
     try:
-        return [f for _, f in companybrain.search(db, text, k=k)]
+        from . import companyfind
+
+        fs = companybrain.facts(db, "employee")  # replies go to customers: never the owner-only facts
+        first: list[dict] = []
+        for part in re.split(r"(?<=[.!?])\s+|\n+", (text or "")[:1500])[:8]:  # each thing they ask about
+            level, got = companyfind.find(fs, part)
+            first += [f for f in got if level != "none" and f not in first]
+        rest = [f for sc, f in companybrain.search(db, text, k=k, viewer="employee") if f not in first and sc >= 2.0]
+        return (first + rest)[:k]
     except Exception:  # noqa: BLE001
         return []
 
@@ -64,15 +72,78 @@ async def customer_reply(orch, db, message: str, tone: str = "friendly") -> dict
     fs = _facts_for(db, message)
     known = "\n".join(f"- {f['text']}" for f in fs) or "- (nothing saved about this yet)"
     company, me = _company(db), _me(db)
+    asked = _unknown_asks(db, message)
+    limits = any(re.search(r"\b(?:up to|within|after|before|unless|at least)\b", f["text"], _I) for f in fs)
+    extra = ("\nYou do NOT know about: " + ", ".join(sorted(asked)) + ". Say you'll check on that." if asked else "") + (
+        "\nGive any time limit or condition exactly as the fact says it." if limits else "")
     prompt = (f"You write replies to customers for {company or 'a small business'}. Tone: {TONES.get(tone, TONES['friendly'])}.\n"
               f"Facts about the business (use only these; if the answer isn't here, say you'll check and get back to "
               f"them, never make up prices, times or promises):\n{known}\n\n"
-              f"Customer's message:\n{message}\n\n"
-              f"Write the reply only, under 120 words, ready to send"
-              + (f", signed {me}" + (f" from {company}" if company else "") if me else "") + ".")
-    text = await _write(orch, prompt)
+              f"Customer's message:\n{message}\n{extra}\n\n"
+              f"Write the reply only, under 120 words, ready to send. Don't introduce yourself and don't sign it.")
+    if asked and not fs:  # nothing to go on: don't let the AI fill the gap
+        return {"text": _sign("Hi! Thanks for getting in touch. I'll check on that for you and get back to you shortly.", me, company),
+                "sources": [], "missing": True}
+    text = _sign(_no_guesses(_hedge(await _write(orch, prompt)), asked), me, company)
     return {"text": text, "sources": [{"text": f["text"], "from": companybrain.source_words(f)} for f in fs[:4]],
             "missing": not fs}
+
+
+_CHARGE = re.compile(r"[^.!?\n]*(?:\byou(?:'ll| will| should)? be (?:fine|ok|okay|good)\b|\bsince it'?s\b|\bno (?:fee|charge) (?:for you|will apply)\b)[^.!?\n]*[.!?]\s*|"
+                     r"[^.!?\n]*\byou (?:won'?t|will not|will|'ll|would|wouldn'?t) (?:not )?(?:be|get) (?:charged|billed|refunded)\b[^.!?\n]*[.!?]\s*", _I)
+
+
+def _unknown_asks(db, message: str) -> set[str]:
+    """What they ask about that the company never told Roxxe: {"carpet"} in "do you clean carpets, and can I pay cash?"."""
+    from . import companyfind
+
+    fs = companybrain.facts(db, "employee")
+    out: set[str] = set()
+    for part in re.split(r"(?<=[.!?])\s+|\n+|,?\s+(?:and|also|or)\s+(?=(?:do|does|can|could|is|are|how|what|when|where|will|would|may)\b)",
+                         message[:1500]):
+        if re.match(r"\W*(?:(?:hi|hello|hey)\b[^,.!]{0,20}[,.!]\s*)?(?:do|does|can|could|are|is|will|would|have) (?:you|your|i|we|they|it|there)\b|"
+                    r".*\bhow much\b", part, _I) and companyfind.find(fs, part)[0] != "sure":
+            out |= {w for w in companyfind.foreign(fs, part) if len(w) > 3}
+    return set(sorted(out)[:4])
+
+
+def _no_guesses(text: str, unknown: set[str]) -> str:
+    """Take out any sentence that answers something Roxxe doesn't know, and say it'll be checked instead."""
+    if not unknown:
+        return text
+    checks = re.compile(r"\b(?:check|confirm|find out|look into|get back|not sure|let you know|double-check)\b", _I)
+    said, out = False, []
+    for sent in re.split(r"(?<=[.!?])(\s+)", text):
+        if any(re.search(rf"\b{re.escape(w)}", sent, _I) for w in unknown):
+            sent = "" if said else "I'll check on that for you and get back to you."
+            said = True
+        elif said and re.search(r"\bI(?:'ll| will| can) (?:check|confirm)\b", sent, _I):
+            sent = ""  # once is enough
+        out.append(sent)
+    t = re.sub(r"[ \t]{2,}", " ", "".join(out)).strip()
+    return t if said or checks.search(t) else t.rstrip() + " I'll check on the rest and get back to you."
+
+
+def _hedge(text: str) -> str:
+    """The AI may not decide who pays: a sentence saying they will or won't be charged becomes an offer to confirm."""
+    if not _CHARGE.search(text):
+        return text
+    done = []
+    def swap(m):
+        done.append(1)
+        return " I'll confirm how that applies to you. " if len(done) == 1 else ""
+    return re.sub(r"[ \t]{2,}", " ", re.sub(r"[ \t]+\n", "\n", _CHARGE.sub(swap, text))).strip()
+
+
+def _sign(text: str, me: str, company: str) -> str:
+    """The sign-off is added here, so the AI can't mix up the people or sign twice."""
+    if not me:
+        return text
+    text = re.sub(rf"\bI(?:'|\u2019)?m {re.escape(me)}(?: (?:from|at) {re.escape(company)})?[.,!]\s*" if company else r"(?!)", "", text, flags=_I)
+    text = re.sub(rf"[\s,\-\u2013\u2014]*(?:\b(?:best|thanks|thank you|kind regards|regards|sincerely|cheers|warmly)[,!]?\s*)?"
+                  rf"\b{re.escape(me)}(?:[,\s]*(?:from |at )?{re.escape(company) or '(?!)'})?[.!]?\s*$", "", text, flags=_I).rstrip()
+    text = text if text.endswith((".", "!", "?")) else text + "."
+    return text[:1].upper() + text[1:] + f"\n\n\u2013 {me}" + (f", {company}" if company else "")
 
 
 # ------------------------------------------------------------------------------------------- 2. review replies
@@ -339,7 +410,10 @@ def open_path(path: str) -> None:
 
 
 # ------------------------------------------------------------------------------------------- 6. voice notes -> tasks
-_SPLIT = re.compile(r"(?:[.;!?\n]+|,\s*(?:and\s+)?(?:then|also)\s+|\s+and then\s+|\balso\b,?\s+)", _I)
+_VERBS = (r"(?:call|email|text|send|buy|order|book|pay|fix|finish|check|ask|tell|pick|drop|print|post|write|update|clean|"
+          r"schedule|set|make|get|follow|reply|review|cancel|renew|plan|prepare|bring|meet|visit|sign|file|invoice|quote)\b")
+_FILL = r"(?:um+|uh+|er+|so|okay|ok|and|but|oh|then|also|like|well|yeah|please)"
+_SPLIT = re.compile(rf"(?:,\s*|\s+and\s+)(?:{_FILL}[,\s]+)*(?={_VERBS})|" r"(?:[.;!?\n]+|,\s*(?:and\s+)?(?:then|also)\s+|\s+and then\s+|\balso\b,?\s+)", _I)
 _TASKY = re.compile(r"^(?:i (?:need|have|gotta|got) to|need to|i should|we need to|we should|don't forget to|"
                     r"remember to|make sure (?:to|i|we)|have to|got to|gotta|i want to|i'll|we'll|let's|todo|to do)\s+", _I)
 _WHEN = re.compile(r"\b(today|tonight|tomorrow|this (?:morning|afternoon|evening|week)|next week|on (?:monday|tuesday|"
@@ -351,15 +425,12 @@ def tasks_from(text: str) -> list[dict]:
     """Turn a rambling voice note into short tasks ("I need to call Sam tomorrow and also order more flyers")."""
     out = []
     for part in _SPLIT.split(text or ""):
-        p = re.sub(r"^\s*(?:um+|uh+|so|okay|ok|and|but|oh)[,\s]+", "", part.strip(), flags=_I)
-        p = re.sub(r"^\s*(?:um+|uh+|so|okay|ok|and|but|oh)[,\s]+", "", p, flags=_I)
+        p = re.sub(rf"^\s*(?:{_FILL}\b[,\s]*)+", "", part.strip(), flags=_I)
         had = bool(_TASKY.match(p))
         p = _TASKY.sub("", p).strip(" ,.")
         if len(p.split()) < 2:
             continue
-        if not had and not re.match(r"^(?:call|email|text|send|buy|order|book|pay|fix|finish|check|ask|tell|pick|drop|"
-                                     r"print|post|write|update|clean|schedule|set|make|get|follow|reply|review|"
-                                     r"cancel|renew|plan|prepare|bring|meet|visit|sign|file|invoice|quote)\b", p, _I):
+        if not had and not re.match(_VERBS, p, _I):
             continue
         when = _WHEN.search(p)
         title = p[0].upper() + p[1:]

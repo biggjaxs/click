@@ -16,7 +16,6 @@ the rest of the Hub. Nothing goes to the internet.
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import re
@@ -135,8 +134,8 @@ def candidates(rs: list[dict], text: str) -> list[dict]:
         rw = _words(r["text"])
         if rw & have or (nums and re.search(r"\d|%|percent|discount|price|refund", r["text"], _I)
                          and re.search(r"%|percent|off\b|discount|price|refund|\$", text or "", _I)):
-            out.append(r)
-    return out[:8]
+            out.append((len(rw & have), r))
+    return [r for _, r in sorted(out, key=lambda x: -x[0])][:8]  # the closest rule first
 
 
 JUDGE = """You check work messages against a company's rules.
@@ -158,7 +157,13 @@ Reply with JSON only: {{"broken": [rule numbers], "why": "one short sentence"}}"
 def _broken_by_rules(rs: list[dict], text: str) -> list[dict]:
     """Plain checks that need no AI: a number over a limit the rule sets ("no more than 10%")."""
     out = []
+    text = re.sub(r"\bhalf[- ](?:off|price)\b", "50% off", text or "", flags=_I)
     for r in rs:
+        if re.search(r"\bexact\b.*\btimes?\b", r["text"], _I) and re.search(
+                r"\bexactly (?:at )?\d|\b(?:arrive|be there|come|see you|show up)\b[^.!?\n]{0,25}\bat (?:exactly )?\d{1,2}(?::\d\d)?\b"
+                r"(?!\s*(?:-|to|and|\u2013))", text, _I):
+            out.append(r)
+            continue
         m = re.search(r"(?:no\s+more\s+than|not?\s+(?:over|above|more\s+than)|max(?:imum)?(?:\s+of)?|up\s+to|"
                       r"never\s+(?:give|offer)\s+(?:more\s+than|over))\s*\$?(\d+(?:\.\d+)?)\s*(%|percent|dollars?)?",
                       r["text"], _I)
@@ -199,40 +204,24 @@ async def watch(orch, asked: str, wrote: str) -> list[dict]:
 
 
 def reminder_text(found: list[dict]) -> str:
+    """The company's own rule, word for word (the AI's reason isn't shown: it was sometimes odd or wrong)."""
     if len(found) == 1:
-        r = found[0]
-        return (f"Company rule: \u201c{r['text']}\u201d" + (f" {r['why']}" if r.get("why") else "")
-                + " Check this before you send it.")
+        return f"Company rule: \u201c{found[0]['text']}\u201d Check this before you send it."
     return "Company rules to check before you send this: " + "; ".join(f"\u201c{r['text']}\u201d" for r in found) + "."
 
 
 # ---------------------------------------------------------------------------------------------- training program
-OUTLINE = """You are making a short training program for new employees at {company}.
-
-Training material from the owner (use ONLY this; never add facts that are not in it):
----
-{material}
----
-
-Split it into {n} short modules a new employee should learn, in a sensible order. Reply with JSON only:
-{{"modules": [{{"title": "3-6 word title", "covers": "what this module teaches, from the material"}}]}}"""
-
-MODULE = """You are writing one module of the new-employee training at {company}.
-
-Module: {title} ({covers})
-
-Training material (use ONLY this; never add facts, numbers or names that are not in it):
----
-{material}
----
-
-Write 3 to 5 short, plain points a new employee must know for this module, then 2 multiple-choice questions that test
-those points (3 choices each, exactly one right). Reply with JSON only:
-{{"points": ["..."], "quiz": [{{"q": "...", "choices": ["...", "...", "..."], "answer": 0}}]}}"""
-
-
 def training(db) -> dict:
-    return _data(db)["training"]
+    t = _data(db)["training"]
+    if t.get("built_at") and not t.get("starter") and t.get("quiz_v") != 2 and t.get("modules"):
+        # quizzes the AI wrote before Dec 23 could have a wrong "right" answer: make them again from the lesson itself
+        from . import lessons
+
+        for m in t["modules"]:
+            m["quiz"] = lessons.quiz([p for p in m.get("points") or [] if p.strip()])
+        t["quiz_v"] = 2
+        _save(db, training=t)
+    return t
 
 
 def _material(db, text: str, use_brain: bool) -> str:
@@ -272,23 +261,18 @@ def _sections(material: str) -> list[tuple[str, list[str]]]:
     return out
 
 
-def plain_program(material: str) -> list[dict]:
-    """A program built straight from the material: each section a module, its sentences the points, and the quiz
-    asks which statement is in the company's material (the AI isn't needed for this one)."""
-    secs = [(t, ls) for t, ls in _sections(material) if ls][:MAX_MODULES]
-    every = [p for _, ls in secs for p in ls]
-    mods = []
-    for i, (title, lines) in enumerate(secs, 1):
-        pts = lines[:5]
-        quiz = []
-        for p in pts[:2]:
-            others = [x for x in every if x not in pts][:2]
-            if len(others) < 2:
-                quiz.append({"q": f"True or false: {p}", "choices": ["True", "False"], "answer": 0})
-            else:
-                quiz.append({"q": f"Which of these is from \u201c{title}\u201d?", "choices": [p, *others], "answer": 0})
-        mods.append({"id": i, "title": title[:60], "points": pts, "quiz": quiz})
-    return mods
+def program(text: str, rs: list[dict], brain: list[dict]) -> list[dict]:
+    """The whole training program: the owner's own material first, then the Company Brain, then the rules. Every point is
+    the company's own words, and every quiz answer is right by construction (lessons.py)."""
+    from . import lessons
+
+    mods = [{"title": t[:60], "points": ls[i:i + 6]} for t, ls in _sections(text) if ls
+            for i in range(0, min(len(ls), 12), 6)]
+    mods += lessons.from_brain(brain)
+    mods = mods[:MAX_MODULES - (1 if rs else 0)]
+    if rs:
+        mods.append({"title": "Company rules", "points": [lessons._sentence(r["text"]) for r in rs[:10]]})
+    return [{"id": i, "title": m["title"], "points": m["points"], "quiz": lessons.quiz(m["points"])} for i, m in enumerate(mods, 1)]
 
 
 def _ok_quiz(q) -> dict | None:
@@ -296,6 +280,8 @@ def _ok_quiz(q) -> dict | None:
         return None
     ch = [str(c).strip()[:160] for c in (q.get("choices") or []) if str(c).strip()]
     a = q.get("answer")
+    if len({c.lower() for c in ch}) < len(ch):
+        return None  # the same choice twice
     if not str(q.get("q") or "").strip() or len(ch) < 2 or not isinstance(a, int) or not 0 <= a < len(ch):
         return None
     return {"q": str(q["q"]).strip()[:240], "choices": ch[:4], "answer": a}
@@ -320,34 +306,10 @@ async def build(orch, text: str = "", title: str = "", use_brain: bool = True) -
     _building["on"] = True
     mods: list[dict] = []
     try:
-        plain = plain_program(material)
-        n = max(3, min(MAX_MODULES, len(plain) or 4))
-        outline = []
-        try:
-            raw = await orch._wait_model(orch._small_model(OUTLINE.format(company=company, material=material[:6000], n=n),
-                                                           400, "medium", fmt="json"), 120)
-            outline = [m for m in (json.loads(raw or "{}").get("modules") or []) if isinstance(m, dict) and m.get("title")]
-        except Exception:  # noqa: BLE001
-            log.info("training outline: using the material's own sections", exc_info=True)
-        for i, m in enumerate(outline[:MAX_MODULES], 1):
-            t.update(step=f"Writing module {i} of {len(outline[:MAX_MODULES])}: {m['title'][:40]}")
-            _save(db, training=t)
-            try:
-                raw = await orch._wait_model(orch._small_model(
-                    MODULE.format(company=company, title=m["title"], covers=m.get("covers", ""), material=material[:6000]),
-                    700, "medium", fmt="json"), 150)
-                d = json.loads(raw or "{}")
-            except Exception:  # noqa: BLE001
-                continue
-            pts = [str(p).strip()[:300] for p in d.get("points") or [] if str(p).strip()]
-            pts = [p for p in pts if companybrain.grounded(p, material, company)]  # nothing made up
-            quiz = [q for q in (_ok_quiz(x) for x in d.get("quiz") or []) if q]
-            if len(pts) >= 2:
-                mods.append({"id": len(mods) + 1, "title": str(m["title"])[:60], "points": pts[:5], "quiz": quiz[:2]})
-            await asyncio.sleep(0)
-        if len(mods) < 2:
-            mods = plain  # the AI couldn't: the material's own sections still make a program
-        t.update(state="ready" if mods else "failed", step="", modules=mods, built_at=time.time(),
+        t.update(step="Writing the lessons and quizzes")
+        _save(db, training=t)
+        mods = program(text, rules(db), companybrain.facts(db, "employee") if use_brain else [])
+        t.update(state="ready" if mods else "failed", step="", modules=mods, built_at=time.time(), quiz_v=2,
                  error="" if mods else "Couldn't make modules from that material. Add a bit more detail.")
     except Exception as exc:  # noqa: BLE001
         log.warning("training build", exc_info=True)

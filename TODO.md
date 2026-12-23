@@ -4,6 +4,20 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
+## Polish before customers: company answers, training quizzes, rule reminders and replies (Dec 23)
+
+- **Company answers** come straight from the company's own words (companyfind.py), instantly and with sources. The small AI
+  used to pick or reword facts and got most of the test questions wrong. 80 test questions over four made-up companies: 68 right
+  and sure, none confidently wrong; the rest are shown as "I'm not certain" or "I don't know that yet". Prices asked together are added up.
+- An item with no saved price is never guessed ("how much is a tesla" also gets this; say "in general" for a general answer).
+- **Training** (lessons.py): lessons and quizzes are made from the company's own sentences, not written by the AI, so the marked
+  answer is always right. Quizzes made before Dec 23 are made again from their lesson the first time they're opened.
+- **Rule reminders** catch "half off" and exact arrival times, and quote the rule word for word. Other rules still rely on the
+  AI (about 4-6 s, sometimes up to 20 s), so a subtle one can be missed.
+- **Customer replies** never answer something the company hasn't told Roxxe, and never decide whether someone will be charged.
+- Voice notes keep every task and its day. Lined-up buttons on Rules, AI tools and Announcements.
+- Not checked: a real company with real employees; the "about $X a month" prices on the AI tools page are estimates, not looked up.
+
 ## Dictation understands people better (Dec 22, late)
 
 - **Better speech model** (voice.py): dictation and talking to Roxxe use whisper small.en (190 MB, checked by its

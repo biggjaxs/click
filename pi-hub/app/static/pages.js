@@ -455,11 +455,11 @@ EXTRA_PANELS.tools = { title: "AI tools", wide: true, render: async (content) =>
   const kit = await api("/api/kit").catch(() => ({ tools: [] }));
   const ready = AI_TOOLS.filter(t => t.status === "ready");
   const saved = Math.floor(ready.reduce((n, t) => n + t.price, 0) / 10) * 10;
-  const chip = { ready: ["Included", "ok"], beta: ["Beta", "beta"], soon: ["Coming soon", "soon"] };
+  const chip = { beta: ["Beta", "beta"], soon: ["Coming soon", "soon"] };
   const card = t => el("div", { class: "tl-card" + (t.status === "soon" ? " soon" : "") },
     el("span", { class: "hp-tile big" }, icon(t.icon)),
     el("div", { class: "tl-text" },
-      el("div", { class: "tl-name" }, el("b", { text: t.name }), el("span", { class: "tl-chip " + chip[t.status][1], text: chip[t.status][0] })),
+      el("div", { class: "tl-name" }, el("b", { text: t.name }), t.status === "ready" ? null : el("span", { class: "tl-chip " + chip[t.status][1], text: chip[t.status][0] })),
       el("p", { text: t.what }),
       el("small", { text: `Instead of ${t.instead}, about $${t.price} a month` })),
     t.open ? el("button", { class: "btn small", text: t.label, onclick: () => openTool(t.open) })

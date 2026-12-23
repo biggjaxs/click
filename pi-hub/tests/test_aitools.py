@@ -97,7 +97,14 @@ def test_replies_use_the_company_brain(db):
     assert r["text"].startswith("Hi Maria") and not r["missing"]
     assert "$150" in o.prompts[0] and "never make up prices" in o.prompts[0]
     r = asyncio.run(aitools.customer_reply(_Orch("Here's a draft reply:\nThanks!"), db, "Do you sell boats?"))
-    assert r["missing"] and r["text"] == "Thanks!"
+    assert r["missing"] and "I'll check on that" in r["text"]  # never told about boats: no AI, no guessing
+    companybrain.add_fact(db, "policies", "We take cards, not cash.", src="owner")
+    r = asyncio.run(aitools.customer_reply(_Orch("Yes, we clean carpets. We take cards, not cash."), db,
+                                           "Do you clean carpets, and can I pay cash?"))
+    assert "carpets" not in r["text"] and "I'll check on that" in r["text"] and "cards, not cash" in r["text"]
+    r = asyncio.run(aitools.customer_reply(_Orch("Cancel free up to 24 hours before. You won't be charged."), db,
+                                           "Can I pay by card?"))
+    assert "won't be charged" not in r["text"] and "I'll confirm" in r["text"]
     r = asyncio.run(aitools.review_reply(_Orch("Thank you so much!"), db, "Terrible, late again", 1))
     assert r["text"] == "Thank you so much!"
 
@@ -122,3 +129,11 @@ def test_calendar_and_inbox_use_the_right_connections(db, monkeypatch):
     r = asyncio.run(aitools.inbox(db))
     assert r["source"] == "mail" and r["counts"]["needs"] == 1
     assert set(seen) <= set(connectors.CONNECTORS) and {"gcal", "gmail"} <= set(seen)
+
+
+def test_a_rambling_voice_note_keeps_every_task_and_its_day():
+    got = aitools.tasks_from("ok so um call Mrs Lee tomorrow about the oven thing, order more gloves, and uh email Dana the schedule by friday")
+    assert [t["title"] for t in got] == ["Call Mrs Lee tomorrow about the oven thing", "Order more gloves", "Email Dana the schedule by friday"]
+    assert [t["when"] for t in got] == ["tomorrow", "", "by friday"] and aitools._due("by friday")
+    got = aitools.tasks_from("I need to buy bread and milk and also pay the rent")
+    assert [t["title"] for t in got] == ["Buy bread and milk", "Pay the rent"]

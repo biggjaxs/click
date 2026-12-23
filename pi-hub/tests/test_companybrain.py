@@ -114,16 +114,16 @@ def test_anyone_can_ask_and_answers_cite_sources(tmp_path):
     orch = FakeOrch(db, "A full refund within 7 days with the receipt, then store credit [1].")
     r = asyncio.run(cb.ask(orch, "what's our refund policy?", 1))
     assert "full refund within 7 days" in r and "Sources: [1] Owner interview" in r
-    assert "Refunds: a full refund" in orch.prompts[-1]  # the AI only sees the company's facts
-    orch.reply = "NOT_FOUND"
+    assert not orch.prompts  # the company's own words: the AI isn't asked, so it can't make anything up
     r = asyncio.run(cb.ask(orch, "what's our wifi password policy for staff phones?", 1))
     assert "I don't know that" in r
     assert cb.view(db)["gaps"][0]["q"].startswith("what's our wifi")
     assert asyncio.run(cb.ask(orch, "how should we price our cakes for weddings?", 1)) is None  # advice: the AI answers
     assert asyncio.run(cb.ask(orch, "what is the capital of france?", 1)) is None
-    orch.reply = RuntimeError("no AI")  # no AI: show what it knows rather than guess
     r = asyncio.run(cb.ask(orch, "do custom cakes need a deposit?", 1))
-    assert "Here's what I know" in r and "50% deposit" in r
+    assert "50% deposit" in r
+    r = asyncio.run(cb.ask(orch, "how much is a birthday clown?", 1))
+    assert "don't have a price" in r and "$" not in r  # never an invented price
     assert "Custom cakes need 5 days" in cb.context_note(db, "write an email to a customer about a custom cake order")
 
 

@@ -89,19 +89,27 @@ def test_the_ai_judges_only_rules_that_could_apply(tmp_path):
 
 def test_training_is_built_from_the_material_only(tmp_path):
     db = _owner(tmp_path)
-    material = ("Opening the shop:\nUnlock at 6:30. Turn on both ovens first.\nCount the till: it starts with $150.\n\n"
+    material = ("Opening the shop:\nUnlock at 6:30 am. Turn on both ovens first.\nCount the till: it starts with $150.\n\n"
                 "Customers:\nGreet everyone within 10 seconds. Offer a free sample of the day.")
-    outline = json.dumps({"modules": [{"title": "Opening the shop", "covers": "opening"}, {"title": "Customers", "covers": "greeting"}]})
-    m1 = json.dumps({"points": ["Unlock at 6:30.", "Turn on both ovens first.", "The till starts with $150.", "The till starts with $999."],
-                     "quiz": [{"q": "What time do you unlock?", "choices": ["6:30", "8:00", "9:00"], "answer": 0},
-                              {"q": "bad", "choices": ["x"], "answer": 3}]})
-    m2 = json.dumps({"points": ["Greet everyone within 10 seconds.", "Offer a free sample of the day."],
-                     "quiz": [{"q": "How fast do you greet people?", "choices": ["10 seconds", "1 minute"], "answer": 0}]})
-    t = asyncio.run(rulebook.build(_Orch(db, [outline, m1, m2]), material, "Welcome to Sweet Crumbs", use_brain=False))
+    o = _Orch(db)
+    t = asyncio.run(rulebook.build(o, material, "Welcome to Sweet Crumbs", use_brain=False))
     assert t["state"] == "ready" and [m["title"] for m in t["modules"]] == ["Opening the shop", "Customers"]
-    pts = t["modules"][0]["points"]
-    assert "The till starts with $150." in pts and not any("999" in p for p in pts)  # a made-up number is dropped
-    assert len(t["modules"][0]["quiz"]) == 1  # the broken question is dropped
+    assert not o.asked  # the AI never writes a lesson or a quiz
+    for m in t["modules"]:
+        assert len(m["quiz"]) == 2
+        for q in m["quiz"]:
+            assert len(set(q["choices"])) == len(q["choices"]) and rulebook._ok_quiz(q)
+            if q["q"].startswith("Fill in the blank: "):  # the right answer put back gives the company's own sentence
+                assert q["q"][19:].replace("____", q["choices"][q["answer"]]) in m["points"]
+
+
+def test_old_quizzes_with_wrong_answers_are_made_again(tmp_path):
+    db = _owner(tmp_path)
+    bad = {"q": "How much?", "choices": ["$500", "$750", "$1000", "$10000"], "answer": 3}
+    rulebook._save(db, training={"state": "ready", "built_at": 1.0, "modules": [
+        {"id": 1, "title": "Money", "points": ["The deposit is $1000.", "Never take cash."], "quiz": [bad]}]})
+    qs = rulebook.training(db)["modules"][0]["quiz"]
+    assert qs[0]["choices"][qs[0]["answer"]] == "$1,000" and bad not in qs
 
 
 def test_training_works_without_the_ai(tmp_path):

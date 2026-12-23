@@ -655,25 +655,24 @@ async def ideas(orch) -> list[dict]:
 
 # ------------------------------------------------------------------------------------------------- answering
 async def answer(orch, question: str, viewer: str = "owner") -> tuple[str | None, list[dict]]:
-    """Answer from the brain, citing sources. (text, facts used); text None when the facts don't cover it."""
-    hits = [(sc, f) for sc, f in search(orch.deps.db, question, 8, viewer) if sc >= 1.2]
-    if not hits:
+    """Answer from the brain, citing sources: (text, facts used); text None when the company never told Roxxe.
+
+    The answer is the company's own words, never the AI's: the small models made up prices and opening days when they
+    wrote it (see companyfind.py)."""
+    from . import companyfind
+
+    sure, fs = companyfind.find(facts(orch.deps.db, viewer), question)
+    if not fs:
         return None, []
-    fs = [f for _, f in hits]
-    numbered = "\n".join(f"[{i + 1}] {f['text'][:400]}" for i, f in enumerate(fs))
-    prompt = (f"You are the memory of the business {_company(orch.deps.db)}. Answer the question using ONLY the "
-              "numbered facts. Put the fact number after what it supports, like [2]. Be short and plain. If the facts "
-              "don't answer it, reply exactly NOT_FOUND.\n\n" + numbered + f"\n\nQuestion: {question}")
-    try:
-        out = (await orch._wait_model(orch._small_model(prompt, 260, "medium"), 40) or "").strip()
-    except Exception:  # noqa: BLE001
-        out = ""
-    if not out:  # no AI right now: show what Roxxe knows instead of guessing
-        return "Here's what I know about that:\n\n" + "\n".join(f"- {f['text']} [{i + 1}]" for i, f in enumerate(fs[:4])), fs[:4]
-    if "NOT_FOUND" in out:
-        return None, []
-    used = sorted({int(n) for n in re.findall(r"\[(\d+)\]", out) if 0 < int(n) <= len(fs)}) or [1]
-    return out, [fs[i - 1] for i in used]
+    lines = [f["text"].strip() + ("" if f["text"].strip()[-1:] in ".!?" else ".") for f in fs]
+    if sure == "close":
+        return ("I'm not certain about that one. The closest thing I know:\n\n"
+                + "\n".join(f"- {x} [{i}]" for i, x in enumerate(lines, 1))), fs
+    if len(fs) == 1:
+        return f"{lines[0]} [1]", fs
+    out = "\n".join(f"- {x} [{i}]" for i, x in enumerate(lines, 1))
+    add = companyfind.total(question, fs)
+    return (f"**{add}** altogether.\n\n{out}" if add else out), fs
 
 
 def sources_block(fs: list[dict], numbered: bool = True) -> str:
@@ -1063,39 +1062,65 @@ async def ask(orch, text: str, conv) -> "object | None":
     t = (text or "").strip()
     owner = c.get("role") == "owner"
     company = c.get("company_name") or "your company"
-    if _QUESTION.search(t) and len(t.split()) >= 3 and not _ADVICE.search(t):
+    if (_QUESTION.search(t) or _ASKS.search(t)) and 3 <= len(t.split()) <= 40 and (not _ADVICE.search(t) or _WHAT_TO_DO.search(t)):
         if not owner and time.time() - float((db.get_setting(CACHE, None) or {}).get("synced") or 0) > 300:
             await sync(db)  # a fresh copy of the company's knowledge first (quick, on the office Wi-Fi)
         viewer = "owner" if owner else "employee"
-        hits = search(db, t, 3, viewer)
-        about_us = bool(_COMPANY_Q.search(t)) or company.lower().split()[0] in t.lower()
-        strong = bool(hits and hits[0][0] >= 2.5 and len(stems(t) & stems(hits[0][1]["text"])) >= 2)
-        if about_us or strong:
+        from . import companyfind
+
+        known = facts(db, viewer)
+        sure, _ = companyfind.find(known, t)
+        # it's about the company: "we", "our", "a customer"..., or it uses the business's own words ("how much is carpet
+        # cleaning?" at a cleaning company)
+        at_work = sure != "none" and bool(_AT_WORK.search(t))  # an allergy, damage, who to call: show what the company said
+        about_us = at_work or bool(_COMPANY_Q.search(t)) or bool(stems(company) & stems(t))
+        ours = about_us or (sure == "sure" and not companyfind.foreign(known, t))  # not "how do I cancel Netflix?"
+        if not _general(t) and ours and sure != "none":
             text_out, used = await answer(orch, t, viewer)
             if text_out:
                 from . import workkit
 
-                workkit.count(db, "question")  # a question answered without asking a manager
+                if sure == "sure":
+                    workkit.count(db, "question")  # a question answered without asking a manager
+                elif owner:
+                    log_gap(db, t, _me(db))  # not certain: on the owner's list, so next time it's a real answer
+                else:
+                    await send_to_owner(db, {"action": "asked", "q": t})
+                    text_out += "\n\nI've asked your manager to teach me the exact answer."
                 if not owner:
                     team.mark_step(db, "ask")  # the "ask a question about work" step of an employee's first day
                 return Reply(text_out + sources_block(used))
-            if about_us and _COMPANY_Q.search(t) and not _general(t):
-                if owner:
-                    log_gap(db, t, _me(db))
-                    return Reply("I don't know that about " + company + " yet. Tell me and I'll remember it for the "
-                                 "whole team: \u201cremember for the company: ...\u201d. (It's on your list in **Company Brain** too.)")
-                ok = await send_to_owner(db, {"action": "asked", "q": t})
-                return Reply("I don't know that about " + company + " yet." + (" I've asked your manager to teach me, "
-                             "so I'll know next time." if ok else "") + " If you find out, say \u201cremember for the "
-                             "company: ...\u201d and I'll know it for everyone.")
+        if not about_us and _ITEM_PRICE.search(t) and not _general(t):
+            # never let the AI invent a price someone could give to a customer
+            log_gap(db, t, _me(db)) if owner else await send_to_owner(db, {"action": "asked", "q": t})
+            return Reply("I don't have a price for that at " + company + ". " + ("Tell me and I'll remember it for the whole "
+                         "team: \u201cremember for the company: ...\u201d." if owner else "Check with your manager before you "
+                         "give anyone a number.") + " (If you didn't mean " + company + ", ask again with \u201cin general\u201d.)")
+        if about_us and not _general(t) and not _WHAT_TO_DO.search(t):
+            if owner:
+                log_gap(db, t, _me(db))
+                return Reply("I don't know that about " + company + " yet. Tell me and I'll remember it for the "
+                             "whole team: \u201cremember for the company: ...\u201d. (It's on your list in **Company Brain** too.)")
+            ok = await send_to_owner(db, {"action": "asked", "q": t})
+            return Reply("I don't know that about " + company + " yet." + (" I've asked your manager to teach me, "
+                         "so I'll know next time." if ok else "") + " If you find out, say \u201cremember for the "
+                         "company: ...\u201d and I'll know it for everyone.")
     return None
 
 
 # "how should we price catering?" wants advice (the AI answers it, with the company facts beside the question), not a
 # lookup in the brain
-_ADVICE = re.compile(r"\b(?:should|could|would|ideas?|tips?|suggest\w*|recommend\w*|best\s+way|improve|grow|increase|"
-                     r"get\s+more|help\s+me|write|draft|make\s+me|plan|strategy|advice|better)\b", _I)
-_GENERAL = re.compile(r"\b(?:weather|news|capital\s+of|recipe|translate|spell|define|meaning\s+of|calculate|convert|"
+_WHAT_TO_DO = re.compile(r"\bwhat (?:should|do) (?:i|we|they) (?:do|say|tell|check|bring|wear|charge)\b", _I)  # the company knows
+_ADVICE = re.compile(r"\b(?:should|ideas?|tips?|suggest\w*|recommend\w*|best\s+way|improve|grow|increase|"
+                     r"get\s+more|help\s+me|write|draft|make\s+me|plan\s+(?:a|an|my|our|the|for|out)|strategy|advice|better)\b", _I)
+_AT_WORK = re.compile(r"\ballerg\w+|\b(?:guarantee|warranty|emergency)\b|\bwho (?:do|should|can) (?:i|we) (?:call|tell|contact|ask|text|email)\b|"
+                      r"\bi(?:'ve| have)? (?:damaged|broke|broken|scratched|spilled)\b|\bis locked\b|\bhow much notice\b|"
+                      r"\bdo i get\b|\bdo i do first\b|\bmy shift\b", _I)
+_ASKS = re.compile(r"\b(?:what|who|where|when|how|which|whats|whos|wheres|hows)\b|\bprice (?:of|for)\b|\bany (?:discount|deal)|"
+                   r"\bcustomers? (?:says?|said|wants?|asked|is asking|told)\b", _I)
+_ITEM_PRICE = re.compile(r"\bhow much (?:is|are|for|would|do we charge)\b|\bhow much (?:does|do) .+ cost\b|\b(?:price|cost) (?:of|for)\b", _I)
+_GENERAL = re.compile(r"\d\s*%\s+of\s+\$?\d|\d\s*[-+*/x\u00d7]\s*\d|\bin general\b|\bon average\b|\b(?:my|this) (?:desktop|mac|computer|laptop|screen|"
+                      r"files?|downloads|calendar|email|inbox)\b|\b(?:weather|news|capital\s+of|recipe|translate|spell|define|meaning\s+of|calculate|convert|"
                       r"how\s+(?:do|can)\s+i\s+(?:use|open|turn|make|change)\s+(?:my\s+)?(?:mac|computer|excel|word|gmail|email\s+app))\b", _I)
 
 
