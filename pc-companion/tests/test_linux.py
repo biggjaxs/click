@@ -117,6 +117,14 @@ def test_clipboard_from_another_thread():
     assert got.get("text") == "caf\u00e9" and got["secret"] is True and got["after"] is False
 
 
+def test_closing_with_private_words_on_the_clipboard_doesnt_crash():
+    code = ("import sys; sys.path[:0] = ['.', '../shared']\nfrom PySide6.QtWidgets import QApplication\nfrom companion import linsys\n"
+            "app = QApplication([])\nlinsys.clipboard_count()\nlinsys.set_clipboard('x', private=True)\nassert linsys.clipboard_is_secret()\n")
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = subprocess.run([sys.executable, "-X", "faulthandler", "-c", code], cwd=here, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, (r.returncode, r.stderr[-600:])
+
+
 # ---- on a real Linux screen
 def _what_x_says(p) -> str:
     from companion.platforms import linux as L

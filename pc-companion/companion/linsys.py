@@ -5,6 +5,7 @@ Xorg"). On Wayland, Linux itself doesn't let apps see other windows, press keys 
 """
 from __future__ import annotations
 
+import atexit
 import configparser
 import logging
 import os
@@ -232,6 +233,7 @@ SECRET = "x-kde-passwordManagerHint"  # what password managers (and Roxxe's dict
 
 
 _caller = None
+_leaving = False
 
 
 def _on_main(fn, timeout: float = 3.0):
@@ -312,14 +314,29 @@ def clipboard_has_image() -> bool:
 
 def set_clipboard(text: str, private: bool = False) -> None:
     def put():
+        global _leaving
+        if not private:
+            _cb().setText(text or "")
+            return
         from PySide6.QtCore import QMimeData
 
         m = QMimeData()
         m.setText(text or "")
-        if private:
-            m.setData(SECRET, b"secret")
+        m.setData(SECRET, b"secret")
         _cb().setMimeData(m)
+        if not _leaving:
+            _leaving = True
+            atexit.register(_let_go)
     _on_main(put)
+
+
+def _let_go() -> None:
+    """Closing: Qt must not still hold something made in Python after Python is gone (Roxxe crashed while closing)."""
+    try:
+        if _cb().ownsClipboard() and clipboard_is_secret():
+            _cb().clear()
+    except Exception:  # noqa: BLE001 - already closed
+        pass
 
 
 # ---- keys, sound, looks -----------------------------------------------------------------------------------------------

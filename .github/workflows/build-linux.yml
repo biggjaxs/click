@@ -28,7 +28,7 @@ jobs:
       - name: Install what a Linux desktop has
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q xvfb openbox xterm xdotool libportaudio2 libnss3 libxcb-cursor0 libxkbcommon-x11-0 libasound2 libegl1 \
+          sudo apt-get install -y -q xvfb openbox x11-utils xterm xdotool libportaudio2 libnss3 libxcb-cursor0 libxkbcommon-x11-0 libasound2 libegl1 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcomposite1 \
             libxdamage1 libxrandr2 libxtst6 libxkbfile1 libgbm1 xdg-utils libglib2.0-bin gnome-keyring dbus-x11
 
@@ -42,7 +42,9 @@ jobs:
 
       - name: Test the Linux parts (must pass)
         run: |
-          xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 1; bash packaging/ci/run_tests.sh pc-companion tests/test_linux.py'
+          xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
+            openbox & for i in $(seq 50); do xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q "window id" && break; sleep 0.2; done
+            for i in 1 2 3; do bash packaging/ci/run_tests.sh pc-companion tests/test_linux.py || exit 1; done'  # (3 times: no lucky passes)
           bash packaging/ci/run_tests.sh pi-hub tests/test_windows.py
 
       - name: Test the password keyring (must pass)
@@ -76,7 +78,7 @@ jobs:
       - name: Install what a Linux desktop has
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q xvfb openbox xterm xdotool libportaudio2 libnss3 libxcb-cursor0 libxkbcommon-x11-0 libasound2 libegl1 \
+          sudo apt-get install -y -q xvfb openbox x11-utils xterm xdotool libportaudio2 libnss3 libxcb-cursor0 libxkbcommon-x11-0 libasound2 libegl1 \
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcomposite1 \
             libxdamage1 libxrandr2 libxtst6 libxkbfile1 libgbm1 xdg-utils libglib2.0-bin gnome-keyring dbus-x11
 
