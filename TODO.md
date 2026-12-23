@@ -9,7 +9,7 @@ The test benches in `tools/evals/` (see the bottom) measure most of these with t
 - **Opening**: the start-up animation plays every time Roxxe opens and turns into the password screen (intro.py): the orb and name
   move up, the password field slides in, the right password plays the ending. The orb, dictation and everything else wait for it.
   Settings > Account > "Ask every time Roxxe opens" turns the password off. "Forgot" opens the chat window's reset (seat code).
-- **Payments on roxxe.online** (folder "~/site for roxxe"): Stripe Checkout, $70 manager / $35 employee a month, a code per seat, billing
+- **Payments on roxxe.online** (folder "~/site for roxxe"): Stripe Checkout, founding price $29 manager / $15 employee a month (planned after the beta: $70 / $35), a code per seat, billing
   page (card, invoices, cancel). It follows the Stripe key by itself: no key = invite codes only; test key = pretend cards and an invite
   code needed; live key = anyone can pay. Tested against a pretend Stripe only, not yet with the owner's account.
   Limits: adding seats later means a second purchase; a cancelled company keeps the computers it already set up (codes are checked
