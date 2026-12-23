@@ -46,6 +46,7 @@ jobs:
           bash packaging/ci/run_tests.sh pi-hub tests/test_windows.py
 
       - name: Test the password keyring (must pass)
+        if: ${{ !cancelled() }}  # (also after a failure above: one build then shows every problem; nothing is published)
         run: |
           cat > "$RUNNER_TEMP/keys.py" <<'PY'
           import sys
@@ -64,14 +65,17 @@ jobs:
           dbus-run-session -- bash -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets > /dev/null; sleep 1; python "$RUNNER_TEMP/keys.py"'
 
       - name: All chat tests (shows what still differs from the Mac)
+        if: ${{ !cancelled() }}  # (also after a failure above: one build then shows every problem; nothing is published)
         continue-on-error: true
         run: bash packaging/ci/run_tests.sh pi-hub
 
       - name: All app tests (shows what still differs from the Mac)
+        if: ${{ !cancelled() }}  # (also after a failure above: one build then shows every problem; nothing is published)
         continue-on-error: true
         run: QT_QPA_PLATFORM=offscreen bash packaging/ci/run_tests.sh pc-companion
 
       - name: Build the offline speech engine (whisper.cpp)
+        if: ${{ !cancelled() }}  # (also after a failure above: one build then shows every problem; nothing is published)
         run: |
           git clone --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp "$RUNNER_TEMP/whisper.cpp"
           cmake -S "$RUNNER_TEMP/whisper.cpp" -B "$RUNNER_TEMP/wbuild" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF \
@@ -80,17 +84,22 @@ jobs:
           mkdir -p packaging/bin && cp "$RUNNER_TEMP/wbuild/bin/whisper-cli" packaging/bin/
 
       - name: Build Roxxe
+        id: built
+        if: ${{ !cancelled() }}  # (also after a failure above: one build then shows every problem; nothing is published)
         run: |
           QT_QPA_PLATFORM=offscreen python packaging/make_icon.py packaging/Roxxe.iconset
           pyinstaller --noconfirm --distpath dist --workpath build packaging/Roxxe-linux.spec
 
       - name: Make the installer and install it
+        id: inst
+        if: ${{ !cancelled() && steps.built.outcome == 'success' }}
         run: |
           v=$(python -c "import re; print(re.search(r'__version__ = .([\d.]+)', open('pc-companion/companion/__init__.py').read())[1])")
           bash packaging/linux/make-deb.sh "$v"
           sudo apt-get install -y ./dist/Roxxe-Linux.deb
 
       - name: The installed speech engine understands speech
+        if: ${{ !cancelled() && steps.inst.outcome == 'success' }}
         run: |
           W=$(find /opt/roxxe -name whisper-cli -type f | head -1)
           curl -sSfL -o "$RUNNER_TEMP/tiny.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
@@ -98,6 +107,7 @@ jobs:
           grep -qi "ask not what your country" heard.txt
 
       - name: Self-test the installed app, twice, on a pretend screen
+        if: ${{ !cancelled() && steps.inst.outcome == 'success' }}
         run: |
           export XDG_CONFIG_HOME="$RUNNER_TEMP/selftest"; mkdir -p "$XDG_CONFIG_HOME"
           for i in 1 2; do xvfb-run -a -s "-screen 0 1280x800x24" timeout 240 roxxe --selftest --ui 2>&1 | tee -a selftest.log || true; done
@@ -107,6 +117,7 @@ jobs:
           grep -q "SELFTEST UI OK" selftest.log || echo "::warning::the chat page didn't display in the test"
 
       - name: Uninstall it
+        if: ${{ !cancelled() && steps.inst.outcome == 'success' }}
         run: |
           sudo apt-get remove -y roxxe
           test ! -e /opt/roxxe/roxxe || { echo "::error::uninstalling left Roxxe behind"; exit 1; }
