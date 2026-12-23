@@ -921,6 +921,7 @@ class App:
 
     def _onboard(self) -> None:
         """First launch: a short guided welcome; setup runs in the background meanwhile."""
+        from . import removal
         from .onboarding import Onboarding
         from .setup import mac_permission_rows, run_setup
         from .tile import SetupView
@@ -928,7 +929,9 @@ class App:
         view = SetupView()
         self.onboarding = Onboarding(self.settings["cursor"]["color"], view,
                                      lambda: mac_permission_rows(self.platform),
-                                     hub_url_fn=lambda: self.tile.url if self.tile else None)
+                                     hub_url_fn=lambda: self.tile.url if self.tile else None, quit_fn=self.quit,
+                                     remove_fn=self._remove_me if removal.can_remove() else None,
+                                     removes_data=not self.settings.get("onboarded"))
         self.onboarding.show_cursor.connect(self.ghost.demo)
 
         def setup_done(ok: bool, message: str):
@@ -941,12 +944,16 @@ class App:
                 view.sub.setText(message)
                 view.cont.setText("Try again")
                 view.cont.show()
-                view.continue_clicked.connect(lambda: (view.cont.hide(), start()))
             self.onboarding.set_setup_done(ok)
 
         def start():
             models = list(dict.fromkeys([self.models["chat"], self.models["vision"]]))
+            view.cont.hide()
+            view.title.setText("Setting up Roxxe")
+            view.sub.setText("This happens once. Roxxe downloads its AI so everything runs privately on this computer.")
             self._setup_thread = run_setup(view, self.settings["ollama_url"], models, setup_done)
+
+        view.continue_clicked.connect(start)  # "Try again" (connected once: each failure used to add another setup on top)
 
         def finished():
             from . import __version__
@@ -1813,7 +1820,21 @@ class App:
         self.settings.set("standalone_paired", False)
         self.notify("Quit and reopen Roxxe to switch to this-computer mode.")
 
+    def _remove_me(self) -> None:
+        """The setup window's "Remove Roxxe from this computer"."""
+        from . import removal
+        from .config import config_dir
+
+        removal.start(config_dir(), with_data=not self.settings.get("onboarded"))
+        self.quit()
+
     def quit(self) -> None:
+        if getattr(self, "onboarding", None) is not None:
+            self.onboarding._leaving_ok = True
+        # a download or a stuck helper must never keep Roxxe alive after "Quit"
+        last = threading.Timer(8, lambda: os._exit(0))
+        last.daemon = True
+        last.start()
         self.bridge.ghostHide.emit()
         if self.hub:
             self.hub.stop()

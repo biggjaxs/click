@@ -4,6 +4,12 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
+## Setup fixes from the first real Windows try (Dec 23, night)
+- [x] Owner's laptop: setup stopped at "AI engine (Ollama)" because Windows' signature check of the 2 GB file took over 2 minutes. Now the
+      file is compared with Ollama's published checksum, downloads carry on after a drop or "Try again", and installing has no time limit.
+- [x] "Try again" started one more setup each time it failed. Reasons are in plain words.
+- [x] Setup has Quit: "Quit for now" or "Remove Roxxe from this computer" (removal.py). The seat code works again after reinstalling.
+
 ## Linux version, first draft (Dec 23, night; branch `feature/linux`; GitHub's Linux computer installs, starts and uninstalls it, no person has tried it)
 - [x] `linsys.py` (same names as `winsys.py`, so Windows and Linux share `winskills.py`), `platforms/linux.py` (window list, X11), shortcuts,
       clipboard, dictation, volume, media keys, screenshots, password keyring (`winvault.keyring`), Ollama without an admin password (checksum checked).

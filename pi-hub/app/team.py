@@ -121,17 +121,44 @@ def seat_kind(code: str) -> str | None:
     return {"M": "manager", "E": "employee"}[m.group(1)] if m else None
 
 
+def _own_id() -> str:
+    """This computer's own number, or "" if it can't be read."""
+    import re
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    if os.environ.get("ROXXE_RANDOM_DEVICE"):  # tests: several pretend computers on one
+        return ""
+    try:
+        if sys.platform == "win32":
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography", 0,
+                                winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+                return str(winreg.QueryValueEx(k, "MachineGuid")[0])
+        if sys.platform == "darwin":
+            out = subprocess.run(["/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], capture_output=True, text=True, timeout=5).stdout
+            m = re.search(r'"IOPlatformUUID" = "([^"]+)"', out)
+            return m[1] if m else ""
+        return Path("/etc/machine-id").read_text().strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def device_id(db) -> str:
-    """A random id for this computer (so one seat code works on one computer). Nothing personal is in it."""
+    """An id for this computer (so one seat code works on one computer): its own number, scrambled so it can't be turned back.
+    The same after removing and reinstalling Roxxe, so the seat code still works. Random if the number can't be read."""
     d = db.get_setting("device_id", None)
     if not d:
-        d = secrets.token_hex(16)
+        own = _own_id()
+        d = hashlib.sha256(f"roxxe-seat:{own}".encode()).hexdigest()[:32] if len(own) >= 16 else secrets.token_hex(16)
         db.set_setting("device_id", d)
     return d
 
 
 async def _ask_website(code: str, device: str) -> dict:
-    """Ask the Roxxe website whether this code was really bought. Only the code and the random computer id are sent."""
+    """Ask the Roxxe website whether this code was really bought. Only the code and the scrambled computer id are sent."""
     import httpx
 
     try:
@@ -522,7 +549,7 @@ def removed_from_team(db) -> None:
 
 async def seat_still_open(db) -> bool:
     """Employee: only when the manager's Roxxe hasn't answered for a week, ask the website once a day if this seat is
-    still open. Only the code and this computer's random id are sent. No clear answer means it is."""
+    still open. Only the code and this computer's scrambled id are sent. No clear answer means it is."""
     c, now = info(db), time.time()
     if c.get("role") != "employee" or not c.get("seat_code") or now - float(c.get("last_report") or c.get("seat_at") or now) < 7 * 86400 \
             or now - float(c.get("seat_asked") or 0) < 86400:

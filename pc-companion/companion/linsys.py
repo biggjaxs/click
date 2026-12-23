@@ -512,7 +512,7 @@ def check_sum(file: Path, sums: str, name: str) -> None:
         for part in iter(lambda: f.read(1 << 20), b""):
             h.update(part)
     if not want or h.hexdigest() != want:
-        raise RuntimeError("The Ollama download came out damaged. Please try again.")
+        raise RuntimeError("The AI engine's download came out damaged. Please try again.")
 
 
 def install_ollama(download, note) -> None:

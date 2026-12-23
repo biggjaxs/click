@@ -43,5 +43,21 @@ Name: "{userdesktop}\Roxxe"; Filename: "{app}\Roxxe.exe"; Tasks: desktop
 [Tasks]
 Name: "desktop"; Description: "Put Roxxe on the desktop"
 
+[UninstallRun]
+; close Roxxe first, or Windows can't delete the files it's using (not /T: Roxxe itself may have started this uninstaller)
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM Roxxe.exe"; Flags: runhidden; RunOnceId: "CloseRoxxe"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}"
+Type: filesandordirs; Name: "{localappdata}\Roxxe-setup"
+
+[Code]
+// "Remove Roxxe from this computer" in setup: what it saved goes too (companion/removal.py leaves the mark)
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+begin
+  if (Step = usPostUninstall) and FileExists(ExpandConstant('{userappdata}\Roxxe\remove-my-data')) then
+    DelTree(ExpandConstant('{userappdata}\Roxxe'), True, True, True);
+end;
+
 [Run]
 Filename: "{app}\Roxxe.exe"; Description: "Open Roxxe"; Flags: nowait postinstall skipifsilent

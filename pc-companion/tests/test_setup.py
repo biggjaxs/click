@@ -1,0 +1,155 @@
+"""First-run setup: downloads carry on, failures are in plain words, and there's always a way out."""
+import http.server
+import os
+import subprocess
+import sys
+import threading
+import time
+
+import httpx
+import pytest
+from PySide6.QtWidgets import QApplication, QWidget
+
+from companion import removal, setup
+
+app = QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def site():
+    body = os.urandom(3 << 20)
+    seen = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self):  # noqa: N802
+            r = self.headers.get("Range")
+            seen.append(r)
+            at = int(r[6:-1]) if r else 0
+            if at >= len(body):
+                self.send_response(416)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(206 if r else 200)
+            self.send_header("Content-Length", str(len(body) - at))
+            self.end_headers()
+            if len(seen) == 1:  # the connection drops halfway
+                self.wfile.write(body[: 2 << 20])
+                self.close_connection = True
+                return
+            self.wfile.write(body[at:])
+
+        def log_message(self, *a):
+            pass
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{s.server_port}/f", body, seen
+    s.shutdown()
+
+
+def test_a_dropped_download_carries_on(site, tmp_path, monkeypatch):
+    monkeypatch.setattr(setup.time, "sleep", lambda s: None)
+    url, body, seen = site
+    w, f = setup.SetupWorker("http://x", []), tmp_path / "big"
+    w._download(url, f, "x")
+    assert f.read_bytes() == body and len(seen) == 2 and seen[1].startswith("bytes=") and seen[1] != "bytes=0-"
+    w._download(url, f, "x")  # "Try again" with the whole file here: nothing is downloaded twice
+    assert f.read_bytes() == body and len(seen) == 3
+
+
+def _windows_install(monkeypatch, tmp_path, good: bool, code: int = 0):
+    import hashlib
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    ran = []
+    monkeypatch.setattr(setup.SetupWorker, "_download", lambda self, url, dest, label: dest.write_bytes(b"real"))
+    monkeypatch.setattr(setup.SetupWorker, "_wait_up", lambda self, s=0: "1")
+    monkeypatch.setattr(setup.shutil, "disk_usage", lambda p: type("D", (), {"free": 1e12}))
+    monkeypatch.setattr(setup.subprocess, "run", lambda a, **k: ran.append(a) or type("R", (), {"returncode": code}))
+    sums = f"{hashlib.sha256(b'real' if good else b'other').hexdigest()}  ./OllamaSetup.exe"
+    monkeypatch.setattr(setup.httpx, "get", lambda *a, **k: httpx.Response(200, text=sums, request=httpx.Request("GET", "http://x")))
+    return ran, tmp_path / "Roxxe-setup" / "OllamaSetup.exe"
+
+
+def test_the_ai_engine_only_runs_when_it_is_the_real_one(monkeypatch, tmp_path):
+    ran, exe = _windows_install(monkeypatch, tmp_path, good=False)
+    with pytest.raises(RuntimeError, match="damaged"):
+        setup.SetupWorker("http://x", [])._install_ollama_windows()
+    assert ran == [] and not exe.exists()
+    ran, exe = _windows_install(monkeypatch, tmp_path, good=True, code=5)
+    with pytest.raises(RuntimeError, match="Try again"):
+        setup.SetupWorker("http://x", [])._install_ollama_windows()
+    assert len(ran) == 1 and exe.exists()  # kept for "Try again"
+    ran, exe = _windows_install(monkeypatch, tmp_path, good=True)
+    setup.SetupWorker("http://x", [])._install_ollama_windows()
+    assert len(ran) == 1 and not exe.exists()
+
+
+def test_reasons_are_plain_words():
+    raw = subprocess.TimeoutExpired(["powershell", "-NoProfile"], 120)
+    for e in (raw, PermissionError(5, "denied"), httpx.ConnectError("[Errno 11001] getaddrinfo failed")):
+        t = setup.plain_reason(e)
+        assert "Try again" in t and "powershell" not in t and "Errno" not in t
+    assert setup.plain_reason(RuntimeError("Ollama 0.1 is too old.")) == "Ollama 0.1 is too old."
+
+
+def _window(**k):
+    from companion.onboarding import Onboarding
+
+    w = Onboarding("#5e5ce6", QWidget(), lambda: [], **k)
+    w.show()
+    return w
+
+
+def test_setup_always_has_a_way_out():
+    did = []
+    w = _window(quit_fn=lambda: did.append("quit"), remove_fn=lambda: did.append("remove"))
+    w._go(3, animate=False)
+    assert w.leave.isVisible()
+    w.leave.click()
+    assert w.stack.currentWidget() is w.p_leave and not w.next.isVisible()
+    stay, bye, gone = w.leave_buttons
+    stay.click()
+    assert w.stack.currentIndex() == 3 and w.next.isVisible() and w.leave.isVisible()
+    w.leave.click()
+    bye.click()
+    assert did == ["quit"]
+    w2 = _window(quit_fn=lambda: None, remove_fn=lambda: did.append("remove"))
+    w2._ask_leave()
+    w2.leave_buttons[2].click()
+    assert did[-1] == "remove"
+    w3 = _window(quit_fn=lambda: None)  # nothing to uninstall (running from the source)
+    w3._ask_leave()
+    assert not w3.leave_buttons[2].isVisible()
+    for x in (w, w2, w3):
+        x.close()
+
+
+def test_a_removal_that_fails_says_so():
+    def no():
+        raise RuntimeError("Roxxe wasn't removed.")
+    w = _window(quit_fn=lambda: None, remove_fn=no)
+    w._ask_leave()
+    w.leave_buttons[2].click()
+    assert "wasn't removed" in w.leave_note.text() and w.leave_buttons[0].isEnabled()
+    w.close()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="how a Mac does it")
+def test_the_mac_removal_waits_then_uses_the_trash(tmp_path):
+    a, d, t = tmp_path / "Ro $(x) 'xxe.app", tmp_path / "da ta", tmp_path / "Trash"
+    for p in (a, d, t):
+        p.mkdir()
+    p = subprocess.Popen(["sleep", "1"])
+    r = subprocess.Popen(removal.mac_script(p.pid, a, d, t))
+    time.sleep(0.4)
+    assert a.exists()  # still open: nothing moves yet
+    p.wait()
+    r.wait(timeout=10)
+    assert not a.exists() and not d.exists() and len(list(t.iterdir())) == 2
+    a.mkdir()
+    d.mkdir()
+    subprocess.run(removal.mac_script(p.pid, a, None, t), timeout=10)
+    assert not a.exists() and d.exists()  # finished setup before: chats and memory stay

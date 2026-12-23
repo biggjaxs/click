@@ -114,9 +114,26 @@ jobs:
           if (-not $p.WaitForExit(240000)) { $p.Kill() }
           Get-Content installed.log
           if ((Get-Content installed.log -Raw) -notmatch "SELFTEST OK") { Write-Output "::error::the installed copy didn't start"; exit 1 }
-          Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
-          Start-Sleep 5
+          # like "Remove Roxxe from this computer" in setup: Roxxe is still open, and leaves the mark to delete what it saved
+          $env:APPDATA = [Environment]::GetFolderPath("ApplicationData"); $env:QT_QPA_PLATFORM = ""; $data = "$env:APPDATA\Roxxe"
+          Start-Process "$app\Roxxe.exe"; Start-Sleep 25
+          if (-not (Get-Process Roxxe -ErrorAction SilentlyContinue)) { Write-Output "::error::Roxxe closed by itself"; exit 1 }
+          if (-not (Test-Path $data)) { Write-Output "::error::no Roxxe folder in $env:APPDATA"; exit 1 }
+          New-Item "$data\remove-my-data" -ItemType File | Out-Null
+          Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          for ($i = 0; $i -lt 30 -and ((Test-Path "$app\Roxxe.exe") -or (Test-Path $data)); $i++) { Start-Sleep 1 }
+          if (Get-Process Roxxe -ErrorAction SilentlyContinue) { Write-Output "::error::Roxxe is still running after removing it"; exit 1 }
           if (Test-Path "$app\Roxxe.exe") { Write-Output "::error::uninstalling left Roxxe behind"; exit 1 }
+          if (Test-Path $data) { Write-Output "::error::removing left Roxxe's folder behind"; exit 1 }
+
+      - name: Setup really installs the AI engine (the real 2 GB download)
+        shell: pwsh
+        working-directory: pc-companion
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"; $env:PYTHONPATH = "..\shared"
+          python -c "import time; from companion.setup import SetupWorker as S; w = S('http://127.0.0.1:11434', []); t = time.time(); w.progress.connect(lambda f, d: None); w._install_ollama(); v = w._wait_up(180); print('Ollama', v, 'in', round(time.time() - t), 's'); assert v"
+          if ($LASTEXITCODE) { Write-Output "::error::setup couldn't install the AI engine"; exit 1 }
+          if (Test-Path "$env:LOCALAPPDATA\Roxxe-setup") { Write-Output "::error::the 2 GB download was left behind"; exit 1 }
 
       - uses: actions/upload-artifact@v4
         with:

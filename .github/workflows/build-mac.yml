@@ -17,6 +17,9 @@ on:
         type: choice
         options: [intel, apple, both]
         default: intel
+      attempt:
+        description: "Which try this is (the M-series build tries again by itself when no Mac was free)"
+        default: "1"
 
 permissions:
   contents: write
@@ -268,3 +271,20 @@ jobs:
             --title "Roxxe for M-series Macs, early test $GITHUB_RUN_NUMBER" \
             --notes "Early test version for Macs with an M-series chip (M1 and later), macOS 14 or newer. Not tried by a person yet. SHA-256: $sum"
           case "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" in build-*) ;; *) echo "::error::the newest release changed"; gh release delete "apple-$GITHUB_RUN_NUMBER" --yes; exit 1;; esac
+
+  again:  # GitHub sometimes has no M-series Mac free and gives up after 15 minutes: get back in line, up to 16 times (4 hours)
+    needs: build
+    if: always() && github.ref == 'refs/heads/feature/apple-silicon' && needs.build.result != 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TRY: ${{ github.event.inputs.attempt || '1' }}
+    steps:
+      - run: |
+          ran=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[] | select(.name | startswith("build")) | .steps | length] | add // 0')
+          if [ "$ran" != 0 ]; then echo "the build ran and failed: that needs fixing, not another try"; exit 0; fi
+          if [ "$TRY" -ge 16 ]; then echo "::error::no M-series Mac was free 16 times"; exit 1; fi
+          gh workflow run build-mac.yml --ref feature/apple-silicon -f macs=apple -f attempt=$((TRY + 1))

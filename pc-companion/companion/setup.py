@@ -22,6 +22,7 @@ from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 log = logging.getLogger("click.setup")
 EMBED_MODEL = "all-minilm"
+OLLAMA_FILES = "https://github.com/ollama/ollama/releases/latest/download/"
 MIN_OLLAMA = (0, 12, 7)  # qwen3-vl needs at least this version
 
 
@@ -51,16 +52,62 @@ class SetupWorker(QObject):
         return None
 
     def _download(self, url: str, dest: Path, label: str) -> None:
-        with httpx.stream("GET", url, follow_redirects=True, timeout=60) as r:
-            r.raise_for_status()
-            total = int(r.headers.get("content-length") or 0)
-            done = 0
-            with open(dest, "wb") as f:
-                for chunk in r.iter_bytes(1 << 20):
-                    f.write(chunk)
-                    done += len(chunk)
-                    if total:
-                        self.progress.emit(done / total, f"{label}: {done / 1e6:.0f} of {total / 1e6:.0f} MB")
+        """Carries on where it stopped: after a dropped connection, and after "Try again"."""
+        for attempt in range(6):
+            have = dest.stat().st_size if dest.exists() else 0
+            try:
+                with httpx.stream("GET", url, follow_redirects=True, timeout=60,
+                                  headers={"Range": f"bytes={have}-"} if have else {}) as r:
+                    if r.status_code == 416:  # nothing left to get (the checksum says whether it's right)
+                        return
+                    r.raise_for_status()
+                    if r.status_code != 206:
+                        have = 0
+                    total = have + int(r.headers.get("content-length") or 0)
+                    done = have
+                    with open(dest, "ab" if have else "wb") as f:
+                        for chunk in r.iter_bytes(1 << 20):
+                            f.write(chunk)
+                            done += len(chunk)
+                            if total > have:
+                                self.progress.emit(done / total, f"{label}: {done / 1e6:.0f} of {total / 1e6:.0f} MB")
+                return
+            except httpx.TransportError:
+                if attempt == 5:
+                    raise
+                self.progress.emit(None, "The internet connection dropped. Trying again\u2026")
+                time.sleep(3 * (attempt + 1))
+
+    def _install_ollama_windows(self) -> None:
+        """OllamaSetup.exe is about 2 GB. Windows' own signature check needed minutes on a laptop and setup gave up, so the file
+        is compared with the checksum Ollama publishes instead (like on Linux). It's kept until it's installed: "Try again"
+        doesn't download it again. Never run unless it matches."""
+        from .linsys import check_sum
+
+        keep = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "Roxxe-setup"
+        keep.mkdir(parents=True, exist_ok=True)
+        exe = keep / "OllamaSetup.exe"
+        got = exe.stat().st_size if exe.exists() else 0
+        if shutil.disk_usage(keep).free < 9e9 - got:
+            raise RuntimeError("Roxxe needs about 9 GB of free space for its AI. Please free some up, then press Try again.")
+        self._download(OLLAMA_FILES + "OllamaSetup.exe", exe, "Downloading the AI engine")
+        self.progress.emit(None, "Checking the download\u2026")
+        r = httpx.get(OLLAMA_FILES + "sha256sum.txt", follow_redirects=True, timeout=30)
+        r.raise_for_status()
+        try:
+            check_sum(exe, r.text, "OllamaSetup.exe")
+        except RuntimeError:  # damaged, or a newer version came out halfway: start fresh next time
+            exe.unlink(missing_ok=True)
+            raise
+        self.progress.emit(None, "Installing the AI engine. Windows checks it first, which can take 10 minutes on some laptops. "
+                                 "You can leave this open and do something else.")
+        done = subprocess.run([str(exe), "/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES"])  # (no time limit on purpose)
+        if done.returncode:
+            raise RuntimeError(f"Windows didn't let the AI engine install (code {done.returncode}). Press Try again, or install it "
+                               "yourself from ollama.com and then press Try again.")
+        shutil.rmtree(keep, ignore_errors=True)
+        if not self._wait_up(20):
+            self._start_ollama()
 
     def _install_ollama(self) -> None:
         tmp = Path(tempfile.mkdtemp())
@@ -75,15 +122,7 @@ class SetupWorker(QObject):
             subprocess.run(["ditto", "-x", "-k", str(zip_path), str(target)], check=True)
             subprocess.run(["open", "-ga", str(target / "Ollama.app")], check=False)
         elif sys.platform == "win32":
-            exe = tmp / "OllamaSetup.exe"
-            self._download("https://ollama.com/download/OllamaSetup.exe", exe, "Downloading Ollama")
-            self.progress.emit(None, "Installing Ollama…")
-            check = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                                    "(Get-AuthenticodeSignature -LiteralPath $env:ROXXE_FILE).Status"], capture_output=True,
-                                   text=True, timeout=120, env={**os.environ, "ROXXE_FILE": str(exe)}).stdout.strip()
-            if check != "Valid":  # damaged, or not the real one: never run it
-                raise RuntimeError("The Ollama download didn't pass Windows' signature check. Please try again.")
-            subprocess.run([str(exe), "/VERYSILENT", "/NORESTART"], check=True)
+            self._install_ollama_windows()
         elif sys.platform == "linux":
             from . import linsys
 
@@ -145,7 +184,7 @@ class SetupWorker(QObject):
                 version = self._wait_up(15)
             if not version:
                 self._install_ollama()
-                version = self._wait_up(90)
+                version = self._wait_up(180)
             if not version:
                 raise RuntimeError("Ollama didn't start. Open the Ollama app once, then reopen Roxxe.")
             parts = tuple(int(x) for x in version.split("-")[0].split(".")[:3] if x.isdigit())
@@ -174,7 +213,17 @@ class SetupWorker(QObject):
         except Exception as exc:  # noqa: BLE001
             log.exception("setup failed")
             self.progress.emit(0.0, "")
-            self.finished.emit(False, str(exc))
+            self.finished.emit(False, plain_reason(exc))
+
+
+def plain_reason(exc: Exception) -> str:
+    """Why setup stopped, in plain words (someone saw a raw Windows command here)."""
+    if isinstance(exc, httpx.HTTPError):
+        return "Roxxe couldn't download its AI. Check the internet connection, then press Try again. It carries on where it stopped."
+    if isinstance(exc, (subprocess.SubprocessError, OSError)):
+        return "Something on this computer stopped the installation. Press Try again. If it keeps happening, install Ollama yourself " \
+               "from ollama.com, then press Try again."
+    return str(exc)
 
 
 class _Relay(QObject):

@@ -184,7 +184,8 @@ class Onboarding(QWidget):
 
     CODE = 1  # the seat code page
 
-    def __init__(self, accent: str, setup_view, permission_rows_fn, hub_url_fn=None):
+    def __init__(self, accent: str, setup_view, permission_rows_fn, hub_url_fn=None,
+                 quit_fn=None, remove_fn=None, removes_data: bool = True):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Window)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowTitle("Welcome to Roxxe")
@@ -211,6 +212,16 @@ class Onboarding(QWidget):
         self.skip.setStyleSheet("QPushButton { color: rgba(244,244,245,0.38); border: none; font-size: 12.5px; }"
                                 "QPushButton:hover { color: #fff; }")
         self.skip.clicked.connect(self._skip)
+        self._leaving_ok = False  # the window may close (finished, or the person chose to leave)
+        self.quit_fn, self.remove_fn = quit_fn, remove_fn
+        self.leave = QPushButton("Quit")
+        self.leave.setCursor(Qt.PointingHandCursor)
+        self.leave.setFlat(True)
+        self.leave.setStyleSheet(self.skip.styleSheet().replace("0.38", "0.68"))
+        self.leave.clicked.connect(self._ask_leave)
+        self.leave.setVisible(quit_fn is not None)
+        nav.addWidget(self.leave)
+        nav.addSpacing(10)
         nav.addWidget(self.skip)
         nav.addStretch()
         self.back = _button("Back", False, accent)
@@ -295,6 +306,28 @@ class Onboarding(QWidget):
         for page in (p1, self.p2, self.p3, p4, self.p5):
             self.stack.addWidget(page)
         self.pages = 5
+        # (not one of the numbered pages) leaving: close it for now, or take it off the computer
+        self.p_leave = self._page("Leave setup?", "Roxxe closes completely. Open it again any time and setup carries on where it "
+                                  "stopped.", center=True, icon=("\u2715", "#8e8e93"))
+        ll = self.p_leave.layout()
+        stay, bye, gone = (_button("Keep going", True, accent), _button("Quit for now", False, accent),
+                           _button("Remove Roxxe from this computer", False, accent))
+        stay.clicked.connect(self._stay)
+        bye.clicked.connect(lambda: self._leave(self.quit_fn))
+        gone.clicked.connect(lambda: self._leave(self.remove_fn))
+        gone.setVisible(remove_fn is not None)
+        self.leave_buttons = (stay, bye, gone)
+        self.leave_note = QLabel(("Removing deletes Roxxe and everything it saved during setup. " if removes_data else
+                                  "Removing deletes the app. Your chats and memory stay on this computer. ")
+                                 + "Ollama, the free AI engine, is a separate program: remove it like any other app if you don't want it.")
+        self.leave_note.setWordWrap(True)
+        self.leave_note.setAlignment(Qt.AlignHCenter)
+        self.leave_note.setStyleSheet("color: rgba(244,244,245,0.45); font-size: 12.5px;")
+        self.leave_note.setVisible(remove_fn is not None)
+        ll.insertSpacing(ll.count() - 1, 14)
+        for w in (stay, bye, gone, self.leave_note):
+            ll.insertWidget(ll.count() - 1, w)
+        self.stack.addWidget(self.p_leave)
         self._go(0, animate=False)
         geo = QApplication.primaryScreen().availableGeometry()
         self.move(geo.center().x() - self.width() // 2, geo.center().y() - self.height() // 2)
@@ -600,6 +633,40 @@ class Onboarding(QWidget):
             self.finished.emit()
         else:
             self._go(i + 1)
+
+    # ------------------------------------------------------------------ leaving
+    def _ask_leave(self):
+        if self.stack.currentWidget() is self.p_leave:
+            return
+        self._before_leave = self.stack.currentIndex()
+        self.stack.setCurrentWidget(self.p_leave)
+        for b in (self.leave, self.skip, self.back, self.next):
+            b.hide()
+
+    def _stay(self):
+        self.leave.show()
+        self.next.show()
+        self._go(self._before_leave, animate=False)
+
+    def _leave(self, fn):
+        for b in self.leave_buttons:
+            b.setEnabled(False)
+        try:
+            fn()
+            self._leaving_ok = True
+        except Exception as exc:  # noqa: BLE001
+            self.leave_note.setText(str(exc))
+            self.leave_note.show()
+            for b in self.leave_buttons:
+                b.setEnabled(True)
+
+    def closeEvent(self, e):
+        """Alt+F4 or the taskbar's Close: ask, instead of leaving Roxxe running with no window."""
+        if e.spontaneous() and not self._leaving_ok and self.quit_fn is not None and not QApplication.instance().isSavingSession():
+            e.ignore()
+            self._ask_leave()
+            return
+        super().closeEvent(e)
 
     # ------------------------------------------------------------------ the window
     def paintEvent(self, _):
