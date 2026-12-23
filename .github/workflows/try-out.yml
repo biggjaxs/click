@@ -4,7 +4,7 @@ name: Try Roxxe out
 
 on:
   push:
-    branches: ["try/**"]
+    branches: ["try/**", "!try/build-**"]
 
 permissions:
   contents: write
@@ -66,17 +66,8 @@ jobs:
           python packaging/ci/real_use.py --results "$R"
       - name: Keep the timings and pictures
         if: always()
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          [ -d results ] || exit 0
-          name="${GITHUB_REF_NAME//\//-}-$GITHUB_RUN_NUMBER"
-          git config --global user.name "Roxxe tests"; git config --global user.email "tests@roxxe.invalid"
-          for i in 1 2 3 4; do
-            rm -rf keep; git clone -q --depth 1 --branch try-results "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" keep \
-              || { git init -q -b try-results keep; git -C keep remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY"; }
-            mkdir -p "keep/$name"; cp -r results/* "keep/$name/"
-            (cd keep && git add -A && git commit -q -m "$name $RUNNER_OS" && git push -q origin try-results) && exit 0
-            sleep $((i * 7))
-          done
-          exit 1
+          SHORT: source
+        run: bash packaging/ci/keep_results.sh

@@ -385,10 +385,20 @@ def small_talk(text: str) -> str | None:
     import random
 
     t = re.sub(r"[\s!.?,~]+$", "", (text or "").strip().lower())
-    if not t or len(t) > 40 or "click" in t:
+    if not t or len(t) > 60 or "click" in t:
         return None
     for pat, replies in _SMALL_TALK:
         if re.fullmatch(pat, t):
+            return random.choice(replies)
+    # "hi roxxe", "hey, how are you?", "thanks roxxe": the same words with a name or a hello around them. (Just "hey Roxxe"
+    # is for bringing Roxxe out.) They used to go to the AI, which could take half a minute on an old laptop.
+    bare = re.sub(r"[\s,!.]+(?:roxxe|roxy|rocksy)$", "", t)
+    if bare != t and re.fullmatch(r"hey|yo|ok|okay", bare):
+        return None
+    m = re.fullmatch(r"(?:hi+|hey+|hello|hiya|howdy|yo)(?:\s+(?:there|roxxe|roxy|rocksy|buddy|man|dude|bro))?[\s,!.]+(.+)", bare)
+    rest = m[1] if m else bare
+    for pat, replies in _SMALL_TALK[1 if m else 0:5]:
+        if (m or bare != t) and re.fullmatch(pat, rest):
             return random.choice(replies)
     return None
 

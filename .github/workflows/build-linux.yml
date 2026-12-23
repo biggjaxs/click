@@ -5,14 +5,14 @@ name: Build Roxxe for Linux
 
 on:
   push:
-    branches: [feature/linux]
+    branches: [feature/linux, "try/build-**"]  # (a try/ branch builds and tests, and never publishes)
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write  # (only the test pictures, on the branch try-results; releases are made by "publish")
 
 concurrency:
-  group: build-linux
+  group: build-linux-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -115,6 +115,7 @@ jobs:
         run: |
           QT_QPA_PLATFORM=offscreen python packaging/make_icon.py packaging/Roxxe.iconset
           pyinstaller --noconfirm --distpath dist --workpath build packaging/Roxxe-linux.spec
+          bash packaging/ci/add_engine.sh linux
 
       - name: Make the installer and install it
         id: inst
@@ -148,6 +149,27 @@ jobs:
           grep -q "SELFTEST UPDATE OK" selftest.log || echo "::warning::update check: $(grep "SELFTEST UPDATE" selftest.log | head -1)"
           grep -q "SELFTEST UI OK" selftest.log || echo "::warning::the chat page didn't display in the test"
 
+      - name: The AI engine inside the app downloads and answers
+        if: ${{ !cancelled() && steps.inst.outcome == 'success' }}
+        run: bash packaging/ci/get_models.sh /opt/roxxe/ai/bin/roxxe-brain
+
+      - name: Use the installed app like a person, with the real AI
+        if: ${{ !cancelled() && steps.inst.outcome == 'success' }}
+        run: |
+          sudo apt-get install -y -q gedit pulseaudio wmctrl espeak-ng > /dev/null
+          Xvfb :7 -screen 0 1440x900x24 & export DISPLAY=:7; sleep 2; openbox & pulseaudio --start || true
+          eval "$(dbus-launch --sh-syntax)"
+          python packaging/ci/card_look.py results/linux || true
+          python packaging/ci/real_use.py --results results/linux --app /opt/roxxe/roxxe
+
+      - name: Keep the timings and pictures
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHORT: build
+        run: bash packaging/ci/keep_results.sh
+
       - name: Uninstall it
         if: ${{ !cancelled() && steps.inst.outcome == 'success' }}
         run: |
@@ -160,7 +182,8 @@ jobs:
           path: dist/Roxxe-Linux.deb
           retention-days: 30
 
-  publish:  # only after everything above passed; the only part allowed to publish
+  publish:  # only after everything above passed, and only from the real branch
+    if: github.ref == 'refs/heads/feature/linux'
     needs: [quick, build]
     runs-on: ubuntu-latest
     permissions:

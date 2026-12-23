@@ -73,7 +73,7 @@ def main() -> int:
     a = ap.parse_args()
     out = Path(a.results).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    home = out.parent / "try-home"
+    home = Path(os.environ.get("RUNNER_TEMP") or out.parent) / "try-home"
     sd = home / "Roxxe" if WIN else home / ".config" / "Roxxe"
     sd.mkdir(parents=True, exist_ok=True)
     version = re.search(r'__version__ = .([\d.]+)', (ROOT / "pc-companion/companion/__init__.py").read_text())[1]
