@@ -1,6 +1,8 @@
 """The five smartness fixes: questions never act on the screen, follow-ups keep the conversation, exact word/date
 answers, answer-format rules, and Mac knowledge / trick questions. Each checks a whole kind of question, with
 examples that are not in the live smartness test."""
+import sys
+import pytest
 import datetime as dt
 
 from app import exact, followup, formatrules, intent, macfacts, think
@@ -114,6 +116,7 @@ def test_rules_that_cant_be_fixed_are_reported_for_a_retry():
 
 # ---- 5. Mac knowledge ----------------------------------------------------------------------------------------------
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows gives Windows keys (test_windows.py)")
 def test_mac_shortcuts_are_mac_keys():
     assert "⌘ Command + V" in macfacts.shortcut_answer("whats the shortcut to paste on a mac")
     assert "Control + ⌘ Command + Q" in macfacts.shortcut_answer("how do i lock my macbook")

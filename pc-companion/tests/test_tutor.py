@@ -1,4 +1,6 @@
 """Live lessons on the computer side: reading what's on screen, and pointing (never clicking)."""
+import sys
+import pytest
 import asyncio
 import threading
 
@@ -207,6 +209,7 @@ def test_smart_mode_uses_the_bigger_model_only_when_it_is_here():
     assert inf.smart_model() == "qwen3.5:9b"  # switched on in the menu bar
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Roxxe's own engine isn't on Windows")
 def test_click_engine_is_used_only_when_on_running_and_ready():
     from companion.engine import EngineManager
 

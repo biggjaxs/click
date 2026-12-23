@@ -1,6 +1,6 @@
-# Builds and tests Roxxe for Windows on GitHub's Windows computers.
-# It can't publish anything (contents: read): the installer is kept as a file on the run's page. The website's download and the
-# Mac app's updates both use the newest *release*, so a Windows build must never become one.
+# Builds and tests Roxxe for Windows on GitHub's Windows computers, then puts the setup file on a PRE-release ("windows-N").
+# Never a normal release: the website's Mac download and the Mac app's updates both use the newest normal release. The last
+# step checks that it's still the Mac app.
 name: Build Roxxe for Windows
 
 on:
@@ -123,3 +123,26 @@ jobs:
           name: Roxxe-Windows-Setup
           path: dist/Roxxe-Windows-Setup.exe
           retention-days: 30
+
+  publish:  # only after everything above passed; the only part allowed to publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Roxxe-Windows-Setup
+      - name: Put the setup file on a pre-release
+        run: |
+          before=$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)
+          sum=$(sha256sum Roxxe-Windows-Setup.exe | cut -d' ' -f1)
+          gh release create "windows-$GITHUB_RUN_NUMBER" Roxxe-Windows-Setup.exe --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Roxxe for Windows, early test $GITHUB_RUN_NUMBER" \
+            --notes "Early test version for Windows 11 and Windows 10 22H2 (Intel or AMD). SHA-256: $sum"
+          after=$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)
+          echo "newest normal release: $before -> $after"
+          case "$after" in windows-*) echo "::error::the Windows build became the newest release"; gh release delete "windows-$GITHUB_RUN_NUMBER" --yes; exit 1;; esac

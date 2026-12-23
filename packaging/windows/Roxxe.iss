@@ -16,7 +16,8 @@ DisableDirPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0.19041
+; Windows 11, or Windows 10 22H2: what Ollama (Roxxe's AI) needs
+MinVersion=10.0.19045
 OutputDir=..\..\dist
 OutputBaseFilename=Roxxe-Windows-Setup
 SetupIconFile=..\Roxxe.ico

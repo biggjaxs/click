@@ -33,6 +33,7 @@ def test_clean_framework_untouched(tmp_path):
     assert sorted(p.name for p in v.iterdir()) == ["5", "A", "Current"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="about the inside of a Mac app")
 def test_lock_and_unlock(tmp_path):
     app, v = make(tmp_path)
     assert Signer.lock_frameworks(app) == 1
