@@ -2730,3 +2730,16 @@ html body .main { --spot: 34%; background-repeat: no-repeat !important; backgrou
 .as-form { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin: 10px 0 14px; } .as-form:empty { display: none; }
 html body .as-form .as-input.wide { width: min(320px, 100%); text-align: left; }
 html body .seat-card .link-btn { margin-top: 0; align-self: center; }
+
+/* removing someone from the team */
+.ask-box { width: min(440px, calc(100vw - 40px)); padding: 24px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); }
+.ask-box::backdrop { background: rgba(0, 0, 0, .28); }
+.ask-box h3 { margin: 0 0 8px; font-size: 19px; }
+.ask-box p { margin: 0 0 16px; color: var(--muted); line-height: 1.5; }
+.ask-choice { display: block; width: 100%; margin: 0 0 10px; padding: 14px 16px; text-align: left; font: inherit; color: inherit; background: transparent; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; transition: border-color .15s; }
+.ask-choice:hover { border-color: currentColor; }
+.ask-choice b, .ask-choice span { display: block; }
+.ask-choice span { margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.ask-choice.danger b { color: #d6453d; }
+.ask-row { display: flex; justify-content: flex-end; margin-top: 14px; }
+.new-seat { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; font-variant-numeric: tabular-nums; }

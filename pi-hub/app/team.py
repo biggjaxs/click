@@ -152,6 +152,20 @@ ASK_WEBSITE = _ask_website   # tests swap this for a pretend website
 _checked: dict[str, tuple[float, dict]] = {}   # setup checks the code, then activates it: one question to the website
 
 
+async def _seat_website(body: dict) -> tuple[int, dict]:
+    import httpx
+
+    async with httpx.AsyncClient(timeout=25) as c:
+        r = await c.post(SITE + "/api/seat", json=body)
+    try:
+        return r.status_code, r.json()
+    except ValueError:
+        return r.status_code, {}
+
+
+SEAT_WEBSITE = _seat_website   # tests swap this for a pretend website
+
+
 def needs_seat(db) -> bool:
     """Nothing works until this Roxxe has a seat code (only while the business features are on)."""
     from . import business
@@ -199,6 +213,7 @@ def activate_seat(db, code: str, seat: dict, your_name: str = "", job_role: str 
         if not _clean(your_name, 60):
             raise ValueError("Please type your name.")
         c = setup_employee(db, seat["team_code"], your_name, job_role)
+    db.set_setting("seat_closed", None)
     c.update({"seat": seat["seat"], "seat_code": pretty_seat(code), "seat_group": seat["group"], "seat_at": time.time()})
     _save(db, c)
     return c
@@ -218,8 +233,8 @@ def _clean(s: str, n: int) -> str:
 def public(db) -> dict:
     """What the app's screens may show (never the secret keys)."""
     c = info(db)
-    out = {k: c.get(k) for k in ("role", "company_name", "your_name", "job_role", "joined", "owner_address",
-                                 "last_report", "last_error", "seat", "seat_code")}
+    out = {"seat_closed": bool(db.get_setting("seat_closed", None)), **{k: c.get(k) for k in ("role", "company_name", "your_name", "job_role", "joined", "owner_address",
+                                 "last_report", "last_error", "seat", "seat_code")}}
     if c.get("role") == "owner":
         out["join_code"] = c.get("join_code")
         out["address"] = f"{local_ip()}:{TEAM_PORT}"
@@ -364,13 +379,16 @@ def owner_join(db, ip: str, body: dict) -> tuple[int, dict]:
     if not hmac.compare_digest(normalize(body.get("code", "")), normalize(c["join_code"])):
         _fails.setdefault(ip, []).append(time.time())
         return 403, {"detail": "That join code isn't right. Check it with your manager."}
+    seat = pretty_seat(str(body.get("seat_code") or ""))
+    if c.get("closed_seats") and (not seat or seat in c["closed_seats"]):  # someone who was removed can't walk back in
+        return 403, {"detail": "This seat was closed. Ask your manager for a new code."}
     name = _clean(body.get("name", ""), 60)
     if not name:
         return 400, {"detail": "Your name is missing."}
     device_id, token = secrets.token_hex(6), secrets.token_hex(32)
     c.setdefault("members", {})[device_id] = {"name": name, "job_role": body.get("job_role") if body.get("job_role")
                                               in ROLES else "Other", "token": token, "joined": time.time(),
-                                              "last_seen": time.time(), "progress": {}}
+                                              "last_seen": time.time(), "progress": {}, "seat_code": seat}
     _save(db, c)
     log.info("team: %s joined", name)
     return 200, {"device_id": device_id, "token": token, "company_name": c["company_name"],
@@ -379,8 +397,12 @@ def owner_join(db, ip: str, body: dict) -> tuple[int, dict]:
 
 def owner_report(db, auth: str, body: dict) -> tuple[int, dict]:
     c = info(db)
-    member = c.get("members", {}).get(str(body.get("device_id", "")))
+    did = str(body.get("device_id", ""))
+    member = c.get("members", {}).get(did)
     token = (auth or "").removeprefix("Bearer ").strip()
+    gone = (c.get("removed") or {}).get(did)
+    if c.get("role") == "owner" and gone and token and hmac.compare_digest(gone["token"], token):
+        return 410, {"removed": True, "sig": sign(token, {"removed": did})}  # signed: nobody else on the Wi-Fi can say this
     if c.get("role") != "owner" or not member or not hmac.compare_digest(member["token"], token):
         return 403, {"detail": "Not on this team."}
     p = body.get("progress") if isinstance(body.get("progress"), dict) else {}
@@ -398,6 +420,8 @@ def owner_report(db, auth: str, body: dict) -> tuple[int, dict]:
         if hmac.compare_digest(sign(token, lf.get("payload", {})), str(lf.get("sig", ""))):
             member["verified_license"] = lf["payload"].get("number")
     member["name"] = _clean(body.get("name") or member["name"], 60)
+    if seat_kind(str(body.get("seat_code") or "")) == "employee":
+        member["seat_code"] = pretty_seat(body["seat_code"])
     member["last_seen"] = time.time()
     _save(db, c)
     return 200, {"ok": True, "company_name": c["company_name"]}
@@ -423,16 +447,93 @@ def team_view(db) -> dict:
     people.sort(key=lambda p: (order.get(p["status"], 9), p["name"].lower()))
     return {"company_name": c.get("company_name"), "join_code": c.get("join_code"),
             "address": f"{local_ip()}:{TEAM_PORT}", "people": people, "counts": counts,
-            "totals": workkit.totals(db, people)}
+            "totals": workkit.totals(db, people), "new_codes": c.get("new_codes") or [],
+            "closing": [x["name"] for x in c.get("seats_to_close") or []]}
 
 
 def remove_member(db, device_id: str) -> bool:
     c = info(db)
-    if device_id in (c.get("members") or {}):
-        del c["members"][device_id]
-        _save(db, c)
+    m = (c.get("members") or {}).pop(device_id, None)
+    if not m:
+        return False
+    c.setdefault("removed", {})[device_id] = {"token": m["token"], "name": m.get("name", ""), "at": time.time()}
+    if m.get("seat_code"):
+        c["closed_seats"] = sorted({*(c.get("closed_seats") or []), m["seat_code"]})
+    _save(db, c)
+    return True
+
+
+async def close_seat(db, device_id: str, keep: bool = False) -> dict:
+    """The manager removes someone. They're off the team at once; then the website closes their seat: deleted (the bill
+    gets smaller), or kept with a new code for the next person. Without internet it's done later by itself."""
+    c = info(db)
+    m = (c.get("members") or {}).get(device_id)
+    if c.get("role") != "owner" or not m:
+        raise ValueError("That person isn't on your team.")
+    name, code = m.get("name") or "They", m.get("seat_code") or ""
+    remove_member(db, device_id)
+    if not code:
+        return {"message": f"{name} is off the team. I don't know their seat code yet, so close the seat on your codes page at roxxe.online."}
+    return await _finish_close(db, name, code, keep)
+
+
+async def _finish_close(db, name: str, code: str, keep: bool) -> dict:
+    c = info(db)
+    todo = [x for x in c.get("seats_to_close") or [] if x["code"] != code]
+    try:
+        status, data = await SEAT_WEBSITE({"action": "replace" if keep else "delete", "code": code,
+                                           "manager_code": c.get("seat_code") or "", "device": device_id(db)})
+    except Exception:  # noqa: BLE001
+        status, data = 0, {}
+    done = status == 200 and data.get("ok")
+    if not done and (status == 0 or status >= 500):
+        todo.append({"name": name, "code": code, "keep": keep})
+    c = info(db)
+    c["seats_to_close"] = todo
+    _save(db, c)
+    if not done:
+        return {"message": f"{name} is off the team. " + ("I couldn't reach roxxe.online, so I'll close the seat as soon as I can." if status == 0 or status >= 500 else
+                "I couldn't close the seat from here: please delete it on your codes page at roxxe.online.")}
+    if keep:
+        return {"message": f"{name} is off the team. Here's the new code for the next person.", "new_code": data.get("new_code") or ""}
+    return {"message": f"{name} is off the team and their seat is deleted." + (" Your bill is one seat smaller from the next charge." if data.get("billed") else "")}
+
+
+async def finish_closing(db) -> None:
+    """Seats that couldn't be closed without internet: try again."""
+    for x in list(info(db).get("seats_to_close") or []):
+        out = await _finish_close(db, x["name"], x["code"], bool(x.get("keep")))
+        if out.get("new_code"):
+            c = info(db)
+            c["new_codes"] = [*(c.get("new_codes") or []), {"name": x["name"], "code": out["new_code"]}][-20:]
+            _save(db, c)
+
+
+def removed_from_team(db) -> None:
+    """Employee: the manager removed this person. The company's knowledge comes off this Mac and Roxxe asks for a new code."""
+    from . import companybrain, rulebook
+
+    leave(db)
+    db.set_setting(companybrain.CACHE, None)
+    db.set_setting(rulebook.PROGRESS, None)
+    db.set_setting("seat_closed", True)
+    log.info("team: this seat was closed by the manager")
+
+
+async def seat_still_open(db) -> bool:
+    """Employee: only when the manager's Roxxe hasn't answered for a week, ask the website once a day if this seat is
+    still open. Only the code and this computer's random id are sent. No clear answer means it is."""
+    c, now = info(db), time.time()
+    if c.get("role") != "employee" or not c.get("seat_code") or now - float(c.get("last_report") or c.get("seat_at") or now) < 7 * 86400 \
+            or now - float(c.get("seat_asked") or 0) < 86400:
         return True
-    return False
+    c["seat_asked"] = now
+    _save(db, c)
+    try:
+        status, data = await SEAT_WEBSITE({"action": "check", "code": c["seat_code"], "device": device_id(db)})
+    except Exception:  # noqa: BLE001
+        return True
+    return not (status == 200 and data.get("open") is False)
 
 
 def local_ip() -> str:
@@ -662,7 +763,7 @@ async def join(db, address: str | None = None) -> tuple[bool, str]:
     if c.get("role") != "employee":
         return False, "Set up as an employee first."
     addr = (address or "").strip() or c.get("owner_address") or await find_owner(c["join_code"])
-    ask = {"code": c["join_code"], "name": c["your_name"], "job_role": c.get("job_role")}
+    ask = {"code": c["join_code"], "name": c["your_name"], "job_role": c.get("job_role"), "seat_code": c.get("seat_code") or ""}
     via = "wifi"
     try:
         if not addr:
@@ -706,12 +807,15 @@ async def report(db, force: bool = False) -> bool:
     if c.get("role") != "employee" or not c.get("joined"):
         return False
     body = {"device_id": c["device_id"], "name": c["your_name"], "progress": progress(db),
-            "license_file": license_file(db)}
+            "license_file": license_file(db), "seat_code": c.get("seat_code") or ""}
     digest = hashlib.sha256(_canon(body)).hexdigest()
     if not force and _last_sent.get("d") == digest:
         return True
     try:
-        status, _ = await owner_post(db, "/team/report", body)
+        status, got = await owner_post(db, "/team/report", body)
+        if status == 410 and hmac.compare_digest(sign(c["token"], {"removed": c["device_id"]}), str(got.get("sig") or "")):
+            removed_from_team(db)
+            return False
         ok = status == 200
     except Exception:  # noqa: BLE001
         ok = False
@@ -754,6 +858,11 @@ async def loop(services) -> None:
             if server:
                 await server.ensure()
             c = info(db)
+            if c.get("role") == "owner" and c.get("seats_to_close") and n % 60 == 0:
+                await finish_closing(db)
+            if c.get("role") == "employee" and n % 60 == 5 and not await seat_still_open(db):
+                removed_from_team(db)
+                c = info(db)
             remote = c.get("via") == "relay"  # working from home: through the mailbox, less often
             if c.get("role") == "employee":
                 if not c.get("joined") and n % 30 == 0:

@@ -4,6 +4,14 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
+## Removing someone who left, and the video on the site (Dec 23, night)
+
+- **Control Center > Remove**: "Remove and delete the seat" (code dead, Stripe bill one seat smaller from the next charge, no refund for the month) or "Remove, keep the seat"
+  (new code for the next person). The employee's Roxxe finds out at its next check-in (about a minute), wipes the company's facts and asks for a new code. No internet: closed later by itself.
+  An employee Roxxe that can't reach the manager's for 7 days asks roxxe.online once a day if its seat is open (site: netlify/functions/seat.mjs).
+  Limits: Macs with an older Roxxe must update first; tested with a pretend Stripe only; personal chats stay on that Mac behind the code screen.
+- roxxe.online shows the 20-second ad (assets/roxxe-ad.mp4).
+
 ## Safety check and "however they say it" (Dec 23, night)
 
 - **Safety** (safeguard.py): fixed answers, not the AI, for harmful requests, someone in crisis and emergencies; a typed password or card number is never

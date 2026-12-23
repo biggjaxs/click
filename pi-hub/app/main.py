@@ -1429,11 +1429,15 @@ async def kit_action(body: dict):
 
 
 @app.delete("/api/team/{device_id}")
-async def remove_from_team(device_id: str):
+async def remove_from_team(device_id: str, keep: bool = False):
+    """Someone left: off the team, and their seat deleted (or kept, with a new code for the next person)."""
     s = S()
-    if team.info(s.db).get("role") != "owner" or not team.remove_member(s.db, device_id):
-        raise HTTPException(404, "Not found.")
-    return team.team_view(s.db)
+    _owner_only(s.db, "remove someone")
+    try:
+        out = await team.close_seat(s.db, device_id, keep)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+    return {**team.team_view(s.db), **out}
 
 
 @app.post("/api/team/license-file")

@@ -1491,6 +1491,31 @@ function joinRetry() {
     out.textContent = r.message; if (r.ok) openPanel("academy"); } })), out);
 }
 
+// Someone left: remove them, and delete their seat or keep it for the next person.
+function removePerson(p, done) {
+  const first = p.name.split(/\s+/)[0];
+  const box = el("dialog", { class: "ask-box", "aria-label": `Remove ${p.name}` });
+  const close = () => { box.close(); box.remove(); };
+  const go = async (keep) => {
+    box.querySelectorAll("button").forEach(b => b.disabled = true);
+    try {
+      const r = await api(`/api/team/${p.id}${keep ? "?keep=true" : ""}`, { method: "DELETE" });
+      done();
+      box.replaceChildren(el("h3", { text: r.new_code ? "New code" : "Done" }), el("p", { text: r.message }),
+        r.new_code ? el("div", { class: "new-seat" }, el("b", { text: r.new_code }), el("button", { class: "btn", text: "Copy", onclick: async (ev) => { await navigator.clipboard.writeText(r.new_code); ev.currentTarget.textContent = "Copied"; } })) : null,
+        el("div", { class: "ask-row" }, el("button", { class: "btn primary", text: "OK", onclick: close })));
+    } catch (e) { close(); toast(e.message, 5000); }
+  };
+  box.append(el("h3", { text: `Remove ${p.name}?` }),
+    el("p", { text: `${first}'s Roxxe locks and the company's knowledge comes off that Mac the next time it checks in, usually within a minute or two. Their own files aren't touched.` }),
+    el("button", { class: "ask-choice danger", onclick: () => go(false) }, el("b", { text: "Remove and delete the seat" }), el("span", { text: "Their code stops working for good. If you pay monthly, the bill gets one seat smaller from the next charge." })),
+    el("button", { class: "ask-choice", onclick: () => go(true) }, el("b", { text: "Remove, keep the seat" }), el("span", { text: "You get a new code for the next person. The bill stays the same." })),
+    el("div", { class: "ask-row" }, el("button", { class: "btn", text: "Cancel", onclick: close })));
+  box.addEventListener("cancel", () => setTimeout(() => box.remove()));
+  document.body.append(box);
+  box.showModal();
+}
+
 function renderSetup(content, c) {
   // Roxxe for Business starts with the seat code from the Roxxe website. The code decides manager or employee.
   const fmt = (v) => { const n = v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15); return [n.slice(0, 3), ...(n.slice(3).match(/.{1,4}/g) || [])].filter(Boolean).join("-"); };
@@ -1498,7 +1523,7 @@ function renderSetup(content, c) {
   const shell = (i, ...kids) => { const card = el("div", { class: "seat-card" }, dots(i), ...kids); content.replaceChildren(el("div", { class: "seat-wrap" }, card)); return card; };
 
   const stepCode = () => {
-    const out = el("p", { class: "seat-err" });
+    const out = el("p", { class: "seat-err", text: c.seat_closed ? "Your manager closed this seat. Ask them for a new code to keep using Roxxe." : "" });
     const code = el("input", { class: "seat-code", placeholder: "RXM-XXXX-XXXX-XXXX", maxlength: "18", spellcheck: "false", autocomplete: "off", "aria-label": "Seat code" });
     const go = el("button", { class: "btn primary seat-go", text: "Sign In", disabled: true });
     code.oninput = () => { const at = code.selectionStart === code.value.length; code.value = fmt(code.value); if (at) code.selectionStart = code.selectionEnd = code.value.length;
@@ -1516,7 +1541,7 @@ function renderSetup(content, c) {
       el("p", { class: "help", text: c.role ? `Type your seat code. Everything you've set up for ${c.company_name || "your company"} is still here.`
         : "Type the seat code from the Roxxe website, or the one your manager gave you. RXM is a manager seat, RXE an employee seat." }),
       code, go, out,
-      el("p", { class: "seat-fine", text: "Roxxe checks your code right here on this computer. Your chats and files never leave it." }));
+      el("p", { class: "seat-fine", text: "Your code is checked with roxxe.online. Your chats and files never leave this computer." }));
     setTimeout(() => code.focus(), 60);
   };
 
@@ -1777,7 +1802,7 @@ async function renderControl(content) {
               await hubCall({ action: "post", to: p.id, text: `Hi ${p.name.split(/\s+/)[0]}! Friendly reminder to finish your AI License: say "continue my AI license" to Roxxe. Thanks!` });
               toast(`Reminded ${p.name}. They get a pop-up.`, 3500, "check"); } catch (e) { toast(e.message, 5000); } } }),
           el("button", { class: "link-btn", text: "Remove", onclick: async () => {
-            if (confirm(`Remove ${p.name} from the team? Their Roxxe will need the join code to rejoin.`)) { await api(`/api/team/${p.id}`, { method: "DELETE" }); draw(); } } })));
+            removePerson(p, draw); } })));
     };
     let ins = null;
     try { ins = await api("/api/insights"); } catch {}
