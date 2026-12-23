@@ -4,6 +4,12 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
+## Waiting for the next build
+Tried on the owner's Intel MacBook first; all four versions are built and uploaded together when the owner says so.
+- Intel Mac: the Dec 23 setup fixes (Quit and Remove, downloads that carry on, plain reasons). Already in Windows 4, Linux 8 and M-series 89.
+- Website: the four downloads and the short download page (on the free preview; the live site waits for Netlify credits, Dec 30).
+- Idea, not decided: update checks for Windows and Linux.
+
 ## Setup fixes from the first real Windows try (Dec 23, night)
 - [x] Owner's laptop: setup stopped at "AI engine (Ollama)" because Windows' signature check of the 2 GB file took over 2 minutes. Now the
       file is compared with Ollama's published checksum, downloads carry on after a drop or "Try again", and installing has no time limit.
