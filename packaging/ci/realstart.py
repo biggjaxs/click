@@ -73,7 +73,7 @@ def main() -> int:
     logf = sd / "companion.log"
     start_size = logf.stat().st_size if logf.exists() else 0
 
-    env = dict(os.environ, HOME=str(home), CLICK_CI_REALSTART="1")
+    env = dict(os.environ, HOME=str(home), CLICK_CI_REALSTART="1", ROXXE_NO_SEAT="1")  # no seat code on a build computer
     out = open(home / "realstart.out", "ab")
     p = subprocess.Popen(a.app.split(), env=env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
     t0 = time.time()
@@ -170,6 +170,7 @@ def main() -> int:
         ok = False
         for pr in problems:
             print("PROBLEM:", pr)
+            print("::error::real start: " + pr.replace("\n", " | ")[:600])
     print("REALSTART OK" if ok else "REALSTART FAILED")
     return 0 if ok else 1
 
