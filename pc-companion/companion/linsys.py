@@ -333,7 +333,7 @@ def set_clipboard(text: str, private: bool = False) -> None:
 def _let_go() -> None:
     """Closing: Qt must not still hold something made in Python after Python is gone (Roxxe crashed while closing)."""
     try:
-        if _cb().ownsClipboard() and clipboard_is_secret():
+        if clipboard_is_secret():  # (never someone's own copied words; private ones shouldn't stay behind anyway)
             _cb().clear()
     except Exception:  # noqa: BLE001 - already closed
         pass
