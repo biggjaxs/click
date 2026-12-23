@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/home/runner/work/click/click/pc-companion/click_app.py", line 7, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/runner/work/click/click/pc-companion/companion/app.py", line 2853, in main
+    app = App()
+          ^^^^^
+  File "/home/runner/work/click/click/pc-companion/companion/app.py", line 59, in __init__
+    from . import aiengine
+ImportError: cannot import name 'aiengine' from 'companion' (/home/runner/work/click/click/pc-companion/companion/__init__.py)
