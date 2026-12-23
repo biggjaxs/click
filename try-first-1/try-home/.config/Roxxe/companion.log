@@ -1,0 +1,121 @@
+2026-12-23 23:45:05,778 INFO click: Hardware: {'os': 'Linux', 'os_version': '6.8.0-1077-azure', 'cpu': 'x86_64', 'ram_gb': 15.6, 'gpu': None, 'vram_gb': 0.0, 'device': 'cpu', 'tier': 'intel_mac'} -> models {'chat': 'qwen2.5:1.5b', 'medium': 'qwen2.5:3b', 'smart': 'qwen2.5:7b', 'vision': 'qwen3-vl:2b-instruct', 'image_enabled': False, 'image_draft': 'stabilityai/sd-turbo', 'image_quality': 'stabilityai/sd-turbo', 'image_device': 'cpu'}
+2026-12-23 23:45:07,745 INFO click.server: Announced runnervmqxpcs-1e52b5._click._tcp.local. at 10.1.0.26:47321
+2026-12-23 23:45:07,855 INFO websockets.server: server listening on 127.0.0.1:47321
+2026-12-23 23:45:07,855 INFO click.server: Companion listening on port 47321 (paired: False)
+2026-12-23 23:45:08,348 INFO uvicorn.error: Started server process [4683]
+2026-12-23 23:45:08,348 INFO uvicorn.error: Waiting for application startup.
+2026-12-23 23:45:08,756 INFO click: Roxxe Pi Hub started (encrypted memory: True)
+2026-12-23 23:45:08,776 INFO uvicorn.error: Application startup complete.
+2026-12-23 23:45:08,783 INFO uvicorn.error: Uvicorn running on http://127.0.0.1:47390 (Press CTRL+C to quit)
+2026-12-23 23:45:08,829 INFO click.standalone: Embedded Roxxe hub running at http://127.0.0.1:47390
+2026-12-23 23:45:09,075 INFO uvicorn.access: 127.0.0.1:54188 - "GET /api/status HTTP/1.1" 200
+2026-12-23 23:45:09,077 INFO httpx: HTTP Request: GET http://127.0.0.1:47390/api/status "HTTP/1.1 200 OK"
+2026-12-23 23:45:09,119 INFO uvicorn.access: 127.0.0.1:54194 - "POST /api/pair/start HTTP/1.1" 200
+2026-12-23 23:45:09,119 INFO httpx: HTTP Request: POST http://127.0.0.1:47390/api/pair/start "HTTP/1.1 200 OK"
+2026-12-23 23:45:09,170 INFO uvicorn.access: 127.0.0.1:54210 - "POST /api/pair/complete HTTP/1.1" 200
+2026-12-23 23:45:09,171 INFO httpx: HTTP Request: POST http://127.0.0.1:47390/api/pair/complete "HTTP/1.1 200 OK"
+2026-12-23 23:45:09,174 INFO websockets.server: server closing
+2026-12-23 23:45:09,183 INFO click.pclink: PC link down: did not receive a valid HTTP response
+2026-12-23 23:45:09,184 INFO websockets.server: server closed
+2026-12-23 23:45:09,207 INFO websockets.server: server listening on 127.0.0.1:47321
+2026-12-23 23:45:09,208 INFO click.server: Companion listening on port 47321 (paired: True)
+2026-12-23 23:45:09,215 INFO uvicorn.error: 127.0.0.1:54212 - "WebSocket /ws" [accepted]
+2026-12-23 23:45:09,215 INFO uvicorn.error: connection open
+2026-12-23 23:45:09,218 INFO uvicorn.access: 127.0.0.1:54228 - "GET /api/status HTTP/1.1" 200
+2026-12-23 23:45:09,273 INFO click.adskip: YouTube ad skipper is on
+2026-12-23 23:45:09,274 WARNING click.adskip: ad skip check failed: No module named 'AppKit'
+2026-12-23 23:45:09,336 INFO httpx: HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+2026-12-23 23:45:09,380 INFO uvicorn.access: 127.0.0.1:54230 - "GET /api/company HTTP/1.1" 200
+2026-12-23 23:45:09,381 INFO httpx: HTTP Request: GET http://127.0.0.1:47390/api/company "HTTP/1.1 200 OK"
+2026-12-23 23:45:09,759 INFO uvicorn.access: 127.0.0.1:54244 - "GET /api/status HTTP/1.1" 200
+2026-12-23 23:45:10,301 INFO uvicorn.access: 127.0.0.1:33160 - "GET /api/status HTTP/1.1" 200
+2026-12-23 23:45:10,849 INFO uvicorn.access: 127.0.0.1:33176 - "GET /api/status HTTP/1.1" 200
+2026-12-23 23:45:10,928 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:45:11,403 INFO uvicorn.access: 127.0.0.1:33190 - "GET /api/status HTTP/1.1" 200
+2026-12-23 23:45:11,945 INFO uvicorn.access: 127.0.0.1:33192 - "GET /api/status HTTP/1.1" 200
+2026-12-23 23:45:12,487 INFO uvicorn.access: 127.0.0.1:33194 - "GET /api/status HTTP/1.1" 200
+2026-12-23 23:45:13,030 INFO uvicorn.access: 127.0.0.1:33200 - "GET /api/status HTTP/1.1" 200
+2026-12-23 23:45:13,194 INFO websockets.server: connection open
+2026-12-23 23:45:13,242 INFO httpx: HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+2026-12-23 23:45:13,582 INFO uvicorn.access: 127.0.0.1:33204 - "GET /api/status HTTP/1.1" 200
+2026-12-23 23:45:13,588 INFO httpx: HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+2026-12-23 23:45:13,630 INFO uvicorn.error: 127.0.0.1:33210 - "WebSocket /ws" [accepted]
+2026-12-23 23:45:13,630 INFO uvicorn.error: connection open
+2026-12-23 23:45:13,730 INFO httpx: HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+2026-12-23 23:45:13,826 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:45:13,850 INFO uvicorn.access: 127.0.0.1:33226 - "GET /?tile=1 HTTP/1.1" 200
+2026-12-23 23:45:13,996 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:45:13,997 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:45:13,997 INFO uvicorn.access: 127.0.0.1:33232 - "GET /static/vendor/hljs-light.css?v=1798069298 HTTP/1.1" 200
+2026-12-23 23:45:14,002 INFO uvicorn.access: 127.0.0.1:33248 - "GET /static/vendor/hljs-dark.css?v=1798069298 HTTP/1.1" 200
+2026-12-23 23:45:14,003 INFO uvicorn.access: 127.0.0.1:33226 - "GET /static/style.css?v=1798069298 HTTP/1.1" 200
+2026-12-23 23:45:14,053 INFO uvicorn.access: 127.0.0.1:33226 - "GET /static/vendor/marked.min.js?v=1798069298 HTTP/1.1" 200
+2026-12-23 23:45:14,122 INFO uvicorn.access: 127.0.0.1:33248 - "GET /static/vendor/purify.min.js?v=1798069298 HTTP/1.1" 200
+2026-12-23 23:45:14,122 INFO uvicorn.access: 127.0.0.1:33232 - "GET /static/vendor/highlight.min.js?v=1798069298 HTTP/1.1" 200
+2026-12-23 23:45:14,135 INFO uvicorn.access: 127.0.0.1:33232 - "GET /static/icons.js?v=1798069298 HTTP/1.1" 200
+2026-12-23 23:45:14,274 INFO uvicorn.access: 127.0.0.1:33248 - "GET /static/app.js?v=1798069298 HTTP/1.1" 200
+2026-12-23 23:45:14,274 INFO uvicorn.access: 127.0.0.1:33226 - "GET /static/settings.js?v=1798069298 HTTP/1.1" 200
+2026-12-23 23:45:14,316 INFO uvicorn.access: 127.0.0.1:33248 - "GET /static/pages.js?v=1798069298 HTTP/1.1" 200
+2026-12-23 23:45:14,321 INFO uvicorn.access: 127.0.0.1:33226 - "GET /api/business HTTP/1.1" 200
+2026-12-23 23:45:14,321 INFO uvicorn.access: 127.0.0.1:33232 - "GET /api/company HTTP/1.1" 200
+2026-12-23 23:45:14,324 INFO uvicorn.error: 127.0.0.1:33284 - "WebSocket /ws" [accepted]
+2026-12-23 23:45:14,324 INFO uvicorn.error: connection open
+2026-12-23 23:45:14,325 INFO uvicorn.access: 127.0.0.1:33256 - "GET /api/settings HTTP/1.1" 200
+2026-12-23 23:45:14,326 INFO uvicorn.access: 127.0.0.1:33272 - "GET /api/conversations?limit=6 HTTP/1.1" 200
+2026-12-23 23:45:14,330 INFO uvicorn.access: 127.0.0.1:33272 - "GET /api/account HTTP/1.1" 200
+2026-12-23 23:45:14,333 INFO uvicorn.access: 127.0.0.1:33272 - "GET /api/account HTTP/1.1" 200
+2026-12-23 23:45:14,334 INFO uvicorn.access: 127.0.0.1:33256 - "GET /api/first-steps HTTP/1.1" 200
+2026-12-23 23:45:14,347 INFO uvicorn.access: 127.0.0.1:33256 - "GET /api/company HTTP/1.1" 200
+2026-12-23 23:45:14,352 INFO uvicorn.access: 127.0.0.1:33256 - "GET /favicon.svg HTTP/1.1" 200
+2026-12-23 23:45:14,354 INFO uvicorn.access: 127.0.0.1:33272 - "GET /api/kit HTTP/1.1" 200
+2026-12-23 23:45:14,355 INFO uvicorn.access: 127.0.0.1:33232 - "GET /api/coach HTTP/1.1" 200
+2026-12-23 23:45:14,962 INFO click.gui: Roxxe points at (1107, 201): Hi, I'm Roxxe! Ask me where things are.
+2026-12-23 23:45:16,899 INFO uvicorn.access: 127.0.0.1:33288 - "GET /api/company HTTP/1.1" 200
+2026-12-23 23:45:16,902 INFO httpx: HTTP Request: GET http://127.0.0.1:47390/api/company "HTTP/1.1 200 OK"
+2026-12-23 23:45:17,782 INFO click.gui: Roxxe points at (1327, 41): 
+2026-12-23 23:45:18,341 INFO uvicorn.access: 127.0.0.1:33232 - "GET /api/app HTTP/1.1" 200
+2026-12-23 23:45:29,761 INFO click: Mac permissions on start: all on
+2026-12-23 23:45:31,757 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2026-12-23 23:45:32,670 INFO click.inference: AI qwen2.5:3b read 194 new pieces in 4.11s, wrote 8 in 0.91s
+2026-12-23 23:45:34,782 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2026-12-23 23:45:34,783 INFO click.inference: AI qwen2.5:1.5b read 163 new pieces in 1.84s, wrote 1 in 0.00s
+2026-12-23 23:45:36,278 WARNING click.adskip: ad skip check failed: No module named 'AppKit'
+2026-12-23 23:45:40,125 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2026-12-23 23:45:46,422 INFO click.inference: AI qwen2.5:3b read 198 new pieces in 0.82s, wrote 49 in 6.30s
+2026-12-23 23:46:47,513 INFO click.server: skills.run failed: The user said no on their screen. Don't try again unless they ask.
+2026-12-23 23:46:47,900 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2026-12-23 23:46:47,901 INFO click.inference: AI qwen2.5:3b read 176 new pieces in 0.29s, wrote 1 in 0.00s
+2026-12-23 23:47:48,762 INFO click.server: skills.run failed: The user said no on their screen. Don't try again unless they ask.
+2026-12-23 23:47:49,827 INFO httpx: HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+2026-12-23 23:47:49,874 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:47:49,877 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:48:50,012 INFO click.server: skills.run failed: The user said no on their screen. Don't try again unless they ask.
+2026-12-23 23:49:51,262 INFO click.server: skills.run failed: The user said no on their screen. Don't try again unless they ask.
+2026-12-23 23:49:52,332 INFO httpx: HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+2026-12-23 23:49:52,375 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:49:52,378 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:50:06,317 WARNING click.adskip: ad skip check failed: No module named 'AppKit'
+2026-12-23 23:50:54,512 INFO click.server: skills.run failed: The user said no on their screen. Don't try again unless they ask.
+2026-12-23 23:50:55,574 INFO click.server: screen.context failed: No active window found.
+2026-12-23 23:51:57,012 INFO click.server: skills.run failed: The user said no on their screen. Don't try again unless they ask.
+2026-12-23 23:51:58,093 INFO httpx: HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+2026-12-23 23:51:58,142 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:51:58,145 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:52:58,262 INFO click.server: skills.run failed: The user said no on their screen. Don't try again unless they ask.
+2026-12-23 23:53:59,512 INFO click.server: skills.run failed: The user said no on their screen. Don't try again unless they ask.
+2026-12-23 23:54:00,592 INFO httpx: HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+2026-12-23 23:54:00,640 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:54:00,643 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:55:00,762 INFO click.server: skills.run failed: The user said no on their screen. Don't try again unless they ask.
+2026-12-23 23:55:06,869 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2026-12-23 23:55:10,089 INFO click.inference: AI qwen2.5:1.5b read 458 new pieces in 4.95s, wrote 35 in 3.22s
+2026-12-23 23:55:10,099 INFO click.gui: Roxxe points at (720, 450): 
+2026-12-23 23:55:10,650 INFO click.gui: Roxxe points at (720, 450): Step 1: Click the Wi-Fi icon in the top-right of your screen.
+2026-12-23 23:55:17,038 INFO click.gui: Roxxe points at (720, 450): 
+2026-12-23 23:55:17,444 INFO click.gui: Roxxe points at (720, 450): Step 2: Pick your network from the list, then type its password if it asks.
+2026-12-23 23:56:33,000 INFO httpx: HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+2026-12-23 23:56:33,059 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:56:33,063 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/generate "HTTP/1.1 200 OK"
+2026-12-23 23:56:33,833 INFO httpx: HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2026-12-23 23:56:35,761 INFO click.gui: Roxxe points at (1327, 41): 
+2026-12-23 23:56:37,856 INFO click.inference: AI qwen2.5:3b read 194 new pieces in 0.74s, wrote 23 in 4.02s

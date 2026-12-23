@@ -1,0 +1,193 @@
+[
+ {
+  "asked": "(start)",
+  "ok": true,
+  "all": 8.4,
+  "said": "http://127.0.0.1:47390"
+ },
+ {
+  "at": 9,
+  "asked": "hi",
+  "ok": true,
+  "first": 0.3,
+  "all": 0.3,
+  "said": "Hey! What do you need?",
+  "error": ""
+ },
+ {
+  "at": 10,
+  "asked": "hi roxxe how are you",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.1,
+  "said": "Doing great. What are we working on?",
+  "error": ""
+ },
+ {
+  "at": 28,
+  "asked": "what is the capital of france",
+  "ok": true,
+  "first": 15.6,
+  "all": 16.5,
+  "said": "The capital of France is Paris.",
+  "error": ""
+ },
+ {
+  "at": 29,
+  "asked": "what's 15% of 240",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "15% of 240 = 36",
+  "error": ""
+ },
+ {
+  "at": 41,
+  "asked": "why is the sky blue?",
+  "ok": true,
+  "first": 5.3,
+  "all": 11.6,
+  "said": "The sky appears blue because the atmosphere scatters sunlight equally in all directions. But blue light has shorter wavelengths and is scattered more as it hits air molecules. Like how we see the sky, leaves appear green because they reflect more green light.",
+  "error": ""
+ },
+ {
+  "at": 102,
+  "asked": "open the text editor",
+  "ok": true,
+  "first": 60.1,
+  "all": 60.1,
+  "said": "I couldn't finish that (Open Text Editor): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 164,
+  "asked": "set a timer for 5 minutes",
+  "ok": true,
+  "first": 60.2,
+  "all": 60.2,
+  "said": "I couldn't finish that (Set a timer that goes off in 5 minutes): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 225,
+  "asked": "remind me tomorrow at 9am to call Sam",
+  "ok": true,
+  "first": 60.2,
+  "all": 60.2,
+  "said": "I couldn't finish that (Remind you to call Sam tomorrow at 9am): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 286,
+  "asked": "write a short email to a customer saying their order is two days late",
+  "ok": false,
+  "first": 60.2,
+  "all": 60.3,
+  "said": "I couldn't finish that (Write an email to a customer): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 287,
+  "asked": "remember that my dog is called Biscuit",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Got it. I'll remember: my dog is called Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 288,
+  "asked": "what is my dog's name?",
+  "ok": false,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I don't know your dog's name yet. Tell me (for example “my dog's name is …”) and I'll remember it.",
+  "error": ""
+ },
+ {
+  "at": 349,
+  "asked": "set the volume to 30",
+  "ok": true,
+  "first": 60.1,
+  "all": 60.2,
+  "said": "I couldn't finish that (Set the volume to 30%): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 350,
+  "asked": "what is on my screen?",
+  "ok": true,
+  "first": 0.1,
+  "all": 0.1,
+  "said": "I can't see your screen right now: No active window found.",
+  "error": ""
+ },
+ {
+  "at": 412,
+  "asked": "make a note that says buy milk",
+  "ok": true,
+  "first": 60.3,
+  "all": 60.3,
+  "said": "I couldn't finish that (Make a note: “buy milk”): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 473,
+  "asked": "take a screenshot",
+  "ok": true,
+  "first": 60.2,
+  "all": 60.2,
+  "said": "I couldn't finish that (Take a screenshot): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 534,
+  "asked": "open youtube.com",
+  "ok": true,
+  "first": 60.2,
+  "all": 60.2,
+  "said": "I couldn't finish that (Open youtube.com): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 596,
+  "asked": "turn on dark mode",
+  "ok": true,
+  "first": 60.2,
+  "all": 60.2,
+  "said": "I couldn't finish that (Turn on dark mode): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 687,
+  "asked": "show me how to connect to wifi",
+  "ok": false,
+  "first": 0.1,
+  "all": null,
+  "said": "**How to connect to Wi-Fi**\n\n1. Click the Wi-Fi icon in the top-right of your screen.\n2. Pick your network from the list, then type its password if it asks.\n",
+  "error": "not finished after 90 s"
+ },
+ {
+  "at": 688,
+  "asked": "give me three ideas for a team lunch",
+  "ok": false,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "",
+  "error": ""
+ },
+ {
+  "at": 693,
+  "asked": "thanks",
+  "ok": false,
+  "first": 0.0,
+  "all": 4.0,
+  "said": "How about a backyard烧烤 party, a silent film night with snacks, or a picnic at a local park?",
+  "error": "Still working on the last one. Press Stop first."
+ },
+ {
+  "asked": "(still running at the end)",
+  "ok": true,
+  "said": "None"
+ }
+]
