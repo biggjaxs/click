@@ -4,10 +4,12 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
-## Linux version, first draft (Dec 23, night; branch `feature/linux`, NOT run on Linux yet)
+## Linux version, first draft (Dec 23, night; branch `feature/linux`; GitHub's Linux computer installs, starts and uninstalls it, no person has tried it)
 - [x] `linsys.py` (same names as `winsys.py`, so Windows and Linux share `winskills.py`), `platforms/linux.py` (window list, X11), shortcuts,
       clipboard, dictation, volume, media keys, screenshots, password keyring (`winvault.keyring`), Ollama without an admin password (checksum checked).
-- [x] Installer `.deb` (Ubuntu 22.04+, Debian 12+, Mint 21+) and `build-linux.yml` (can't publish).
+- [x] Installer `.deb` (Ubuntu 22.04+, Debian 12+, Mint 21+) and `build-linux.yml` (public pre-release `linux-N`).
+- [x] M-series Mac build: branch `feature/apple-silicon`, pre-release `apple-N`; the updater picks the file for each Mac's chip.
+      Not on the site until the owner has tried it on the new Mac mini (Christmas).
 - Limits: on Wayland, Linux hides other windows from apps: no shortcuts, no screen reading, and dictation hands you the words to paste.
   Clipboard history is off when Linux won't say which app it came from. No password-box check like on Mac and Windows.
 

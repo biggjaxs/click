@@ -150,7 +150,7 @@ def _what_x_says(p) -> str:
 def test_linux_windows_and_closing():
     from companion.platforms.linux import LinuxPlatform
 
-    p = subprocess.Popen(["xterm", "-T", "Roxxe test window"])
+    p = subprocess.Popen(["xterm", "-T", "Roxxe test window", "-e", "sleep", "60"])
     try:
         pf, w = LinuxPlatform(), None
         for _ in range(40):
