@@ -542,3 +542,30 @@ def install_ollama(download, note) -> None:
         new.rename(home)
 
 
+_idle = None
+
+
+def idle_seconds() -> float:
+    """How long since the last mouse or keyboard input (0 when this desktop doesn't tell)."""
+    global _idle
+    import ctypes
+
+    if wayland() or not os.environ.get("DISPLAY"):
+        return 0.0
+
+    class Info(ctypes.Structure):
+        _fields_ = [("window", ctypes.c_ulong), ("state", ctypes.c_int), ("kind", ctypes.c_int), ("til", ctypes.c_ulong),
+                    ("idle", ctypes.c_ulong), ("mask", ctypes.c_ulong)]
+
+    if _idle is None:
+        x, xss = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXss.so.1")
+        x.XOpenDisplay.restype = ctypes.c_void_p
+        x.XDefaultRootWindow.restype = ctypes.c_ulong
+        x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        xss.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(Info)]
+        d = x.XOpenDisplay(None)
+        if not d:
+            return 0.0
+        _idle = (xss, d, x.XDefaultRootWindow(d))
+    i = Info()
+    return i.idle / 1000 if _idle[0].XScreenSaverQueryInfo(_idle[1], _idle[2], ctypes.byref(i)) else 0.0

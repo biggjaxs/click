@@ -64,6 +64,25 @@ def picture(file: Path) -> None:
         print("no picture:", exc)
 
 
+def busy(pid: int, seconds: float = 20) -> dict:
+    """How much of the processor Roxxe uses while nobody asks it anything (100% = one whole core), and its memory."""
+    import psutil
+
+    me = psutil.Process(pid)
+    ps = [me, *me.children(recursive=True)]
+    for q in ps:
+        q.cpu_percent()
+    time.sleep(seconds)
+    rows = []
+    for q in ps:
+        try:
+            rows.append((round(q.cpu_percent(), 1), round(q.memory_info().rss / 1e6), q.name()))
+        except psutil.Error:
+            pass
+    return {"asked": "(resting: % of a core, MB)", "ok": sum(r[0] for r in rows) < 25, "all": round(sum(r[0] for r in rows), 1),
+            "said": str(sorted(rows, reverse=True)[:8])}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", required=True)
@@ -121,6 +140,7 @@ def main() -> int:
         note({"asked": "(start)", "ok": bool(url), "all": round(time.time() - t0, 1), "said": url or f"never ready, exit code {p.poll()}"})
         if url:
             asyncio.run(talk())
+            note(busy(p.pid))
     except Exception as exc:  # noqa: BLE001
         note({"asked": "(test)", "ok": False, "said": f"{exc.__class__.__name__}: {exc}"})
     finally:

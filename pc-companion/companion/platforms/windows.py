@@ -157,6 +157,10 @@ class WindowsPlatform(Platform):
             pass
 
     def exclude_from_capture(self, widget) -> None:
+        import os
+
+        if os.environ.get("CLICK_CI_REALSTART"):
+            return  # the build's own check takes pictures of Roxxe
         try:
             user32.SetWindowDisplayAffinity(wt.HWND(int(widget.winId())), WDA_EXCLUDEFROMCAPTURE)
         except Exception:  # noqa: BLE001 - Windows 10 before 2004

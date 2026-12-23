@@ -47,17 +47,16 @@ class SuggestionCard(QWidget):
         self.queue: list = []  # cards waiting their turn
         self.setFixedWidth(self.WIDTH)
         root = QVBoxLayout(self)
-        root.setContentsMargins(18, 14, 14, 12)
-        root.setSpacing(10)
+        root.setContentsMargins(26, 24, 20, 24)  # (8 of it is room for the shadow)
+        root.setSpacing(14)
         top = QHBoxLayout()
         top.setSpacing(10)
         self.icon = QLabel()  # a small accent dot (no emojis: they look cheesy)
-        self.icon.setFixedSize(10, 10)
-        self.icon.setStyleSheet(f"background:{self.accent.name()}; border-radius:5px; margin-top:6px;")
-        self.icon.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
+        self.icon.setFixedSize(8, 14)
+        self.icon.setStyleSheet(f"background:{self.accent.name()}; border-radius:4px; margin-top:6px;")
         self.text = QLabel()
         self.text.setWordWrap(True)
-        self.text.setFixedWidth(self.WIDTH - 18 - 14 - 28 - 22 - 20)  # so long text wraps onto more lines
+        self.text.setFixedWidth(self.WIDTH - 26 - 20 - 8 - 22 - 20)  # so long text wraps onto more lines
         self.text.setStyleSheet("color: rgba(255,255,255,0.95); font-size: 13px; line-height: 1.35;")
         close = QPushButton("✕")
         close.setCursor(Qt.PointingHandCursor)
@@ -65,13 +64,13 @@ class SuggestionCard(QWidget):
         close.setStyleSheet("QPushButton { color: rgba(255,255,255,0.55); background: transparent; border: none;"
                             " font-size: 12px; } QPushButton:hover { color: white; }")
         close.clicked.connect(lambda: self._close(False))
-        top.addWidget(self.icon)
-        top.addWidget(self.text, 1)
+        top.addWidget(self.icon, 0, Qt.AlignTop)
+        top.addWidget(self.text, 1, Qt.AlignTop)
         top.addWidget(close, 0, Qt.AlignTop)
         root.addLayout(top)
         row = QHBoxLayout()
         row.setSpacing(8)
-        row.addSpacing(38)
+        row.addSpacing(18)  # the buttons start where the words start (after the dot and its gap)
         self.go = QPushButton()
         self.go.setCursor(Qt.PointingHandCursor)
         self.go.clicked.connect(lambda: self._close(True))
@@ -92,28 +91,22 @@ class SuggestionCard(QWidget):
 
     def _style_go(self) -> None:
         a = self.accent.name()
-        self.go.setStyleSheet(f"QPushButton {{ color: white; background: qlineargradient(x1:0, y1:0, x2:1, y2:1, "
-                              f"stop:0 {a}, stop:1 #22d3ee); border: none; border-radius: 9px; padding: 6px 14px; "
-                              f"font-size: 12px; font-weight: 600; }} QPushButton:hover {{ background: {a}; }}")
+        self.go.setStyleSheet(f"QPushButton {{ color: white; background: {a}; border: none; border-radius: 9px; padding: 6px 14px; "
+                              f"font-size: 12px; font-weight: 600; }} QPushButton:hover {{ background: {self.accent.lighter(112).name()}; }}")
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        r = self.rect().adjusted(6, 6, -6, -6)
+        r = self.rect().adjusted(8, 8, -8, -8)
         for i in range(6):  # a soft shadow, painted here: an effect on the whole window made it flicker on Windows
             around = QPainterPath()
             around.addRoundedRect(r.adjusted(-i, -i + 1, i, i), 18 + i, 18 + i)
             p.fillPath(around, QColor(0, 0, 0, 16))
         path = QPainterPath()
         path.addRoundedRect(r, 18, 18)
-        p.fillPath(path, QColor(24, 24, 32, 236))
-        edge = QColor(self.accent)
-        edge.setAlpha(120)
-        p.setPen(edge)
+        p.fillPath(path, QColor(28, 28, 32))  # solid: easy to read over anything
+        p.setPen(QColor(255, 255, 255, 26))
         p.drawPath(path)
-        glow = QColor(self.accent)
-        glow.setAlpha(70)
-        p.fillRect(QRect(r.left() + 14, r.top(), r.width() - 28, 2), glow)  # a soft accent line across the top
         p.end()
 
     # ---- showing ------------------------------------------------------------------------------------------------

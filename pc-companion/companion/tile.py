@@ -577,6 +577,16 @@ class Tile(QWidget):
         self._fade(0.0, 1.0)
         if sys.platform == "darwin":
             _mac_round_and_float(self, self.pinned)
+        self._title_colour()
+
+    def _title_colour(self) -> None:
+        if sys.platform == "win32":
+            try:
+                from .winsys import title_bar
+
+                title_bar(int(self.winId()), self.web.page().backgroundColor().name())
+            except Exception:  # noqa: BLE001 - only looks
+                pass
 
     def toggle_pin(self):
         self.pinned = not self.pinned
@@ -642,6 +652,7 @@ class Tile(QWidget):
                 self.web.page().setBackgroundColor(QColor(hex_))
                 try:
                     self._bg_file and self._bg_file.write_text(hex_)
+                    self._title_colour()
                 except OSError:
                     pass
         try:

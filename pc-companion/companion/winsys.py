@@ -495,3 +495,29 @@ def fix_output() -> None:
         f = open(path, "a", encoding="utf-8", buffering=1)  # noqa: SIM115 - open for the life of the app
         sys.stdout = sys.stdout or f
         sys.stderr = sys.stderr or f
+
+
+def idle_seconds() -> float:
+    """How long since the last mouse or keyboard input."""
+    import ctypes
+
+    class Info(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_uint), ("time", ctypes.c_uint)]
+
+    i = Info(ctypes.sizeof(Info), 0)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(i)):
+        return 0.0
+    return ((ctypes.windll.kernel32.GetTickCount() - i.time) & 0xFFFFFFFF) / 1000
+
+
+def title_bar(hwnd: int, color: str) -> None:
+    """The window's top strip in Roxxe's own colour, so it looks like one piece (like on a Mac)."""
+    import ctypes
+
+    r, g, b = (int(color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    dark = ctypes.c_int(int(r * 0.3 + g * 0.59 + b * 0.11 < 128))
+    strip = ctypes.c_int(r | g << 8 | b << 16)
+    dwm = ctypes.windll.dwmapi.DwmSetWindowAttribute
+    dwm(ctypes.c_void_p(hwnd), 20, ctypes.byref(dark), 4)   # light or dark buttons (Windows 10 and 11)
+    for what in (34, 35):                                   # edge and strip (Windows 11; older ones ignore it)
+        dwm(ctypes.c_void_p(hwnd), what, ctypes.byref(strip), 4)

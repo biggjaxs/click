@@ -93,6 +93,13 @@ def battery() -> tuple[int, bool] | None:
 
 def idle_seconds() -> float:
     """How long since the last mouse/keyboard input (no permission needed)."""
+    if sys.platform != "darwin":
+        try:
+            from .pcsys import system
+
+            return system.idle_seconds()
+        except Exception:  # noqa: BLE001 - can't tell: somebody's there
+            return 0.0
     try:
         import Quartz
 
