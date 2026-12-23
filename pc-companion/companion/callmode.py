@@ -44,8 +44,16 @@ def set_speed(pct: int) -> None:
     _speed = int(pct)
 
 
+_slow_pc = False  # an older computer: always like this (inference.measure_speed)
+
+
+def set_slow_pc(on: bool) -> None:
+    global _slow_pc
+    _slow_pc = bool(on)
+
+
 def slow() -> bool:
-    return _speed < SLOW_LIMIT
+    return _slow_pc or _speed < SLOW_LIMIT
 
 
 def set_hot(on: bool) -> None:

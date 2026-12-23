@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import logging
+import time
 from typing import Awaitable, Callable
 
 import httpx
@@ -14,6 +15,9 @@ import httpx
 from . import callmode
 
 log = logging.getLogger("click.inference")
+_WORDS = ("paper river table green window letter summer market train garden music bottle winter school doctor kitchen "
+          "mountain coffee ticket yellow office bridge picture island basket camera engine flower hammer jacket").split()
+SLOW_PC = 80.0  # pieces a second; the owner's 2018 MacBook reads about 120
 SMART_NEEDS_GB = 9.0  # the 9B takes about 7 GB: leave room, so the Mac never has to squeeze
 
 
@@ -26,6 +30,7 @@ def free_gb() -> float:
         return 99.0
 
 
+POLITE_S = 30  # background downloads wait until nobody has asked anything for this long
 KEEP_ALIVE = "45m"  # rest.py unloads unused models sooner; this is only the backstop if Roxxe itself stops
 def _physical_cores() -> int:
     """The AI engine runs fastest with one thread per REAL core. Intel chips report twice as many
@@ -188,8 +193,45 @@ class Inference:
         return smart if smart in getattr(self, "_installed", set()) or \
             smart.removesuffix(":latest") in getattr(self, "_installed", set()) else None
 
+    # ---- how quick is this computer? ---------------------------------------------------------------------------------
+    def measure_speed(self) -> None:
+        """How many pieces of text a second the everyday model reads here. Fresh text each time (what it remembers from before
+        would look a hundred times quicker), the best of three (other programs slow it down). Blocking: run in a thread."""
+        import random
+
+        best = 0.0
+        for _ in range(3):
+            words = " ".join(random.choice(_WORDS) for _ in range(160))
+            try:
+                d = httpx.post(f"{self.url}/api/generate", timeout=120, json={
+                    "model": self.models["chat"], "prompt": words, "stream": False, "keep_alive": KEEP_ALIVE,
+                    "options": {"num_predict": 1, "num_ctx": self.num_ctx, "num_thread": THREADS}}).json()
+                best = max(best, (d.get("prompt_eval_count") or 0) / max(1e-6, (d.get("prompt_eval_duration") or 0) / 1e9))
+            except Exception:  # noqa: BLE001
+                return
+            if best >= SLOW_PC:
+                break
+        if best:
+            self.settings.set("read_speed", {"model": self.models["chat"], "per_s": round(best, 1)})
+            log.info("this computer reads %.0f pieces a second%s", best, ": one small brain does everything" if self.slow_pc() else "")
+        callmode.set_slow_pc(self.slow_pc())
+
+    def speed(self) -> float | None:
+        s = self.settings.get("read_speed") or {}
+        return s.get("per_s") if s.get("model") == self.models["chat"] else None
+
+    def slow_pc(self) -> bool:
+        """An older laptop without a graphics card: one small brain does everything, or people wait half a minute."""
+        return self.models.get("image_device") == "cpu" and (self.speed() or SLOW_PC) < SLOW_PC
+
+    def has(self, which: str) -> bool:
+        m, inst = self.models.get(which), getattr(self, "_installed", set())
+        return not m or m == self.models["chat"] or m in inst or m.removesuffix(":latest") in inst or f"{m}:latest" in inst
+
     def medium_model(self) -> str | None:
         """The mid-size model for facts and puzzles, once it's downloaded (else None: the fast model answers)."""
+        if self.slow_pc():
+            return None
         m = self.models.get("medium")
         inst = getattr(self, "_installed", set())
         if not m or m == self.models["chat"]:
@@ -208,8 +250,21 @@ class Inference:
         except Exception:  # noqa: BLE001
             pass
 
-    def download_smart(self, progress=lambda pct: None, which: str = "smart") -> bool:
-        """Get the smart (or medium) model once, quietly in the background. Blocking: run in a thread."""
+    def download_smart(self, progress=lambda pct: None, which: str = "smart", polite: bool = False) -> bool:
+        """Get the smart (or medium) model once, quietly in the background. Blocking: run in a thread. polite: it stops while
+        somebody is using Roxxe and carries on (where it was) once they haven't asked anything for half a minute."""
+        from . import rest
+
+        while polite:
+            while rest.idle_s() < POLITE_S:
+                time.sleep(2)
+            done = self._download(progress, which, lambda: rest.idle_s() < POLITE_S)
+            if done is not None:
+                return done
+        return bool(self._download(progress, which, lambda: False))
+
+    def _download(self, progress, which: str, busy) -> bool | None:
+        """None: it stepped aside."""
         smart = self.models.get(which)
         if not smart or smart == self.models["chat"]:
             return False
@@ -222,6 +277,8 @@ class Inference:
                 for line in r.iter_lines():
                     if not line.strip():
                         continue
+                    if busy():
+                        return None
                     d = json.loads(line)
                     if d.get("total") and d.get("completed"):
                         pct = int(d["completed"] * 100 / d["total"])
@@ -345,6 +402,9 @@ class Inference:
                 r = await client.post(f"{self.url}/api/chat", json=body)
         except httpx.ConnectError as exc:
             raise InferenceError("Ollama isn't running on this computer.") from exc
+        if r.status_code == 404:
+            raise InferenceError("Roxxe is still getting the part of its brain that looks at pictures. It downloads by itself while you're "
+                                 "not using Roxxe. Try again a little later.")
         if r.status_code != 200:
             raise InferenceError(f"The vision model returned an error: {r.text[:300]}")
         return {"text": r.json().get("message", {}).get("content", ""), "model": model}

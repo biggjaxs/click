@@ -35,6 +35,7 @@ Source: "..\..\dist\Roxxe\*"; DestDir: "{app}"; Flags: ignoreversion recursesubd
 [InstallDelete]
 ; an update starts clean, so no file of an older version is left behind (your chats and memory live elsewhere)
 Type: filesandordirs; Name: "{app}\_internal"
+Type: filesandordirs; Name: "{app}\ai"
 
 [Icons]
 Name: "{userprograms}\Roxxe"; Filename: "{app}\Roxxe.exe"
@@ -46,6 +47,8 @@ Name: "desktop"; Description: "Put Roxxe on the desktop"
 [UninstallRun]
 ; close Roxxe first, or Windows can't delete the files it's using (not /T: Roxxe itself may have started this uninstaller)
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM Roxxe.exe"; Flags: runhidden; RunOnceId: "CloseRoxxe"
+
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM RoxxeBrain.exe"; Flags: runhidden; RunOnceId: "CloseBrain"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
@@ -64,6 +67,7 @@ var
 begin
   if Relaunch then Sleep(5000);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Roxxe.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM RoxxeBrain.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(1000);
   Result := '';
 end;

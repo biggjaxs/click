@@ -1329,7 +1329,7 @@ html body.tile .sidebar { position: fixed !important; inset: 0 auto 0 0 !importa
   padding-top: calc(var(--bar-h) + var(--s2)) !important; transform: translateX(-100%) !important; transition: transform .25s var(--ease) !important; }
 html body.tile .sidebar.open { transform: none !important; box-shadow: var(--float) !important; }
 html body.tile .main { padding-top: var(--bar-h); }
-@media (min-width: 860px) {
+@media (min-width: 700px) {
   html body.tile .sidebar { transform: none !important; box-shadow: none !important; }
   html body.tile .main { margin-left: var(--side-w); }
   html body.tile .sidebar #close-sidebar { display: none !important; }
@@ -2390,7 +2390,7 @@ html body .chat-row-actions .icon-btn { width: 30px !important; height: 30px !im
 .doc-links { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
 .muted { color: var(--muted); }
 /* on a wide chat window the side menu stays open: every page opens beside it, never underneath it */
-@media (min-width: 860px) { html body.tile .panel, html body.tile .panel.wide { left: var(--side-w) !important; } }
+@media (min-width: 700px) { html body.tile .panel, html body.tile .panel.wide { left: var(--side-w) !important; } }
 /* plain, crisp page titles and plain backgrounds (no colour fade on titles, no grain or grid behind pages) */
 html body .panel-head h2, html body.tile .panel-head h2 { background: none !important; -webkit-text-fill-color: currentColor !important; color: var(--text) !important; font-weight: 600 !important; }
 html body .main::after, html body .panel-body::after { display: none !important; }
@@ -2743,3 +2743,5 @@ html body .seat-card .link-btn { margin-top: 0; align-self: center; }
 .ask-choice.danger b { color: #d6453d; }
 .ask-row { display: flex; justify-content: flex-end; margin-top: 14px; }
 .new-seat { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; font-variant-numeric: tabular-nums; }
+/* a smaller window keeps the side menu, a bit narrower, instead of hiding it */
+@media (min-width: 700px) and (max-width: 940px) { html body.tile { --side-w: 224px; } }

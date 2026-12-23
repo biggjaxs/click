@@ -131,22 +131,10 @@ class SetupWorker(QObject):
         else:
             raise RuntimeError("Install Ollama from https://ollama.com, then reopen Roxxe.")
 
-    def _start_ollama(self) -> None:
-        if sys.platform == "darwin":
-            for app in (Path("/Applications/Ollama.app"), Path.home() / "Applications" / "Ollama.app"):
-                if app.exists():
-                    subprocess.run(["open", "-ga", str(app)], check=False)
-                    return
-        exe = shutil.which("ollama")
-        if not exe and sys.platform == "win32":  # just installed: this Roxxe doesn't know the new path yet
-            p = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
-            exe = str(p) if p.exists() else None
-        if sys.platform == "linux":
-            from . import linsys
+    def _start_ollama(self) -> bool:
+        from . import aiengine
 
-            exe = linsys.ollama_exe()
-        if exe:
-            subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return aiengine.start(self.url)
 
     def _installed(self) -> set[str]:
         try:
@@ -180,8 +168,8 @@ class SetupWorker(QObject):
             self.step.emit("engine", "AI engine (Ollama)", "active")
             version = self._up()
             if not version:
-                self._start_ollama()
-                version = self._wait_up(15)
+                there = self._start_ollama()
+                version = self._wait_up(90 if there and sys.platform != "darwin" else 15)  # (Windows checks new programs first)
             if not version:
                 self._install_ollama()
                 version = self._wait_up(180)

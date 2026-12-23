@@ -56,6 +56,9 @@ class App:
         self.platform = get_platform()
         self.hardware = detect()
         self.models = pick_models(self.hardware, self.settings)
+        from . import aiengine
+
+        aiengine.pick_url(self.settings, self.hardware)  # before anything talks to the AI
         log.info("Hardware: %s -> models %s", self.hardware, self.models)
         self.paused = False
         self.bridge = Bridge()
@@ -77,6 +80,9 @@ class App:
         self.files = FileService(self.settings)
         self.inference = Inference(self.settings, self.models)
         from . import rest
+        from . import callmode as _cm
+
+        _cm.set_slow_pc(self.inference.slow_pc())  # as measured last time
         rest.attach(self.inference)  # Roxxe rests (frees memory) when nobody uses it, and wakes when you come back
         from .engine import EngineManager
 
@@ -319,7 +325,17 @@ class App:
 
         # The welcome shows the first time and once after each update (menu bar > Show the welcome again
         # brings it back any time). Otherwise Roxxe opens straight to the orb and Ask box.
-        def go():
+        def go(until: float = 0.0):
+            # after the computer starts, the AI engine may still be starting (or nothing started it): wait for it, or Roxxe
+            # thought its AI was missing and went back to setup
+            if self.settings.get("setup_done") and not self.selftest:
+                from . import aiengine
+
+                url = self.settings["ollama_url"]
+                if not aiengine.up(url, 0.5) and (not until or time.time() < until):
+                    if until or aiengine.start(url):
+                        QTimer.singleShot(400, lambda: go(until or time.time() + 60))
+                        return
             if self.settings.get("welcome_version") != __version__ or not self.settings.get("setup_done") \
                     or not self._models_present():
                 self._onboard()
@@ -878,19 +894,24 @@ class App:
             asyncio.run_coroutine_threadsafe(self.inference.warm_up(), self.server.loop)
 
     def _maybe_get_medium(self) -> None:
-        """The mid-size model (facts, puzzles) downloads quietly once; Roxxe works normally meanwhile."""
+        """The rest of Roxxe's brains (facts and puzzles, then pictures) download quietly once. Roxxe works meanwhile, and the
+        downloads step aside while somebody is using it. A slow computer never gets the mid-size one: it would keep people waiting."""
         inf = self.inference
-        med = self.models.get("medium")
-        if self.selftest or not med or med == self.models["chat"] or inf.medium_model() \
-                or getattr(self, "_medium_downloading", False):
+        if self.selftest or getattr(self, "_medium_downloading", False):
             return
         self._medium_downloading = True
 
         def work():
-            ok = inf.download_smart(lambda pct: None, which="medium")
-            self._medium_downloading = False
-            if ok and self.server.loop:
-                asyncio.run_coroutine_threadsafe(inf.warm_up(), self.server.loop)
+            try:
+                if not inf.speed() or inf.slow_pc():  # (a slow one is measured again each time: it may just have been busy)
+                    inf.measure_speed()
+                for which in ("medium", "vision"):
+                    if inf.has(which) or which == "medium" and inf.slow_pc():
+                        continue
+                    if inf.download_smart(which=which, polite=True) and which == "medium" and self.server.loop:
+                        asyncio.run_coroutine_threadsafe(inf.warm_up(), self.server.loop)
+            finally:
+                self._medium_downloading = False
 
         threading.Thread(target=work, name="click-medium-download", daemon=True).start()
 
@@ -947,7 +968,7 @@ class App:
             self.onboarding.set_setup_done(ok)
 
         def start():
-            models = list(dict.fromkeys([self.models["chat"], self.models["vision"]]))
+            models = [self.models["chat"]]  # enough to start; the others follow by themselves (_maybe_get_extras)
             view.cont.hide()
             view.title.setText("Setting up Roxxe")
             view.sub.setText("This happens once. Roxxe downloads its AI so everything runs privately on this computer.")
@@ -1148,7 +1169,7 @@ class App:
                 self._finish_setup()
 
         view.cont.hide()
-        models = list(dict.fromkeys([self.models["chat"], self.models["vision"]]))
+        models = [self.models["chat"]]
         self._setup_thread = run_setup(view, self.settings["ollama_url"], models, done)
 
     def _activated(self, state) -> None:
@@ -1263,7 +1284,11 @@ class App:
     def _show_message(self, text: str):
         from PySide6.QtWidgets import QSystemTrayIcon
 
-        self.tray.icon.showMessage("Roxxe", text, QSystemTrayIcon.Information, 6000)
+        if sys.platform == "darwin":
+            self.tray.icon.showMessage("Roxxe", text, QSystemTrayIcon.Information, 6000)
+        elif (text, time.time() // 20) != getattr(self, "_last_balloon", None):  # the same words twice in a row: once
+            self._last_balloon = (text, time.time() // 20)
+            self.tray.icon.showMessage("Roxxe", text, self.tray.icon.icon(), 6000)  # Roxxe's own icon, not a blue "i"
 
     def news_cmd(self, text: str) -> None:
         """Menu bar > News alerts: pass it to the brain (it answers with a notification)."""
@@ -1583,7 +1608,8 @@ class App:
             self.bubble.come_out()
         self._suggestion_card().show_offer(offer, self.bubble.home_geometry() if self.bubble else None)
         if offer["kind"] in ("battery", "meeting"):
-            self.notify(offer["say"])  # also in Notification Center, for the ones that can't wait
+            if sys.platform == "darwin":  # (on Windows and Linux both pop up on top of each other)
+                self.notify(offer["say"])  # also in Notification Center, for the ones that can't wait
 
     def _suggestion_card(self):
         if getattr(self, "_card", None) is None:
@@ -1603,7 +1629,10 @@ class App:
                 self.ask.ask_shown(self.bubble, "undo that")  # a small thing Roxxe did by itself: put it back
             return
         if str(offer.get("url", "")).startswith("https://"):  # a news alert: open the story in Safari
-            subprocess.run(["open", offer["url"]], capture_output=True)
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+
+            QDesktopServices.openUrl(QUrl(offer["url"]))  # (the default browser, on every kind of computer)
             return
         self.brain.accepted(offer) if offer.get("kind") else None
         q = offer.get("question")
@@ -1840,6 +1869,12 @@ class App:
         self.bridge.ghostHide.emit()
         if self.hub:
             self.hub.stop()
+        try:
+            from . import aiengine
+
+            aiengine.stop()
+        except Exception:  # noqa: BLE001
+            log.debug("closing the AI engine", exc_info=True)
         self.qt.quit()
 
     # ---- request handlers (called by the server; "blocking" ones run in a worker thread) ---------------------

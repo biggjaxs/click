@@ -13,7 +13,7 @@ import re
 
 from PySide6.QtCore import QEasingCurve, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath
-from PySide6.QtWidgets import (QApplication, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
+from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
 ICONS = {"battery": "\U0001F50B", "battery_care": "\U0001F50B", "meeting": "\U0001F4C5", "break": "\U0001F9D8",
@@ -85,11 +85,6 @@ class SuggestionCard(QWidget):
         row.addWidget(self.later)
         row.addStretch(1)
         root.addLayout(row)
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(36)
-        shadow.setOffset(0, 10)
-        shadow.setColor(QColor(0, 0, 0, 110))
-        self.setGraphicsEffect(shadow)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._maybe_away)
@@ -105,6 +100,10 @@ class SuggestionCard(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         r = self.rect().adjusted(6, 6, -6, -6)
+        for i in range(6):  # a soft shadow, painted here: an effect on the whole window made it flicker on Windows
+            around = QPainterPath()
+            around.addRoundedRect(r.adjusted(-i, -i + 1, i, i), 18 + i, 18 + i)
+            p.fillPath(around, QColor(0, 0, 0, 16))
         path = QPainterPath()
         path.addRoundedRect(r, 18, 18)
         p.fillPath(path, QColor(24, 24, 32, 236))
@@ -192,7 +191,7 @@ class SuggestionCard(QWidget):
         self._timer.stop()
         to = self.pos() + QPoint(18, 0)
         self._animate(to, 0.0, 260, QEasingCurve.InCubic)
-        QTimer.singleShot(280, self.hide)
+        QTimer.singleShot(280, lambda: self.hide() if self.offer is None else None)  # (a new card may have come in meanwhile)
         QTimer.singleShot(420, self._next)  # the next waiting card, if any
         if offer is None:
             return

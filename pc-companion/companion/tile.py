@@ -455,7 +455,8 @@ class Tile(QWidget):
         self._want_chat = False
         self.header = Header(self)  # floats over the page (made after the page so it sits on top)
         self.header.raise_()
-        self.resize(TILE_W + 80, TILE_H)
+        self._size_file = Path(profile_dir) / "window_size.txt" if profile_dir else None
+        self.resize(*self._first_size())
         self.place_top_right()
         # instant hover without cursor glitches: macOS only gives hover to the active window. When Roxxe is already the
         # app in front (you just clicked the orb or the Ask box) and the mouse moves onto this window, it becomes the
@@ -485,8 +486,31 @@ class Tile(QWidget):
         elif not inside:
             self._took_hover = False
 
+    def _first_size(self) -> tuple[int, int]:
+        """The size it had last time, or a comfortable one with room for the side menu, never bigger than the screen."""
+        geo = QApplication.primaryScreen().availableGeometry()
+        w, h = 1080, 760
+        try:
+            w, h = (int(x) for x in self._size_file.read_text().split())
+        except (AttributeError, OSError, ValueError):
+            pass
+        return max(380, min(w, geo.width() - 24)), max(420, min(h, geo.height() - 48))
+
+    def _keep_size(self) -> None:
+        if self._size_file and self.isVisible() and not (self.isMaximized() or self.isFullScreen()):
+            try:
+                self._size_file.write_text(f"{self.width()} {self.height()}")
+            except OSError:
+                pass
+
     def resizeEvent(self, e):
         super().resizeEvent(e)
+        if self.isVisible():
+            if not hasattr(self, "_size_timer"):
+                self._size_timer = QTimer(self)
+                self._size_timer.setSingleShot(True)
+                self._size_timer.timeout.connect(self._keep_size)
+            self._size_timer.start(600)
         self.header.setGeometry(0, 0, self.frame.width(), self.header.height())
         self.header.raise_()
 
