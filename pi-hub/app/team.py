@@ -206,6 +206,7 @@ def activate_seat(db, code: str, seat: dict, your_name: str = "", job_role: str 
 
 def leave(db) -> None:
     _save(db, {})
+    db.set_setting("business_mode", True)  # the next company needs its own seat code
     for k in ("hub", "hub_cache", "hub_seen", "hub_draft", "hub_caught_up"):  # the Team Hub goes with the company
         db.set_setting(k, None)
 

@@ -148,6 +148,42 @@ def quiz(points: list[str], n: int = 2) -> list[dict]:
     return out
 
 
+_QUIZ_ASK = re.compile(r"^\W*(?:(?:can|could|would) you |please |i (?:need|want) |help me )*(?:make|create|write|build|give me|do|generate|come up with|put together|quiz)?\s*(?:me |us |my team |the team |new hires )?(?:a |an |some |\d+ )?"
+                       r"(?:(?:short|quick|training|practice|little|new[- ]hire|employee|staff|team|company)\s+)*(?:quiz|test|quiz questions|test questions|questions)\s+(?:for (?:my |the |our |new )*(?:team|staff|hires?|employees?|crew|cashiers?|bakers?|people)\s+)?"
+                       r"(?:about|on|from|covering)\s+(?P<x>.{3,80}?)\s*[?.!]*$", re.I)
+
+
+def chat_quiz(db, text: str, viewer: str = "owner") -> str | None:
+    """"Make a quiz about our refund policy": questions made only from the company's own sentences, so an answer can't be
+    wrong (the small AI taught the refund rule backwards). None when it isn't about the company."""
+    m = _QUIZ_ASK.match(text or "") or re.match(r"^\W*(?:(?:can|could|would) you |please )*(?:quiz|test) (?:me|us|my team|the team|them) (?:on|about) (?P<x>.{3,80}?)\s*[?.!]*$", text or "", re.I)
+    if not m or re.search(r"\b(?:app|website|program|homework|chapter|textbook|this page|my notes|screen)\b", text, re.I):
+        return None
+    from . import companybrain, companyfind, rulebook
+
+    x = m.group("x")
+    ours = re.search(r"\b(?:our|we|us|company|shop|store|the rules?)\b", x, re.I)
+    known = companybrain.facts(db, viewer)
+    if re.search(r"\brules?\b", x, re.I):
+        points = [r["text"] for r in rulebook.rules(db)]
+    else:
+        sure, used = companyfind.find(known, "what is " + x, 5)
+        points = [f["text"] for f in used] if sure == "sure" or (ours and sure != "none") else []
+    points = [_sentence(p) for p in points]
+    qs = [q for q in [_blank(p) for p in points] + [_true_false(p) for p in points] if q][:6]
+    if not qs:
+        if not ours and not re.search(r"\b(?:training|hires?|staff|employees?|team)\b", text, re.I):
+            return None
+        return (f"I don't have anything from your company about {x} yet, and I won't guess: a wrong answer in training is worse than none. "
+                f"Tell me the facts first (\u201cremember for the company: ...\u201d), then ask me for the quiz again.")
+    out = [f"**Quiz: {x[:1].upper() + x[1:]}**\n"]
+    for i, q in enumerate(qs, 1):
+        out.append(f"{i}. {q['q']}\n" + "\n".join(f"   - {chr(65 + j)}. {o}" for j, o in enumerate(q["choices"])))
+    out.append("\n**Answers:** " + ", ".join(f"{i}. {chr(65 + q['answer'])}" for i, q in enumerate(qs, 1)))
+    out.append("\n*Made only from what your company told me.*")
+    return "\n".join(out)
+
+
 def _sentence(t: str) -> str:
     t = re.sub(r"\s+", " ", t).strip()
     t = t[:1].upper() + t[1:]

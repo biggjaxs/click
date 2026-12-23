@@ -31,6 +31,11 @@ BUILT_IN: list[tuple[str, str, list[dict]]] = [
         {"target": "New Note", "say": "Click here to start a new note."},
         {"say": "Type! The first line becomes the note's title. Notes saves automatically.", "wait_text": 9},
     ]),
+    (r"lock\s+(?:my\s+|the\s+|a\s+)?(?:mac|screen|computer|laptop|macbook)", "How to lock your screen", [
+        {"say": "Press Control + Command + Q together. Your screen locks right away.", "wait_text": 8},
+        {"say": "Or click the Apple menu in the top-left corner and choose Lock Screen.", "wait_text": 7},
+        {"say": "You can also just tell me: \u201clock my screen\u201d.", "wait_text": 4},
+    ]),
     (r"(?:take|make|capture)\s+(?:a\s+)?screen\s?shot", "How to take a screenshot", [
         {"say": "Press Shift + Command + 3 together to capture the whole screen.", "wait_text": 7},
         {"say": "Or press Shift + Command + 4 and drag a box to capture part of it.", "wait_text": 8},
@@ -131,6 +136,8 @@ def find(text: str) -> tuple[str, list[dict]] | None:
         return None
     task = (m.group("task") or m.group("task2") or "").strip()
     explicit = bool(m.group("task"))
+    if re.search(r"\b(?:spot|recogni[sz]e|avoid|identify|tell\s+if|know\s+if|phishing|scams?|deal\s+with|handle|respond\s+to)\b", task, re.I):
+        return None  # knowledge ("how do I spot a phishing email"), not clicks: answered in the chat
     if _OFF_COMPUTER.search(task) and not _COMPUTER.search(task):
         return None  # "i want to learn guitar": a chat answer, not a lesson on the screen
     if re.match(r"^\W*(?:i|im|i'm)\s+(?:want|wanna|need|would\s+like|'d\s+like)\b", text.strip(), re.I) \

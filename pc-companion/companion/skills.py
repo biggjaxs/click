@@ -114,6 +114,10 @@ LOW_RISK = {"focus", "undo", "listen", "call_alerts", "suggest_level"}  # nothin
 HIGH_RISK = {"send_message", "empty_trash", "organize_files", "move_duplicates"}  # always ask first, even with "Always allow"
 
 
+RUNS_CODE = (".command", ".sh", ".tool", ".terminal", ".scpt", ".scptd", ".applescript", ".workflow", ".pkg", ".mpkg",
+             ".app", ".jar", ".py", ".exe", ".bat", ".action", ".inetloc", ".fileloc")
+
+
 class SkillError(RuntimeError):
     pass
 
@@ -319,7 +323,10 @@ class Skills:
         summary = payload.get("summary") or " then ".join(describe(s) for s in plan)
         # one confirmation for the whole task, next to the orb (sending things always asks)
         hx, hy = self.app.ghost.home or (400, 300)
-        risk = "high" if any(s.get("skill") in HIGH_RISK for s in plan) else "change"
+        from .safety import risky_shortcut
+
+        risk = "high" if any(s.get("skill") in HIGH_RISK or (s.get("skill") == "keys" and risky_shortcut(s.get("keys")))
+                             for s in plan) else "change"
         if all(s.get("skill") in LOW_RISK or (s.get("skill") == "routine" and s.get("op") != "add") for s in plan):
             risk = None
         if risk == "change" and payload.get("preapproved"):
@@ -1073,6 +1080,9 @@ return out"""),
 
         name = "the Trash" if Path(path).name == ".Trash" else Path(path).name
         opener = ["open", path] if sys.platform == "darwin" else ["cmd", "/c", "start", "", path]
+        if path.lower().rstrip("/").endswith(RUNS_CODE):  # opening it would run it: show where it is instead
+            await asyncio.to_thread(subprocess.run, ["open", "-R", path], capture_output=True)
+            return f"found {name}, but it's a program, not a document. I showed you where it is: open it yourself only if you trust it"
         await asyncio.to_thread(subprocess.run, opener, capture_output=True)
         await asyncio.sleep(1.2)
         await self._point_at_front_window(f"Opened {name}")
@@ -1489,8 +1499,12 @@ end run""", match, names, "1" if step.get("all") else "0")
         if sys.platform != "darwin":
             raise SkillError("Shortcuts are Mac-only here.")
         from . import macinput
+        from .safety import is_blocked
 
         await asyncio.sleep(0.3)
+        aw = await asyncio.to_thread(self.app.platform.active_window)
+        if aw and is_blocked(aw.title, aw.app, self.app.settings.get("blocklist") or []):
+            raise SkillError("That app is on the private list (passwords, banking), so I don't press keys there.")
         await asyncio.to_thread(macinput.press, step["keys"])
         self.app.bridge.narrate.emit(describe(step))
         return describe(step).lower()

@@ -53,6 +53,18 @@ def is_on(db) -> bool:
     return bool(db.get_setting("business_mode", True))
 
 
+MANAGER_SWITCH = "Only a manager can turn business mode off."
+
+
+def may_switch_off(db) -> bool:
+    """Business mode off also means no seat code is asked for, so only a manager whose seat is active may do it."""
+    import os
+
+    from . import team
+    c = team.info(db)
+    return c.get("role") == "owner" and bool(c.get("seat_code") or os.environ.get("ROXXE_NO_SEAT"))
+
+
 def extras(db) -> dict:
     got = db.get_setting("extra_features", {}) or {}
     return {k: bool(got.get(k, True)) for k in HIDDEN}  # all on unless the owner switched one off
@@ -112,7 +124,11 @@ def gate(db, text: str) -> tuple[str, bool] | None:
             return (f"{name} is on. Turn it off any time in Settings \u2192 Extra features." if on else
                     f"{name} is off. Turn it back on any time in Settings \u2192 Extra features."), True
         if re.search(r"\bbusiness\s+mode\b", text, _I):
+            from . import team
+
             on = verb in ("on", "enable", "unhide")
+            if not on and team.info(db).get("role") == "employee":
+                return MANAGER_SWITCH, False
             db.set_setting("business_mode", on)
             return ("Business mode is on: Roxxe shows work features only. Personal ones are in Settings \u2192 Extra "
                     "features." if on else "Business mode is off: every Roxxe feature is back."), True

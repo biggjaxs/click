@@ -39,6 +39,7 @@ except OSError:
     _STOCK_PERSONALITY = ""
 from .memory import estimate_tokens
 from .pc_link import PcError
+from . import outside
 from .tools import ToolContext, execute_tool, select_tools, wrap_untrusted
 
 log = logging.getLogger("click.orchestrator")
@@ -793,7 +794,7 @@ class Orchestrator:
                     notes.append(f"[Attached image upload:{uid} '{row['filename']}' - I can't view images while "
                                  "the computer is offline]")
             else:
-                text = row["text_content"] or "(no readable text)"
+                text = outside.clean(row["text_content"] or "") or "(no readable text)"
                 notes.append(f"[Attached file upload:{uid} '{row['filename']}':\n{text[:12000]}\n]")
         return "\n".join(notes), image_ids
 
@@ -819,6 +820,7 @@ class Orchestrator:
         from . import dialect
 
         self._orig_text = text
+        self._own_text = False  # set when they gave their own words to rewrite, summarize or translate
         if not getattr(state, "nested", False):
             self._state = state  # long jobs (screen tasks) check this to stop when you press Stop
         if re.match(r"^\s*(?:yo+|ayo|hey+|sup|wass+up|whaddup|wsg|hello|hi+)?[,!\s]*(?:what'?s|whats|wats|wuts)\s+(?:good|up|poppin|"
@@ -826,6 +828,9 @@ class Orchestrator:
                     r"hbu|how\s+you\s+doin|how\s+u\s+doin)\s*[?!.]*$", text, re.I):
             text = "hi, how are you?"  # "yo what's good" is a greeting, not a question about food
         text = dialect.clean_command(text)  # "yo bet lowkey play some drake fr" -> "play some drake"
+        from .plainly import plainly
+
+        text = plainly(text, deps.db.get_setting("installed_apps", []) or [])  # "im done with excel close it" -> "close excel"
         from .steps import drop_send_it
 
         text = drop_send_it(text)  # "email Mr Lee ... and send it": one job, and you see the email first
@@ -833,6 +838,22 @@ class Orchestrator:
         from . import ailicense
 
         in_license = not incognito_key and ailicense.active(deps.db)  # an answer to the AI License course: never split
+        from . import safeguard
+
+        danger = None if getattr(state, "nested", False) else safeguard.look(self._orig_text)
+        if danger and in_license and danger[0] == "harmful":
+            danger = None  # the course asks about scams and private data: their answers mention them
+        if danger:
+            return await self._safe_reply(danger, self._orig_text, send, conversation_id, incognito_key)
+        if not in_license:
+            hidden = safeguard.secret(self._orig_text)
+            if hidden:
+                return await self._safe_reply(("secret", ""), hidden, send, conversation_id, incognito_key, safeguard.SECRET_SAID)
+            fixed = safeguard.limits(self._orig_text)
+            if not fixed and safeguard.did_you(self._orig_text):
+                fixed = self._what_i_did(conversation_id)
+            if fixed:
+                return await self._safe_reply(("limit", ""), self._orig_text, send, conversation_id, incognito_key, fixed)
         if not getattr(state, "nested", False) and not in_license:
             steps = think.split_steps(text)
             # several things, and at least one needs more than a quick command: do them one after another
@@ -925,8 +946,32 @@ class Orchestrator:
             from . import companybrain, workkit  # the company's own answers, the job toolkit, tools it builds, learning
 
             try:
-                quick = await companybrain.ask(self, self._orig_text or text, conversation_id)  # "what's our refund policy?"
-                if quick is None:
+                from . import plainly as _plainly, rulebook as _rb
+
+                own = _plainly.own_text(self._orig_text or text)  # "make this nicer: ...": change THEIR words, don't answer them
+                from . import business as _biz, lessons as _lessons
+
+                role = team.info(deps.db).get("role")
+                said = None if own else (_lessons.chat_quiz(deps.db, self._orig_text or text, "owner" if role == "owner" else "employee")
+                                         if role and _biz.is_on(deps.db) else None) or _rb.may_i(deps.db, self._orig_text or text) or _plainly.each(self._orig_text or text) or _plainly.rota(self._orig_text or text)
+                if own:
+                    text = own
+                    self._turn_text = text
+                    self._own_text = kit_used = True
+                    try:  # straight to the bigger model, with nothing about the company around it (it invented promises)
+                        done = (await self._wait_model(self._small_model(own, 40 + len(own) // 2, "medium"), 60) or "").strip()
+                        done = re.sub(r"^(?:message|text|translation|corrected text|new message|summary)\s*:\s*", "", done, flags=re.I).strip()
+                        done = re.sub(r'^["\u201c](.*)["\u201d]$', r"\1", done, flags=re.S).strip()
+                        if done:
+                            quick = Reply(done + ("\n\n*Give it a quick read before you send it.*" if "You polish" in own else ""))
+                    except Exception:  # noqa: BLE001 - the normal chat answers it instead
+                        log.info("own text", exc_info=True)
+                elif said:
+                    quick = Reply(said)
+                    quick.no_rules = True
+                else:
+                    quick = await companybrain.ask(self, self._orig_text or text, conversation_id)  # "what's our refund policy?"
+                if quick is None and not self._own_text:
                     kit = await workkit.route(self, self._orig_text or text, conversation_id, send)
                     if isinstance(kit, Reply):  # (a Reply is text too: check it first)
                         quick = kit
@@ -1333,6 +1378,11 @@ class Orchestrator:
             if trimmed != answer:  # a short answer that ran out of room mid-sentence: end on the last full sentence
                 answer = trimmed
                 final_text = trimmed
+            from .plainly import honest
+
+            true = honest(self._orig_text or text, answer, bool(tool_log["calls"]))
+            if true != answer:  # it said "Done" or "I'll text them", but nothing was done
+                answer = final_text = true
             if screen and screen.get("raw") and not direct:
                 grounded = ground_on_screen(answer, screen["raw"])  # no buttons or boxes that aren't really there
                 if grounded != answer:
@@ -3056,6 +3106,39 @@ class Orchestrator:
                      + f"\n\nSay \u201cmove the duplicates in {folder}\u201d and I'll put the extra copies in a "
                        "Duplicates folder (nothing gets deleted, and you can undo it).")
 
+    def _what_i_did(self, conv) -> str:
+        """"Did you send it?": from the record of what was really done, never the AI's guess."""
+        st = self.dialog.get(conv or 0)
+        if st is not None and st.last_summary:
+            tail = " It opened as a draft: it isn't sent until you press Send." if any(
+                p.get("skill") == "email_draft" for p in st.last_plan) else ""
+            return f"The last thing I did in this chat was: {st.last_summary}.{tail} I haven't done anything else since."
+        return "No. I haven't done anything on your Mac in this chat yet. Tell me what you'd like done and I'll ask before anything is sent."
+
+    async def _safe_reply(self, danger, text, send, conv, incognito_key, said=None) -> dict:
+        """Something harmful, or someone in danger (safeguard.py): a fixed, careful answer at once. Nothing is done on
+        the Mac, no AI is asked, and the manager's dashboard only ever counts the harmful kind, never a crisis."""
+        from . import safeguard, workkit
+
+        said = said or safeguard.answer(danger)
+        if incognito_key:
+            hist = self.incognito_sessions.setdefault(incognito_key, [])
+            hist += [{"role": "user", "content": text}, {"role": "assistant", "content": said}]
+            msg = None
+        else:
+            if not conv:
+                conv = self._new_conversation("A hard moment" if danger[0] in ("crisis", "emergency") else text)
+                await send({"type": "conversation", "id": conv})
+            self._save_message(conv, "user", text)
+            msg = self._save_message(conv, "assistant", said, {"source": "pc", "model": "Roxxe"})
+            if danger[0] == "harmful" and team.info(self.deps.db).get("role"):
+                workkit.flag(self.deps.db, "harmful")
+            elif danger[0] == "secret" and team.info(self.deps.db).get("role"):
+                workkit.flag(self.deps.db, "password")
+        await send({"type": "token", "text": said})
+        await send({"type": "done", "message_id": msg, "model": "Roxxe", "source": "pc", "conversation_id": conv, "ms": 0})
+        return {"conversation_id": conv, "answer": said}
+
     def _really_a_command(self, text: str) -> bool:
         """'help me start a dropshipping business' is a big goal, not 'open an app called A Dropshipping Business';
         'help me plan a birthday party' isn't 'play a song called a birthday party'. Only a plan that opens an app
@@ -4205,7 +4288,7 @@ class Orchestrator:
         sentence into steps (pronouns resolved from this conversation); anything it can't read goes to
         the AI planner; writing is composed by the AI; then Roxxe runs every step in one go."""
         deps = self.deps
-        if not (deps.link.connected and deps.permissions.enabled("input_actions")):
+        if getattr(self, "_own_text", False) or not (deps.link.connected and deps.permissions.enabled("input_actions")):
             return None
         st = self.dialog.setdefault(conversation_id or 0, language.DialogState())
         if screenops.names_a_box(text) or screenops.prefer(text):  # "type hello in the search box", "search youtube for X"
@@ -4787,6 +4870,8 @@ class Orchestrator:
         """The computer buddy's memory: 'what was that website I looked at Tuesday?', 'how much were those
         headphones?', 'what was I doing at 3 last Thursday?', 'where did I leave off on my business plan?'."""
         deps = self.deps
+        if getattr(self, "_own_text", False):
+            return None  # "summarize this: we sold 40 cakes last week": their words, not something seen on the screen
         n = deps.db.one("SELECT COUNT(*) AS n FROM screen_history")
         has_days = deps.db.one("SELECT COUNT(*) AS n FROM buddy_days")
         if not (n and n["n"]) and not (has_days and has_days["n"]):

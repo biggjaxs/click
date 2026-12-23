@@ -97,11 +97,18 @@ async def fetch_page(url: str, max_chars: int = 6000) -> dict:
         raise ValueError("Only http(s) web pages can be opened.")
     if not await asyncio.to_thread(_is_public_host, parsed.hostname):
         raise ValueError("For safety I only open public web pages, not addresses on your home network.")
-    async with httpx.AsyncClient(timeout=15, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
+    from . import outside
+
+    async def still_public(req):  # a public page can forward to an address inside the office: check every hop
+        if not await asyncio.to_thread(_is_public_host, req.url.host):
+            raise ValueError("For safety I only open public web pages, not addresses on your home network.")
+
+    async with httpx.AsyncClient(timeout=15, follow_redirects=True, headers={"User-Agent": USER_AGENT},
+                                 event_hooks={"request": [still_public]}) as client:
         r = await client.get(url)
         r.raise_for_status()
         ctype = r.headers.get("content-type", "")
         if "html" not in ctype and "text" not in ctype:
             raise ValueError(f"That page is not text ({ctype}).")
         text = html_to_text(r.text) if "html" in ctype else r.text
-    return {"url": str(r.url), "text": text[:max_chars], "truncated": len(text) > max_chars}
+    return {"url": str(r.url), "text": outside.clean(text[:max_chars]), "truncated": len(text) > max_chars}

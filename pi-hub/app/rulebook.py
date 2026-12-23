@@ -176,6 +176,32 @@ def _broken_by_rules(rs: list[dict], text: str) -> list[dict]:
     return out
 
 
+_MAY = re.compile(r"\b(?:can|could|may|should|do|am)\s+(?:i|we|they|you)\b|\b(?:is|would)\s+(?:it|that|this|a|an|\d+)\b|\ballowed\b|\bok(?:ay)?\s+(?:to|if)\b|\?\s*$|"
+                  r"\b(?:wants?|asking|asks|asked)\b", _I)
+_OFF = re.compile(r"\bdiscounts?\b|\b(?:%|percent)\s*(?:off)?|\bhalf[- ](?:off|price)\b|\boff\b", _I)
+
+
+def may_i(db, text: str) -> str | None:
+    """"Can I give 20% off?" against a rule with a limit: worked out here, never by the AI (a small model once said yes
+    to 25% when the rule was 10%). None when no rule has a limit about it."""
+    info = team.info(db)
+    if not info.get("role") or not _MAY.search(text or "") or not _OFF.search(text or "") or len((text or "").split()) > 40 \
+            or re.search(r"\b(?:write|draft|reply|email|post|caption)\b|\d\s*(?:%|percent)\s+of\b", text, _I):
+        return None
+    rs = [r for r in rules(db) if _OFF.search(r["text"]) and re.search(r"\d+(?:\.\d+)?\s*(?:%|percent)", r["text"], _I)]
+    said = re.sub(r"\bhalf[- ](?:off|price)\b", "50% off", text, flags=_I)
+    if not rs or not re.search(r"\d\s*(?:%|percent)", said, _I):
+        return None
+    broken = _broken_by_rules(rs, said)
+    if broken:
+        rule = broken[0]["text"].rstrip(".")
+        if info.get("role") == "owner":
+            return f"That goes past your own rule: \u201c{rule}.\u201d You're a manager, so it's your call, but staff would need your OK."
+        return f"**Not on your own.** The company rule is: \u201c{rule}.\u201d Ask your manager before you offer it."
+    limits = [r for r in rs if re.search(r"(?:no\s+more\s+than|not?\s+(?:over|above|more\s+than)|max|up\s+to|never\s+(?:give|offer)\s+(?:more\s+than|over))", r["text"], _I)]
+    return f"Yes, that fits the company rule: \u201c{limits[0]['text'].rstrip('.')}.\u201d" if limits else None
+
+
 def quick_check(db, asked: str, wrote: str) -> list[dict]:
     """The rules that can be checked without the AI (limits, exact times): instant."""
     if not team.info(db).get("role"):

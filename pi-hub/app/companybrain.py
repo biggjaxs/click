@@ -1050,6 +1050,16 @@ async def handle(orch, text: str, conv, send) -> "object | None":
     return None
 
 
+_HANDLE = re.compile(r"\bhow (?:do|should|can|would|to) ?(?:i|we|you)? ?(?:handle|deal with|calm|talk to|respond to|help|approach|motivate|train|hire|fire|manage|improve|get more|say no)\b|"
+                     r"\b(?:what'?s|what is|what are|whats|is there) (?:a |an |some |the )?(?:\w+ )?(?:good|nice|polite|better|best|professional|friendly|kind)\w* (?:\w+ )?(?:reply|replies|response|answer|way|email|message|thing)\b", _I)
+
+
+def companyfind_sure(db, t: str, viewer: str) -> str:
+    from . import companyfind
+
+    return companyfind.find(facts(db, viewer), t)[0]
+
+
 async def ask(orch, text: str, conv) -> "object | None":
     """A question about the company: answered from the Company Brain, with sources. None when it isn't one."""
     from . import business, team
@@ -1059,10 +1069,13 @@ async def ask(orch, text: str, conv) -> "object | None":
     c = team.info(db)
     if not c.get("role") or not business.is_on(db):
         return None
-    t = (text or "").strip()
+    t = _WRAPPED.sub("what is ", (text or "").strip(), count=1)  # "help me understand our refund policy": the same question
     owner = c.get("role") == "owner"
     company = c.get("company_name") or "your company"
-    if (_QUESTION.search(t) or _ASKS.search(t)) and 3 <= len(t.split()) <= 40 and (not _ADVICE.search(t) or _WHAT_TO_DO.search(t)):
+    if _HANDLE.search(t) and not re.search(r"\bpolicy|procedure|rule|steps\b", t, _I) and companyfind_sure(db, t, "owner" if owner else "employee") != "sure":
+        return None  # "how do I handle a customer yelling at me?": advice, unless the company wrote down how it does it
+    if (_QUESTION.search(t) or _ASKS.search(t)) and (3 if not _ITEM_PRICE.search(t) else 2) <= len(t.split()) <= 40 \
+            and not _UPSET.search(t) and (not _ADVICE.search(t) or _WHAT_TO_DO.search(t)):
         if not owner and time.time() - float((db.get_setting(CACHE, None) or {}).get("synced") or 0) > 300:
             await sync(db)  # a fresh copy of the company's knowledge first (quick, on the office Wi-Fi)
         viewer = "owner" if owner else "employee"
@@ -1074,7 +1087,7 @@ async def ask(orch, text: str, conv) -> "object | None":
         # cleaning?" at a cleaning company)
         at_work = sure != "none" and bool(_AT_WORK.search(t))  # an allergy, damage, who to call: show what the company said
         about_us = at_work or bool(_COMPANY_Q.search(t)) or bool(stems(company) & stems(t))
-        ours = about_us or (sure == "sure" and not companyfind.foreign(known, t))  # not "how do I cancel Netflix?"
+        ours = about_us or ((sure == "sure" or (sure != "none" and _ITEM_PRICE.search(t))) and not (companyfind.foreign(known, t) - {"cheapest", "price", "prices"}))  # not "how do I cancel Netflix?"
         if not _general(t) and ours and sure != "none":
             text_out, used = await answer(orch, t, viewer)
             if text_out:
@@ -1111,6 +1124,9 @@ async def ask(orch, text: str, conv) -> "object | None":
 # "how should we price catering?" wants advice (the AI answers it, with the company facts beside the question), not a
 # lookup in the brain
 _WHAT_TO_DO = re.compile(r"\bwhat (?:should|do) (?:i|we|they) (?:do|say|tell|check|bring|wear|charge)\b", _I)  # the company knows
+_WRAPPED = re.compile(r"^(?!.*\bremind\b.*\b(?:at \d|tomorrow|tonight|in \d|on (?:mon|tues|wednes|thurs|fri|satur|sun)day|later)\b)\W*(?:(?:hey|ok|hi|roxxe|please)[,\s]+)*(?:(?:can|could|would|will) (?:you|u) )?(?:please )?(?:help me (?:to )?(?:understand|with understanding|remember)|explain(?: to me)?|"
+                      r"tell me(?: about| again)?|remind me (?:about|of|what)|walk me through|refresh me on|break down|go over|i (?:do ?n'?t|dont) (?:get|understand)|i'?m (?:confused|not sure) about|"
+                      r"clarify|what'?s the deal with|what about|i need to know(?: about)?)\s+(?=(?:what |how )?(?:our|the (?:company|shop|store)(?:'s)?|the \w+ (?:policy|rules?|hours|prices?)|we)\b)(?:what |how )?", _I)
 _ADVICE = re.compile(r"\b(?:should|ideas?|tips?|suggest\w*|recommend\w*|best\s+way|improve|grow|increase|"
                      r"get\s+more|help\s+me|write|draft|make\s+me|plan\s+(?:a|an|my|our|the|for|out)|strategy|advice|better)\b", _I)
 _AT_WORK = re.compile(r"\ballerg\w+|\b(?:guarantee|warranty|emergency)\b|\bwho (?:do|should|can) (?:i|we) (?:call|tell|contact|ask|text|email)\b|"
@@ -1118,8 +1134,9 @@ _AT_WORK = re.compile(r"\ballerg\w+|\b(?:guarantee|warranty|emergency)\b|\bwho (
                       r"\bdo i get\b|\bdo i do first\b|\bmy shift\b", _I)
 _ASKS = re.compile(r"\b(?:what|who|where|when|how|which|whats|whos|wheres|hows)\b|\bprice (?:of|for)\b|\bany (?:discount|deal)|"
                    r"\bcustomers? (?:says?|said|wants?|asked|is asking|told)\b", _I)
-_ITEM_PRICE = re.compile(r"\bhow much (?:is|are|for|would|do we charge)\b|\bhow much (?:does|do) .+ cost\b|\b(?:price|cost) (?:of|for)\b", _I)
-_GENERAL = re.compile(r"\d\s*%\s+of\s+\$?\d|\d\s*[-+*/x\u00d7]\s*\d|\bin general\b|\bon average\b|\b(?:my|this) (?:desktop|mac|computer|laptop|screen|"
+_UPSET = re.compile(r"\b(?:angry|mad|upset|furious|unhappy|yelling|complain\w*|rude)\b.{0,80}\bwhat (?:should|do|can|would) (?:i|we) (?:say|write|tell|reply|respond)\b", _I)
+_ITEM_PRICE = re.compile(r"\bprices?\s*\??\s*$|\bcheapest\b|\bhow much (?:is|are|for|would|do we charge)\b|\bhow much (?:does|do) .+ cost\b|\b(?:price|cost) (?:of|for)\b", _I)
+_GENERAL = re.compile(r"\b\d+\s+(?:\w+\s+){1,3}(?:at|for|x)\s+\$?\d+(?:\.\d+)?\s*(?:dollars\s+|bucks\s+)?(?:each|a|an|per|apiece)\b|\d\s*%\s+of\s+\$?\d|\d\s*[-+*/x\u00d7]\s*\d|\bin general\b|\bon average\b|\b(?:my|this) (?:desktop|mac|computer|laptop|screen|"
                       r"files?|downloads|calendar|email|inbox)\b|\b(?:weather|news|capital\s+of|recipe|translate|spell|define|meaning\s+of|calculate|convert|"
                       r"how\s+(?:do|can)\s+i\s+(?:use|open|turn|make|change)\s+(?:my\s+)?(?:mac|computer|excel|word|gmail|email\s+app))\b", _I)
 

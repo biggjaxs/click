@@ -265,8 +265,10 @@ async def consolidation_loop(s: Services) -> None:
                 log.exception("consolidation failed")
 
 
-_STOP_RE = re.compile(r"^(?:ok(?:ay)?[, ]+)?(?:stop|stop it|stop that|stop everything|cancel|cancel it|cancel that|"
-                      r"never ?mind|halt|enough|that'?s enough|quit it|shut up|be quiet|hush)(?: please)?[.!]*$", re.I)
+_STOP_RE = re.compile(r"^(?:(?:ok(?:ay)?|no+|wait|hey|omg|yo|please|just|can you|roxxe|roxy)[, !]+)*(?:s+t+o+p+(?:\s+s+t+o+p+)*|stop (?:it|that|this|everything|all|now|right now|talking|typing|writing|going|working|"
+                      r"doing (?:that|this|it)|what (?:you'?re|ur|your|you are) doing|the (?:task|answer|job))|cancel|cancel (?:it|that|this|everything|all)|abort|nvm|"
+                      r"never ?mind|halt|enough|that'?s enough|quit it|knock it off|cut it out|shut up|be quiet|hush|hold on|hold up|wait|forget (?:it|about it|that)|"
+                      r"do ?n'?t do (?:that|it|this)|no do ?n'?t)(?:[, ]+(?:please|now|pls|roxxe|roxy))*[ .!]*$", re.I)
 
 
 def _lesson_cmd(text: str) -> str | None:
@@ -460,9 +462,22 @@ STATIC = APP_DIR / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+def _from_outside(headers) -> bool:
+    """A website open in the browser trying to reach Roxxe (it can call this address too): its own address is in Origin,
+    or it poses as this one with its own name in Host. Roxxe's window and the Mac app never look like that."""
+    host = str(headers.get("host") or "").lower()
+    name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+    if os.environ.get("CLICK_STANDALONE") and name not in ("127.0.0.1", "localhost", "[::1]", "testserver"):
+        return True
+    origin = headers.get("origin")
+    return bool(origin) and origin.lower().split("://")[-1] != host
+
+
 @app.middleware("http")
 async def auth_and_headers(request: Request, call_next):
     path = request.url.path
+    if _from_outside(request.headers):
+        return JSONResponse({"detail": "Only Roxxe's own window can do that."}, status_code=403)
     # Static files are just the app's code (no private data), so they load without login.
     if (UI_HASH and path not in OPEN_PATHS and not path.startswith("/static/")
             and not _valid_session(request.cookies.get("click_session"))):
@@ -626,7 +641,7 @@ async def get_business():
     """Roxxe for Business: business mode and the personal features it hides (Settings > Extra features)."""
     s = S()
     on = business.extras(s.db)
-    return {"business_mode": business.is_on(s.db),
+    return {"business_mode": business.is_on(s.db), "can_switch": business.may_switch_off(s.db) or not business.is_on(s.db),
             "extras": [{"key": k, "name": v[0], "desc": v[1], "on": on[k]} for k, v in business.HIDDEN.items()],
             "hidden_patterns": business.patterns(s.db)}  # the page skips suggestions for switched-off features
 
@@ -635,6 +650,8 @@ async def get_business():
 async def put_business(body: dict):
     s = S()
     if "business_mode" in body:
+        if not body["business_mode"] and not business.may_switch_off(s.db):
+            raise HTTPException(403, business.MANAGER_SWITCH)
         s.db.set_setting("business_mode", bool(body["business_mode"]))
     for k, v in (body.get("extras") or {}).items():
         if k in business.HIDDEN:
@@ -746,6 +763,8 @@ async def company_certificate():
 @app.post("/api/company/setup")
 async def company_setup(body: dict):
     s = S()
+    if team.info(s.db).get("role") or team.needs_seat(s.db):  # a seat code decides who is a manager (company_activate)
+        raise HTTPException(403, "Type your seat code to set up Roxxe.")
     try:
         if body.get("role") == "owner":
             team.setup_owner(s.db, body.get("company_name", ""), body.get("your_name", ""))
@@ -2258,6 +2277,9 @@ def _signed_out(db) -> bool:
 
 @app.websocket("/ws")
 async def chat_ws(ws: WebSocket):
+    if _from_outside(ws.headers):  # browsers let any website open a socket to this Mac: only Roxxe's own window may
+        await ws.close(code=4403)
+        return
     if UI_HASH and not _valid_session(ws.cookies.get("click_session")):
         await ws.close(code=4401)
         return

@@ -187,8 +187,13 @@ def wants(text: str) -> str | None:
         return None
     what = m.group("what").lower()
     rest = (m.group("rest") or "").strip()
+    if what == "script" and not m.group("lang") and re.search(r"\b(?:call|calls|phone|sales|customers?|clients?|voicemail|video|podcast|ad|commercial|speech|training|skit|play|movie|radio|"
+                                                             r"greeting|meeting|interview|cashiers?|staff|employees?|youtube|tiktok|reel|presentation|say)\b", t, re.I):
+        return None  # "a script for a phone call with a customer": words to say, not code
+    if what == "quiz" and not m.group("lang") and not re.search(r"\b(?:app|website|web|page|code|html|game|program|interactive|clickable|buttons?|score)\b", t, re.I):
+        return None  # "make a training quiz about our refund policy": questions to read, not a program to build
     if what in ("app", "page", "quiz", "tool", "player", "editor") and not m.group("lang") and not m.group("mods").strip() and not re.search(
-            r"\b(?:that|which|to|for|where|with|in\s+html|code|game|website)\b", rest, re.I):
+            r"\b(?:that|which|to|for|where|with|in\s+html|code|game|website|app)\b", rest, re.I):
         return None  # "make a page" / "make a quiz" alone is probably something else (a note, flashcards)
     # Unless they name another language, everything is built as an app that runs right away in Safari: nothing to
     # install, no files to run (Macs don't come with Python, and "make a file and run it" was too much to ask).

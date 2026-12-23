@@ -1131,6 +1131,9 @@ def _routine(c: str) -> dict | None:
     if "?" in c or re.search(r"['\"“”‘’]\s*\w+.*['\"“”‘’]", c) or \
             re.match(r"^\W*(?:what|when|how|why|who|which|where|is|are|does|do|did|read|tell|explain)\b", c, re.I):
         return None  # a question, or a quoted passage ("Read this: 'the store opens at 9 on weekdays'")
+    if m.group("w").lower() in _DAYS and re.match(r"^(?:please\s+)?remind\b", c, re.I) \
+            and re.search(rf"\bon\s+{m.group('w')}\b(?!s)", c, re.I) and not re.search(r"\b(?:every|each|weekly)\b", c, re.I):
+        return None  # "remind me about the dentist on Monday": this Monday, not every Monday
     w = m.group("w").lower().rstrip("s") if m.group("w").lower() not in ("weekdays", "weekends") else m.group("w").lower()[:-1]
     x = (f"remind me to {m.group('y')}" if rem else m.group("x")).strip(" ,.")
     if not rem and not re.match(rf"^(?:(?:please|can you|could you)\s+)?(?:{VERBS}|remind|play|turn|set|start|check|"
@@ -1309,6 +1312,14 @@ def canonical(text: str) -> str | None:
     return None
 
 
+_FIGURE = re.compile(
+    r"^\s*(?:(?:kill|save|buy)\s+time\b|open\s+to\s+(?:ideas|suggestions|anything|feedback)|my\s+\w+\s+(?:is|are)\s+(?:messy|slow|dirty|full|old|tired|sore)\s*[.!]*$|"
+    r"(?:text|voice|email|phone)\s+(?:messages?|calls?)\s+(?:cost|are|is|do)\b|close\s+(?:to\b|friends?\b|enough\b|call\b|by\b|family\b|relationships?\b)|open[- ](?:minded|ended|hearted|house\b|enrollment|concept|source|mic\b)|"
+    r"play(?:s)?\s+on\s+words|play\s+(?:a\s+(?:role|part)|by\s+ear|it\s+(?:safe|cool)|dates?\b|dough)|start\s+(?:fresh|over\s+(?:a|my|our)|ups?\b|date)|"
+    r"note\s+the\s+(?:difference|irony)|(?:what|how|why|when|who)\s+(?:does|do|is|are|did|would)\b(?!.{0,60}\b(?:and|then)\s+(?:open|play|set|remind|write|make)\b).{0,60}\b(?:mode|mean|work|do)\s*\??\s*$|"
+    r"\w+\s+(?:friends|minds|people)\s+(?:are|is|were)\b)", re.I)
+
+
 def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = None, _canon: bool = False) -> dict | None:
     """Everyday English -> {"plan": [...], "summary": "..."} or None (then it's a normal chat question)."""
     if not _canon:
@@ -1330,6 +1341,8 @@ def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = Non
         text = f"remind me to get up at {when}"
     st = st or DialogState()
     st.nothing_running = False
+    if _FIGURE.match(text or ""):
+        return None  # "close friends are important", "open minded people": words that only look like a command
     if re.match(r"^\s*(?:i\s+(?:need|have|gotta|got|ought)\s+to|i\s+(?:should|must)|i'?ve\s+got\s+to|i\s+still\s+need\s+to)\b",
                 text or "", re.I) and re.search(r"\b(?:tomorrow|tmrw|tonight|later|next\s+week|this\s+week(?:end)?|on\s+"
                                                r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|by\s+\w+|soon|before)\b",
@@ -1539,6 +1552,11 @@ Right now: {live}
 Context: the last app used was "{last_app}". Recent conversation is included. Answer with JSON only."""
 
 
+_MAC_THING = re.compile(r"\b(?:volume|sound|loud|quiet|trash|screenshot|wi-?fi|brightness|dark mode|song|music|playlist|reminder|alarm|timer|desktop|downloads|safari|"
+                        r"chrome|slack|spotify|excel|word|notes|calendar|finder|zoom)\b", re.I)
+_TALKING = re.compile(r"\b(?:was|were|is|are|had|did|didn't|don't|never|not|yesterday|my friend|because|about|idea|ideas|meaning|theory|good|best|better|love|hate|like|likes|write|draft|caption|post)\b", re.I)
+
+
 def looks_like_command(text: str) -> bool:
     """Worth asking the AI planner? (Only for things that sound like doing, not asking.)"""
     t = rewrite(text).lower()
@@ -1564,6 +1582,8 @@ def looks_like_command(text: str) -> bool:
         return False  # "show me where X is": Roxxe points; no planning needed
     if re.match(r"^(?:open|show|find|go to)\s", t) and not re.search(r"\b(?:and|then)\b|,", t):
         return False  # a single "open X" that isn't an app: Roxxe looks for it on screen instead
+    if len(t.split()) <= 9 and _MAC_THING.search(t) and not _TALKING.search(t):
+        return True
     asked = bool(re.search(r"\b(?:can|could|would|will)\s+you\b|\bplease\b|\bi\s+(?:want|need|'d like)\b|\blet'?s\b",
                            text, re.I))
     doing = rf"^(?:{VERBS}|get|fire up|pull up|load|shut|bring|do|cancel|end|kill|set|change|turn|remove|delete|" \
@@ -1575,10 +1595,10 @@ def looks_like_command(text: str) -> bool:
 # What the request has to SAY for the AI planner's step to be believed. A small model sometimes invents actions
 # ("recommend a good book" -> open Books and play music; "a plan to clean my desk" -> empty the trash).
 _EVIDENCE = {
-    "empty_trash": r"trash|\bbin\b|recycl",
+    "empty_trash": r"(?:empt|clear|clean|dump|delet|take\s+out|get\s+rid|full).*(?:trash|\bbin\b|recycl)|(?:trash|\bbin\b|recycl).*(?:empt|clear|clean|dump|delet|full)",
     "screenshot": r"screen\s*shot|screen\s*grab|capture|snap|pic(?:ture)?\s+of\s+(?:my|the|this)\s+screen|print\s*screen",
     "lock_screen": r"\block",
-    "sleep": r"sleep|hibernat|nap\b",
+    "sleep": r"(?:mac|computer|laptop|macbook|screen|display|it).*(?:sleep|hibernat|nap\b)|(?:go\s+to\s+)?(?:sleep|hibernat).*(?:mac|computer|laptop|macbook)|^\W*(?:please\s+)?(?:go\s+to\s+)?sleep\W*$",
     "wifi": r"wi-?fi|internet|network|online|offline",
     "dark_mode": r"dark|light\s+mode|night\s+mode|theme",
     "brightness": r"bright|dim|screen|blind|eyes|dark",

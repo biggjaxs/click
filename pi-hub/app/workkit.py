@@ -330,7 +330,9 @@ def _luhn(d: str) -> bool:
 def safety_check(text: str) -> str | None:
     """'harmful', or the kind of private information typed in ('card', 'password'...), or None."""
     t = text or ""
-    if _HARMFUL.search(t) and not _SAFE_CONTEXT.search(t):
+    from . import safeguard
+
+    if _HARMFUL.search(t) and not _SAFE_CONTEXT.search(t) and safeguard.look(t):
         return "harmful"
     for m in _CARD.finditer(t):
         d = re.sub(r"\D", "", m.group())

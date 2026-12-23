@@ -97,6 +97,9 @@ _WORLD = re.compile(r"\b(?:president|prime\s+minister|ceo|governor|mayor|price|c
 
 def is_current(text: str) -> bool:
     t = (text or "").strip()
+    if re.match(r"^\W*(?:(?:can|could) you |please |help me )*(?:make|plan|write|create|draft|build|do|set up|put together|organize)\b.{0,30}\b(?:schedules?|plans?|lists?|checklists?|agendas?|rota|shifts?|menus?|"
+                r"posts?|emails?|notes?|routines?|captions?|ads?)\b", t, re.I) or re.match(r"^\W*(?:(?:can|could) you |please |help me )*plan\b", t, re.I):
+        return False  # "plan a schedule for 3 employees this week": something to make, nothing to look up
     if not _CURRENT.search(t) or len(t.split()) > 25:
         return False
     if re.search(r"\b(?:i|i'm|im|my|me|mine|we|our|us)\b", t, re.I) and not _WORLD.search(t):

@@ -428,7 +428,7 @@ const PANE_DRAW = {
       const putBiz = async (patch) => { try { draw(await api("/api/business", { method: "PUT", body: patch })); businessStart(); } catch (e) { toast(e.message); } };
       const anyOn = b.extras.some(x => x.on);
       box.replaceChildren(...[
-        group(row("Business mode", toggle(b.business_mode, on => putBiz({ business_mode: on })), "Roxxe is set up for work: Company Brain, Team, Rules & Training")),
+        b.can_switch === false ? null : group(row("Business mode", toggle(b.business_mode, on => putBiz({ business_mode: on })), "Roxxe is set up for work: Company Brain, Team, Rules & Training")),
         b.business_mode ? heading("Older personal features") : null,
         b.business_mode ? group(row("Work features only", toggle(!anyOn, on => putBiz({ extras: Object.fromEntries(b.extras.map(x => [x.key, !on])) })),
           "Hides music, homework, coupons, job applications, pictures and the other personal features from before Roxxe for Business"),

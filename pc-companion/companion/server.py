@@ -147,7 +147,9 @@ class CompanionServer:
         while True:
             ctx = server_context(self.identity.cert, self.identity.key, self.settings["pi_cert_pem"])
             try:
-                async with websockets.serve(self._handler, "0.0.0.0", self.settings["port"], ssl=ctx,
+                # one computer: only this Mac can reach it. (The whole network only when a separate hub box is used.)
+                here = "127.0.0.1" if getattr(self.app, "mode", "") == "standalone" else "0.0.0.0"
+                async with websockets.serve(self._handler, here, self.settings["port"], ssl=ctx,
                                             max_size=MAX_MESSAGE_BYTES, ping_interval=20, ping_timeout=20) as server:
                     self._server = server
                     log.info("Companion listening on port %s (paired: %s)", self.settings["port"],

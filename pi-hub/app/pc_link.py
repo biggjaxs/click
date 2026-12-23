@@ -305,6 +305,9 @@ class PcLink:
         final = {}
         async for chunk in self._stream(service, action, payload, timeout, requires_confirmation, final_only=True):
             final = chunk
+        if service in ("screen", "files"):
+            from . import outside
+            outside.clean_reply(final)  # orders hidden in a page or file never reach the AI
         return final
 
     async def stream(self, service: str, action: str, payload: dict, *, timeout: float = 120) -> AsyncIterator[dict]:

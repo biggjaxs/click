@@ -220,16 +220,34 @@ def selftest(app: Path) -> int:
     copy = work / "Roxxe.app"
     subprocess.run(["ditto", str(app), str(copy)], check=True)
     s = Signer(work)
-    s.sign(copy)
-    ok = Signer.signed_by_us(copy)
+    ok = False
+    for _ in range(2):  # a busy build computer can fail once
+        try:
+            s.sign(copy)
+        except Exception as exc:  # noqa: BLE001
+            print(f"::error::signing failed: {str(exc)[-400:]}")
+        ok = Signer.signed_by_us(copy)
+        if ok:
+            break
+    if not ok:
+        print("::error::the copy isn't signed by this Mac's own key")
     if ok:  # and the stamped copy must still start
         env = {**os.environ, "HOME": str(work / "home"), "QT_QPA_PLATFORM": "offscreen"}
         (work / "home").mkdir()
-        r = subprocess.run([str(copy / "Contents" / "MacOS" / "Roxxe"), "--selftest"], capture_output=True, text=True,
-                           timeout=240, env=env)
-        ok = "SELFTEST OK" in (r.stdout + r.stderr)
+        out = ""
+        for _ in range(2):
+            try:
+                r = subprocess.run([str(copy / "Contents" / "MacOS" / "Roxxe"), "--selftest"], capture_output=True, text=True,
+                                   timeout=130, env=env)
+                out = f"exit {r.returncode}\n{r.stdout}{r.stderr}"
+            except subprocess.TimeoutExpired as exc:
+                out = "took longer than 130 seconds\n" + str(exc.stdout or "")[-1500:] + str(exc.stderr or "")[-1500:]
+            ok = "SELFTEST OK" in out
+            if ok:
+                break
         if not ok:
-            print((r.stdout + r.stderr)[-2000:])
+            print(out[-2000:])
+            print("::error::the signed copy didn't start: " + out[-700:].replace("\n", " | "))
     print("SELFSIGN OK" if ok else "SELFSIGN FAILED")
     subprocess.run(["security", "delete-keychain", str(s.keychain)], capture_output=True)
     shutil.rmtree(work, ignore_errors=True)

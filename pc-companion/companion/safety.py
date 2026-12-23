@@ -40,6 +40,17 @@ def looks_like_secret(text: str) -> bool:
     return False
 
 
+def risky_shortcut(keys: str) -> bool:
+    """Shortcuts asked for in the chat that can send, delete, quit or log out: these always ask, even with "Always allow".
+    (New tab, copy, save, close this tab... stay quick.)"""
+    parts = {p.strip("<> ") for p in str(keys or "").lower().split("+")}
+    main = parts - {"cmd", "command", "ctrl", "control", "alt", "opt", "option", "shift", "fn"}
+    cmd = bool(parts & {"cmd", "command"})
+    return bool(main & {"enter", "return", "kp_enter", "delete", "backspace", "forward_delete", "forwarddelete"}) \
+        or (cmd and "q" in main) or (cmd and "d" in main and "shift" in parts) \
+        or (cmd and bool(main & {"esc", "escape"}))  # (Command-Shift-D sends the email in Mail)
+
+
 def risky_keys(keys: str) -> bool:
     k = keys.lower().replace(" ", "")
     return any(x in k for x in ("alt+f4", "cmd+q", "ctrl+alt+del", "ctrl+alt+delete", "cmd+opt+esc", "shift+delete",

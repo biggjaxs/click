@@ -4,6 +4,18 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
+## Safety check and "however they say it" (Dec 23, night)
+
+- **Safety** (safeguard.py): fixed answers, not the AI, for harmful requests, someone in crisis and emergencies; a typed password or card number is never
+  repeated back; true answers about privacy ("do you sell my data" once got a yes); never claims to be human or to have done something it didn't.
+- **Doors closed**: other websites can't talk to Roxxe's hub; the Mac app's port listens on this Mac only; employees (or no seat code) can't turn
+  business mode off to skip the seat code; orders hidden in a web page, file or the screen are taken out before the AI reads them (outside.py);
+  risky shortcuts always ask; files that run code are shown in Finder, not opened.
+- **Many wordings** (plainly.py): about 450 everyday phrases tested, typos and slang included; more ways to say stop. Company questions, quizzes and work schedules
+  are made from the saved facts by code, because the small AI told people the refund rule backwards.
+- Limits: wordings nobody tried can still be misunderstood; replies to upset customers and long texts need a read before sending; "summarize this page" needs a longer page.
+- GitHub build 77 failed at the signing check and was never published; the check now prints the reason.
+
 ## Password at every opening, payments and the download page (Dec 23, evening)
 
 - **Opening**: the start-up animation plays every time Roxxe opens and turns into the password screen (intro.py): the orb and name

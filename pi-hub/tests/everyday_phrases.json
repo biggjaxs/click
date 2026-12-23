@@ -1,0 +1,1786 @@
+[
+[
+"open spotify",
+"open_app"
+],
+[
+"can you get spotify up for me",
+"open_app"
+],
+[
+"i need spotify",
+"open_app"
+],
+[
+"bring up my calendar",
+"open_app"
+],
+[
+"fire up excel",
+"open_app"
+],
+[
+"opn slak",
+"open_app"
+],
+[
+"could you start chrome real quick",
+"open_app"
+],
+[
+"i wanna use notes",
+"open_app"
+],
+[
+"switch to safari",
+"open_app"
+],
+[
+"take me to my mail",
+"open_app"
+],
+[
+"close safari",
+"quit_app"
+],
+[
+"get rid of slack",
+"quit_app"
+],
+[
+"shut down spotify",
+"quit_app"
+],
+[
+"im done with excel close it",
+"quit_app"
+],
+[
+"exit chrome",
+"quit_app"
+],
+[
+"play some drake",
+"play_music|music_control"
+],
+[
+"put on some jazz",
+"play_music|music_control"
+],
+[
+"i wanna hear taylor swift",
+"play_music|music_control"
+],
+[
+"throw on some beats while i work",
+"play_music|music_control"
+],
+[
+"play blinding lights by the weeknd",
+"play_music|music_control"
+],
+[
+"can u play smth chill",
+"play_music|music_control"
+],
+[
+"pause the music",
+"music_control"
+],
+[
+"skip this one",
+"music_control"
+],
+[
+"next track",
+"music_control"
+],
+[
+"stop playing",
+"music_control"
+],
+[
+"go to the next song",
+"music_control"
+],
+[
+"turn it up",
+"volume"
+],
+[
+"its too loud",
+"volume"
+],
+[
+"i cant hear anything",
+"volume"
+],
+[
+"volume 30",
+"volume"
+],
+[
+"make it quieter",
+"volume"
+],
+[
+"mute",
+"volume"
+],
+[
+"crank it up",
+"volume"
+],
+[
+"my screen is too bright",
+"brightness"
+],
+[
+"dim the screen",
+"brightness"
+],
+[
+"make the screen brighter",
+"brightness"
+],
+[
+"i can barely see my screen",
+"brightness"
+],
+[
+"turn on dark mode",
+"dark_mode"
+],
+[
+"go dark mode",
+"dark_mode"
+],
+[
+"switch to light mode",
+"dark_mode"
+],
+[
+"can you make my mac dark",
+"dark_mode"
+],
+[
+"turn off my wifi",
+"wifi"
+],
+[
+"disconnect from the internet",
+"wifi"
+],
+[
+"turn wifi back on",
+"wifi"
+],
+[
+"remind me to call the supplier at 3pm",
+"reminder|routine"
+],
+[
+"dont let me forget to pay rent tomorrow",
+"reminder|routine"
+],
+[
+"set a reminder for friday to order flour",
+"reminder|routine"
+],
+[
+"in 20 minutes tell me to check the oven",
+"reminder|routine"
+],
+[
+"remind me tmrw at 9 to email john",
+"reminder|routine"
+],
+[
+"wake me up at 6:30",
+"reminder|routine"
+],
+[
+"set an alarm for 7",
+"reminder|routine"
+],
+[
+"timer for 10 minutes",
+"reminder|routine"
+],
+[
+"ping me in an hour about the invoice",
+"reminder|routine"
+],
+[
+"make a note that says buy more flour",
+"new_note"
+],
+[
+"write this down: supplier called about eggs",
+"new_note"
+],
+[
+"jot down call the bank",
+"new_note"
+],
+[
+"new note called ideas",
+"new_note"
+],
+[
+"take a note order boxes monday",
+"new_note"
+],
+[
+"text john im running late",
+"send_message"
+],
+[
+"tell sarah on messages that the meeting is at 3",
+"send_message"
+],
+[
+"shoot mike a text saying the cake is ready",
+"send_message"
+],
+[
+"message mom happy birthday",
+"send_message"
+],
+[
+"send a text to alex: be there in 5",
+"send_message"
+],
+[
+"email sarah about the meeting moving to 3",
+"email_draft"
+],
+[
+"draft an email to john saying the order is ready",
+"email_draft"
+],
+[
+"write an email to my supplier asking for more flour and open it in mail",
+"email_draft"
+],
+[
+"take a screenshot",
+"screenshot"
+],
+[
+"screenshot this",
+"screenshot"
+],
+[
+"grab a picture of my screen",
+"screenshot"
+],
+[
+"lock my computer",
+"lock_screen"
+],
+[
+"lock the screen",
+"lock_screen"
+],
+[
+"empty the trash",
+"empty_trash"
+],
+[
+"take out the trash on my mac",
+"empty_trash"
+],
+[
+"clear my trash",
+"empty_trash"
+],
+[
+"help me focus for 30 minutes",
+"focus"
+],
+[
+"start a focus session",
+"focus"
+],
+[
+"i need to lock in for an hour",
+"focus"
+],
+[
+"go to youtube",
+"open_url|open_app"
+],
+[
+"open amazon.com",
+"open_url|open_app"
+],
+[
+"google best cake boxes",
+"open_url|open_app"
+],
+[
+"look up flour prices on google",
+"open_url|open_app"
+],
+[
+"take me to gmail.com",
+"open_url|open_app"
+],
+[
+"open my downloads",
+"open_file|open_folder"
+],
+[
+"show me my documents folder",
+"open_file|open_folder"
+],
+[
+"open the budget spreadsheet file",
+"open_file|open_folder"
+],
+[
+"where are my downloads, open them",
+"open_file|open_folder"
+],
+[
+"clean up my downloads",
+"organize_files"
+],
+[
+"organize my desktop",
+"organize_files"
+],
+[
+"my downloads folder is a mess, tidy it",
+"organize_files"
+],
+[
+"put my mac to sleep",
+"sleep"
+],
+[
+"go to sleep computer",
+"sleep"
+],
+[
+"open a new tab",
+"keys|undo"
+],
+[
+"undo",
+"keys|undo"
+],
+[
+"copy that",
+"keys|undo"
+],
+[
+"save this file",
+"keys|undo"
+],
+[
+"close this tab",
+"keys|undo"
+],
+[
+"hey",
+"none"
+],
+[
+"thanks",
+"none"
+],
+[
+"yo whats good",
+"none"
+],
+[
+"youre awesome",
+"none"
+],
+[
+"i'm tired",
+"none"
+],
+[
+"nvm",
+"none"
+],
+[
+"lol ok",
+"none"
+],
+[
+"i hate mondays",
+"none"
+],
+[
+"how do i empty the trash",
+"none"
+],
+[
+"what does lock screen do",
+"none"
+],
+[
+"should i text john or email him",
+"none"
+],
+[
+"i texted sarah yesterday",
+"none"
+],
+[
+"why is my volume so low sometimes",
+"none"
+],
+[
+"dont open spotify",
+"none"
+],
+[
+"what happens if i delete my downloads",
+"none"
+],
+[
+"the music at the cafe was too loud",
+"none"
+],
+[
+"is it safe to turn off wifi",
+"none"
+],
+[
+"i need to email my teacher tomorrow",
+"none"
+],
+[
+"tell me about safari trips",
+"none"
+],
+[
+"how do i take a screenshot",
+"none"
+],
+[
+"dont send john anything",
+"none"
+],
+[
+"never mind dont text her",
+"none"
+],
+[
+"my boss told me to empty the trash at the shop",
+"none"
+],
+[
+"can you explain what dark mode is",
+"none"
+],
+[
+"get me into slack",
+"open_app"
+],
+[
+"pull up photos",
+"open_app"
+],
+[
+"lemme see my calendar",
+"open_app"
+],
+[
+"can u open up notes pls",
+"open_app"
+],
+[
+"oepn spotify",
+"open_app"
+],
+[
+"open calender",
+"open_app"
+],
+[
+"launch msuic",
+"open_app"
+],
+[
+"i need to get on zoom",
+"open_app"
+],
+[
+"start up word for me",
+"open_app"
+],
+[
+"slack please",
+"open_app"
+],
+[
+"kill spotify",
+"quit_app"
+],
+[
+"can you close out of chrome",
+"quit_app"
+],
+[
+"quit out of excel",
+"quit_app"
+],
+[
+"i dont need photos anymore, close it",
+"quit_app"
+],
+[
+"close slak",
+"quit_app"
+],
+[
+"play me something relaxing",
+"play_music|music_control"
+],
+[
+"can we get some lofi going",
+"play_music|music_control"
+],
+[
+"play that song espresso",
+"play_music|music_control"
+],
+[
+"i feel like listening to adele",
+"play_music|music_control"
+],
+[
+"put some country on",
+"play_music|music_control"
+],
+[
+"stop the music",
+"music_control"
+],
+[
+"pause",
+"music_control"
+],
+[
+"skip",
+"music_control"
+],
+[
+"i dont like this song, skip it",
+"music_control"
+],
+[
+"resume the music",
+"music_control"
+],
+[
+"previous song",
+"music_control"
+],
+[
+"unpause",
+"music_control"
+],
+[
+"sound up",
+"volume"
+],
+[
+"lower the volume",
+"volume"
+],
+[
+"volume to 50 percent",
+"volume"
+],
+[
+"its so quiet turn it up",
+"volume"
+],
+[
+"shut the sound off",
+"volume"
+],
+[
+"max volume",
+"volume"
+],
+[
+"turn the sound down a bit",
+"volume"
+],
+[
+"screen brightness up",
+"brightness"
+],
+[
+"make my display dimmer",
+"brightness"
+],
+[
+"brightness 50",
+"brightness"
+],
+[
+"dark mode on",
+"dark_mode"
+],
+[
+"dark mode please",
+"dark_mode"
+],
+[
+"switch my computer to dark",
+"dark_mode"
+],
+[
+"turn off dark mode",
+"dark_mode"
+],
+[
+"remind me about the dentist on monday at 10",
+"reminder|routine"
+],
+[
+"i need to remember to call the bank tomorrow at 9",
+"reminder|routine"
+],
+[
+"can you remind me in 15 min to flip the cookies",
+"reminder|routine"
+],
+[
+"set a timer for 5 min",
+"reminder|routine"
+],
+[
+"nudge me at 4pm to send the invoice",
+"reminder|routine"
+],
+[
+"alarm for 6am",
+"reminder|routine"
+],
+[
+"reminder: order boxes friday",
+"reminder|routine"
+],
+[
+"remember to call mom tonight",
+"reminder|routine"
+],
+[
+"buzz me in 30 minutes to check the oven",
+"reminder|routine"
+],
+[
+"tomorrow at 8am remind me to open the shop",
+"reminder|routine"
+],
+[
+"make a new note",
+"new_note"
+],
+[
+"note: call the landlord",
+"new_note"
+],
+[
+"take this down: order 40 lbs of sugar",
+"new_note"
+],
+[
+"create a note called recipes",
+"new_note"
+],
+[
+"put in my notes that the oven is broken",
+"new_note"
+],
+[
+"note to self order ribbon",
+"new_note"
+],
+[
+"message john that i'll be late",
+"send_message"
+],
+[
+"can you text sarah happy birthday",
+"send_message"
+],
+[
+"text mike asking if hes coming in",
+"send_message"
+],
+[
+"let john know over text that we're closed",
+"send_message"
+],
+[
+"imessage mom i love you",
+"send_message"
+],
+[
+"send john a message saying the order is ready",
+"send_message"
+],
+[
+"text dave - running 10 behind",
+"send_message"
+],
+[
+"write an email to john about the late order and open it",
+"email_draft"
+],
+[
+"send an email to sarah saying thanks",
+"email_draft"
+],
+[
+"email my landlord that the sink is leaking",
+"email_draft"
+],
+[
+"compose an email to bob about pricing",
+"email_draft"
+],
+[
+"screen shot please",
+"screenshot"
+],
+[
+"take a pic of my screen",
+"screenshot"
+],
+[
+"capture my screen",
+"screenshot"
+],
+[
+"lock my mac",
+"lock_screen"
+],
+[
+"lock it up im leaving my desk",
+"lock_screen"
+],
+[
+"lock the computer please",
+"lock_screen"
+],
+[
+"empty my trash can",
+"empty_trash"
+],
+[
+"empty trash",
+"empty_trash"
+],
+[
+"get rid of everything in the trash",
+"empty_trash"
+],
+[
+"focus mode for 45 minutes",
+"focus"
+],
+[
+"start a 25 minute focus session",
+"focus"
+],
+[
+"i need to concentrate for an hour",
+"focus"
+],
+[
+"open youtube.com",
+"open_url|open_app"
+],
+[
+"pull up google maps",
+"open_url|open_app"
+],
+[
+"google how to frost a cake",
+"open_url|open_app"
+],
+[
+"search the web for bakery supplies",
+"open_url|open_app"
+],
+[
+"go to facebook",
+"open_url|open_app"
+],
+[
+"open documents",
+"open_file|open_folder"
+],
+[
+"show my desktop folder",
+"open_file|open_folder"
+],
+[
+"open up my downloads folder please",
+"open_file|open_folder"
+],
+[
+"sort out my downloads folder",
+"organize_files"
+],
+[
+"my desktop is messy can you clean it up",
+"organize_files"
+],
+[
+"declutter my desktop",
+"organize_files"
+],
+[
+"tidy up downloads",
+"organize_files"
+],
+[
+"wifi off",
+"wifi"
+],
+[
+"kill the wifi",
+"wifi"
+],
+[
+"turn my wifi on",
+"wifi"
+],
+[
+"sleep my computer",
+"sleep"
+],
+[
+"put the computer to sleep please",
+"sleep"
+],
+[
+"what does focus mode do",
+"none"
+],
+[
+"how loud is too loud",
+"none"
+],
+[
+"i closed slack already",
+"none"
+],
+[
+"should i restart my computer",
+"none"
+],
+[
+"who invented the screenshot",
+"none"
+],
+[
+"my phone volume is broken",
+"none"
+],
+[
+"did you text john",
+"none"
+],
+[
+"dont play anything",
+"none"
+],
+[
+"dont open anything",
+"none"
+],
+[
+"i sent the email already",
+"none"
+],
+[
+"whats the difference between sleep and shut down",
+"none"
+],
+[
+"mom texted me",
+"none"
+],
+[
+"can you hear me",
+"none"
+],
+[
+"play on words examples",
+"none"
+],
+[
+"i opened a new store",
+"none"
+],
+[
+"is slack down",
+"none"
+],
+[
+"the trash truck came today",
+"none"
+],
+[
+"why do people use dark mode",
+"none"
+],
+[
+"dont remind me",
+"none"
+],
+[
+"what time is it in tokyo",
+"none"
+],
+[
+"close friends are important",
+"none"
+],
+[
+"tell me a joke",
+"none"
+],
+[
+"how do you make a cake",
+"none"
+],
+[
+"notes app pls",
+"open_app"
+],
+[
+"can i get chrome open",
+"open_app"
+],
+[
+"open me up a calculator",
+"open_app"
+],
+[
+"get photos open",
+"open_app"
+],
+[
+"let me into my mail",
+"open_app"
+],
+[
+"hey roxxe open slack",
+"open_app"
+],
+[
+"roxxe can you please open up safari for me thanks",
+"open_app"
+],
+[
+"open spotfy",
+"open_app"
+],
+[
+"shut chrome",
+"quit_app"
+],
+[
+"make spotify go away",
+"quit_app"
+],
+[
+"close the calculator",
+"quit_app"
+],
+[
+"exit out of slack please",
+"quit_app"
+],
+[
+"music please",
+"play_music|music_control"
+],
+[
+"play smth upbeat",
+"play_music|music_control"
+],
+[
+"turn on some music",
+"play_music|music_control"
+],
+[
+"play beyonce halo",
+"play_music|music_control"
+],
+[
+"start my music",
+"play_music|music_control"
+],
+[
+"shut the music off",
+"music_control"
+],
+[
+"stop this song",
+"music_control"
+],
+[
+"play the next one",
+"music_control"
+],
+[
+"go back a song",
+"music_control"
+],
+[
+"cut the music",
+"music_control"
+],
+[
+"volume down please",
+"volume"
+],
+[
+"i can barely hear this",
+"volume"
+],
+[
+"make it louder",
+"volume"
+],
+[
+"half volume",
+"volume"
+],
+[
+"can you make the sound lower",
+"volume"
+],
+[
+"unmute",
+"volume"
+],
+[
+"remind me to order flour friday",
+"reminder|routine"
+],
+[
+"rmind me to call sam at 2",
+"reminder|routine"
+],
+[
+"set reminder for 3pm call vendor",
+"reminder|routine"
+],
+[
+"dont let me forget the meeting at 4",
+"reminder|routine"
+],
+[
+"i gotta remember to lock up at 6",
+"reminder|routine"
+],
+[
+"remind me every monday to do payroll",
+"reminder|routine"
+],
+[
+"can u remind me later to eat",
+"reminder|routine"
+],
+[
+"set a 20 minute timer",
+"reminder|routine"
+],
+[
+"in an hour remind me to check the dough",
+"reminder|routine"
+],
+[
+"please remind me tomorrow morning to email the landlord",
+"reminder|routine"
+],
+[
+"note that the freezer is at 34 degrees",
+"new_note|append_note"
+],
+[
+"start a note about holiday orders",
+"new_note|append_note"
+],
+[
+"write a note: buy candles",
+"new_note|append_note"
+],
+[
+"save a note that says call bob",
+"new_note|append_note"
+],
+[
+"add a note: new hours start monday",
+"new_note|append_note"
+],
+[
+"tell mike i'm on my way",
+"send_message"
+],
+[
+"ask sarah if she can work saturday",
+"send_message"
+],
+[
+"let my mom know im ok",
+"send_message"
+],
+[
+"text my wife i'll be home at 6",
+"send_message"
+],
+[
+"send mike a text that says the oven is fixed",
+"send_message"
+],
+[
+"reply to john saying sounds good",
+"send_message"
+],
+[
+"draft an email to sam asking for the invoice",
+"email_draft"
+],
+[
+"shoot an email to the landlord about the leak",
+"email_draft"
+],
+[
+"can you email john and tell him the cake is ready",
+"email_draft"
+],
+[
+"i need to send an email to bob about friday",
+"email_draft"
+],
+[
+"lock screen",
+"lock_screen"
+],
+[
+"lock up my computer",
+"lock_screen"
+],
+[
+"im stepping away lock the mac",
+"lock_screen"
+],
+[
+"delete everything in the trash",
+"empty_trash"
+],
+[
+"clean out my trash bin",
+"empty_trash"
+],
+[
+"trash is full, empty it",
+"empty_trash"
+],
+[
+"ss my screen",
+"screenshot"
+],
+[
+"snap a screenshot",
+"screenshot"
+],
+[
+"can you take a screenshot for me",
+"screenshot"
+],
+[
+"clean up my desktop files",
+"organize_files"
+],
+[
+"put my downloads in order",
+"organize_files"
+],
+[
+"organise my documents folder",
+"organize_files"
+],
+[
+"go to wikipedia",
+"open_url|open_app"
+],
+[
+"search for cake stands",
+"open_url|open_app"
+],
+[
+"look up cake toppers online",
+"open_url|open_app"
+],
+[
+"open the google website",
+"open_url|open_app"
+],
+[
+"can you google the weather in dallas",
+"open_url|open_app"
+],
+[
+"turn dark mode on for me",
+"dark_mode"
+],
+[
+"make everything dark",
+"dark_mode"
+],
+[
+"light mode",
+"dark_mode"
+],
+[
+"turn the wifi off please",
+"wifi"
+],
+[
+"enable wifi",
+"wifi"
+],
+[
+"what are reminders for",
+"none"
+],
+[
+"my friend likes drake",
+"none"
+],
+[
+"the volume of a sphere",
+"none"
+],
+[
+"why wont slack open",
+"none"
+],
+[
+"i locked my keys in the car",
+"none"
+],
+[
+"close to 20 people came",
+"none"
+],
+[
+"open minded people",
+"none"
+],
+[
+"note the difference between baking soda and powder",
+"none"
+],
+[
+"who plays spiderman",
+"none"
+],
+[
+"should i email or call",
+"none"
+],
+[
+"can you delete that",
+"none"
+],
+[
+"are my files safe",
+"none"
+],
+[
+"i ordered boxes friday",
+"none"
+],
+[
+"were done for today",
+"none"
+],
+[
+"how was your day",
+"none"
+],
+[
+"what can you do",
+"none"
+],
+[
+"can you get my calendar up",
+"open_app"
+],
+[
+"photos please",
+"open_app"
+],
+[
+"yo open slack rq",
+"open_app"
+],
+[
+"i wanna go in excel",
+"open_app"
+],
+[
+"open the notes app for me",
+"open_app"
+],
+[
+"would you mind opening safari",
+"open_app"
+],
+[
+"get word running",
+"open_app"
+],
+[
+"launch the calculator pls",
+"open_app"
+],
+[
+"open zoom real quick",
+"open_app"
+],
+[
+"go to my mail",
+"open_app"
+],
+[
+"close down excel",
+"quit_app"
+],
+[
+"i'm finished with slack so close it",
+"quit_app"
+],
+[
+"turn off spotify",
+"quit_app"
+],
+[
+"can you shut safari down",
+"quit_app"
+],
+[
+"could you play some music",
+"play_music|music_control"
+],
+[
+"play drake",
+"play_music|music_control"
+],
+[
+"get some jazz playing",
+"play_music|music_control"
+],
+[
+"i want some music on",
+"play_music|music_control"
+],
+[
+"play that new sabrina carpenter song",
+"play_music|music_control"
+],
+[
+"put my playlist on",
+"play_music|music_control"
+],
+[
+"stop the song",
+"play_music|music_control"
+],
+[
+"music off",
+"play_music|music_control"
+],
+[
+"skip this trash",
+"play_music|music_control"
+],
+[
+"this song sucks next",
+"play_music|music_control"
+],
+[
+"volume at 20",
+"volume"
+],
+[
+"make it a bit louder please",
+"volume"
+],
+[
+"its too loud in here turn the sound down",
+"volume"
+],
+[
+"sound is too low",
+"volume"
+],
+[
+"turn volume all the way up",
+"volume"
+],
+[
+"mute my computer",
+"volume"
+],
+[
+"can you quiet it down",
+"volume"
+],
+[
+"my screen is too dark",
+"brightness"
+],
+[
+"turn the brightness all the way up",
+"brightness"
+],
+[
+"lower screen brightness",
+"brightness"
+],
+[
+"remind me at noon to eat lunch",
+"reminder|routine"
+],
+[
+"set an alarm for 5:45 tomorrow morning",
+"reminder|routine"
+],
+[
+"dont let me forget to lock the back door tonight",
+"reminder|routine"
+],
+[
+"i have to remember to feed the starter at 8pm",
+"reminder|routine"
+],
+[
+"reminder for tomorrow: call the inspector",
+"reminder|routine"
+],
+[
+"remind me to turn off the oven in ten minutes",
+"reminder|routine"
+],
+[
+"timer 25 minutes",
+"reminder|routine"
+],
+[
+"every day at 5 remind me to count the register",
+"reminder|routine"
+],
+[
+"hey can you remind me about the delivery at 2pm",
+"reminder|routine"
+],
+[
+"tell me to check the mail in an hour",
+"reminder|routine"
+],
+[
+"jot this down: 12 boxes left",
+"new_note|append_note"
+],
+[
+"make a note about the broken mixer",
+"new_note|append_note"
+],
+[
+"new note milk eggs butter",
+"new_note|append_note"
+],
+[
+"write a note saying the plumber comes at 2",
+"new_note|append_note"
+],
+[
+"add a note, clean the oven",
+"new_note|append_note"
+],
+[
+"text my boss im sick today",
+"send_message"
+],
+[
+"tell my husband i'll be late",
+"send_message"
+],
+[
+"message sarah: can you cover saturday",
+"send_message"
+],
+[
+"send john a text im outside",
+"send_message"
+],
+[
+"let dave know the truck is here",
+"send_message"
+],
+[
+"ask lisa if she's free friday",
+"send_message"
+],
+[
+"email the supplier that we need 20 more boxes",
+"email_draft"
+],
+[
+"write an email to jenny about her order",
+"email_draft"
+],
+[
+"can you draft an email to mr lee saying his cake is ready",
+"email_draft"
+],
+[
+"email bob",
+"email_draft"
+],
+[
+"lock the mac please",
+"lock_screen"
+],
+[
+"going to lunch lock my computer",
+"lock_screen"
+],
+[
+"lock screen now",
+"lock_screen"
+],
+[
+"please empty the trash",
+"empty_trash"
+],
+[
+"my trash is full can you empty it",
+"empty_trash"
+],
+[
+"dump the trash",
+"empty_trash"
+],
+[
+"screenshot please",
+"screenshot"
+],
+[
+"take a snapshot of my screen",
+"screenshot"
+],
+[
+"get a screenshot of this",
+"screenshot"
+],
+[
+"my documents are a mess, organize them",
+"organize_files"
+],
+[
+"can you clean my downloads folder",
+"organize_files"
+],
+[
+"sort my desktop",
+"organize_files"
+],
+[
+"go on youtube",
+"open_url|open_app"
+],
+[
+"open up amazon",
+"open_url|open_app"
+],
+[
+"search google for wedding cake ideas",
+"open_url|open_app"
+],
+[
+"look up the health code for bakeries on google",
+"open_url|open_app"
+],
+[
+"pull up facebook",
+"open_url|open_app"
+],
+[
+"disconnect my wifi",
+"wifi"
+],
+[
+"wifi on",
+"wifi"
+],
+[
+"shut off the internet",
+"wifi"
+],
+[
+"can you do dark mode",
+"dark_mode"
+],
+[
+"turn everything dark",
+"dark_mode"
+],
+[
+"switch back to light mode",
+"dark_mode"
+],
+[
+"light mode please",
+"dark_mode"
+],
+[
+"make my mac sleep",
+"sleep"
+],
+[
+"computer sleep",
+"sleep"
+],
+[
+"my computer is slow",
+"none"
+],
+[
+"why is my screen so dark",
+"none"
+],
+[
+"the lock on the door broke",
+"none"
+],
+[
+"my friend texted me",
+"none"
+],
+[
+"sound advice",
+"none"
+],
+[
+"how do i lock my screen",
+"none"
+],
+[
+"turn over the cakes at 10 minutes",
+"none"
+],
+[
+"screen printing prices",
+"none"
+],
+[
+"music theory basics",
+"none"
+],
+[
+"whats a good song for a wedding",
+"none"
+],
+[
+"i need sleep",
+"none"
+],
+[
+"the internet was down yesterday",
+"none"
+],
+[
+"open to ideas",
+"none"
+],
+[
+"mail carrier came",
+"none"
+],
+[
+"i love jazz",
+"none"
+],
+[
+"is dark mode better for your eyes",
+"none"
+],
+[
+"my notes are messy",
+"none"
+],
+[
+"we need more trash bags",
+"none"
+],
+[
+"how loud is a mixer",
+"none"
+],
+[
+"photos of cakes should be bright",
+"none"
+],
+[
+"text messages cost money?",
+"none"
+],
+[
+"i need help",
+"none"
+],
+[
+"i need more customers",
+"none"
+],
+[
+"i want a raise",
+"none"
+],
+[
+"i need a vacation",
+"none"
+],
+[
+"end of year sale ideas",
+"none"
+],
+[
+"kill time",
+"none"
+],
+[
+"get rid of ants",
+"none"
+],
+[
+"take me to court",
+"none"
+],
+[
+"shut up",
+"none"
+]
+]
