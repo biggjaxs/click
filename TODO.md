@@ -22,7 +22,7 @@ The test benches in `tools/evals/` (see the bottom) measure most of these with t
 - **Many wordings** (plainly.py): about 450 everyday phrases tested, typos and slang included; more ways to say stop. Company questions, quizzes and work schedules
   are made from the saved facts by code, because the small AI told people the refund rule backwards.
 - Limits: wordings nobody tried can still be misunderstood; replies to upset customers and long texts need a read before sending; "summarize this page" needs a longer page.
-- GitHub build 77 failed at the signing check and was never published; the check now prints the reason.
+- GitHub builds 77 and 78 failed at the signing check: Homebrew's newer openssl was used instead of macOS's own (fixed in selfsign.py).
 
 ## Password at every opening, payments and the download page (Dec 23, evening)
 

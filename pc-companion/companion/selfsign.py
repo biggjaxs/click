@@ -18,6 +18,9 @@ from pathlib import Path
 
 log = logging.getLogger("click.selfsign")
 NAME = "Roxxe Local Signing"
+# always the one that comes with macOS: a newer one (Homebrew) packs the key in a way macOS can't read
+# ("MAC verification failed"), and then Roxxe couldn't sign itself
+OPENSSL = "/usr/bin/openssl"
 
 
 def _run(*cmd, **kw) -> subprocess.CompletedProcess:
@@ -61,12 +64,12 @@ class Signer:
             cfg.write_text(f"[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ext\n[dn]\nCN={NAME}\n"
                            "[ext]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\n"
                            "extendedKeyUsage=critical,codeSigning\n")
-            r = _run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert),
+            r = _run(OPENSSL, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert),
                      "-days", "7300", "-config", str(cfg))
             if r.returncode:
                 raise RuntimeError(f"couldn't make a signing key: {r.stderr.strip()[:200]}")
             p12pw = secrets.token_hex(16)
-            r = _run("openssl", "pkcs12", "-export", "-inkey", str(key), "-in", str(cert), "-out", str(p12),
+            r = _run(OPENSSL, "pkcs12", "-export", "-inkey", str(key), "-in", str(cert), "-out", str(p12),
                      "-passout", f"pass:{p12pw}", "-name", NAME)
             if r.returncode:
                 raise RuntimeError(f"couldn't package the signing key: {r.stderr.strip()[:200]}")
