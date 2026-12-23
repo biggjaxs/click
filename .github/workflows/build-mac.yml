@@ -9,7 +9,7 @@ name: Build Roxxe for Mac
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/apple-silicon]  # the second one builds only the M-series version, on a pre-release ("apple-N")
   workflow_dispatch:
     inputs:
       macs:
@@ -22,7 +22,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-mac
+  group: build-mac-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -33,7 +33,7 @@ jobs:
     steps:
       - id: pick
         run: |
-          choice="${{ github.event.inputs.macs || 'intel' }}"
+          choice="${{ github.event.inputs.macs || (github.ref == 'refs/heads/feature/apple-silicon' && 'apple') || 'intel' }}"
           intel='{"name":"Intel","runner":"macos-15-intel","images":false}'
           apple='{"name":"AppleSilicon","runner":"macos-15","images":true}'
           case "$choice" in
@@ -249,3 +249,15 @@ jobs:
 
             **Install:** open the .dmg, drag Roxxe into Applications, then open Roxxe.
             If macOS blocks it: System Settings -> Privacy & Security -> scroll down -> "Open Anyway".
+
+      - name: Put the M-series version on a pre-release
+        if: github.ref == 'refs/heads/feature/apple-silicon' && matrix.name == 'AppleSilicon'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sum=$(shasum -a 256 Roxxe-AppleSilicon.dmg | cut -d' ' -f1)
+          gh release create "apple-$GITHUB_RUN_NUMBER" Roxxe-AppleSilicon.dmg --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Roxxe for M-series Macs, early test $GITHUB_RUN_NUMBER" \
+            --notes "Early test version for Macs with an M-series chip (M1 and later), macOS 14 or newer. Not tried by a person yet. SHA-256: $sum"
+          case "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" in build-*) ;; *) echo "::error::the newest release changed"; gh release delete "apple-$GITHUB_RUN_NUMBER" --yes; exit 1;; esac

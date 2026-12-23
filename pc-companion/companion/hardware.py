@@ -91,7 +91,9 @@ def detect() -> dict:
     other = _other_gpu_name()
     if other:
         info["gpu"] = other + " (not used: only NVIDIA GPUs are supported for now)"
-    info["tier"] = "cpu" if ram >= 14 else "cpu_small"
+    # a Windows or Linux laptop without a graphics card Roxxe can use is in the same boat as an Intel Mac: the small quick
+    # models (the 4B picture model used before took many seconds to start answering on a processor)
+    info["tier"] = "intel_mac"
     return info
 
 

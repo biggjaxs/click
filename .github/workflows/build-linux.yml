@@ -42,11 +42,26 @@ jobs:
 
       - name: Test the Linux parts (must pass)
         run: |
-          (cd pc-companion && xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 1; python -m pytest -q -rfEs tests/test_linux.py')
-          (cd pi-hub && python -m pytest -q -rfE tests/test_windows.py)
-          cd pi-hub && dbus-run-session -- bash -c 'echo test | gnome-keyring-daemon --unlock --components=secrets > /dev/null; sleep 1; PYTHONPATH=../shared python -c "
+          xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 1; bash packaging/ci/run_tests.sh pc-companion tests/test_linux.py'
+          bash packaging/ci/run_tests.sh pi-hub tests/test_windows.py
+
+      - name: Test the password keyring (must pass)
+        run: |
+          cat > "$RUNNER_TEMP/keys.py" <<'PY'
+          import sys
+          sys.path[:0] = ["pi-hub", "shared"]
           from app.winvault import keyring as k
-          k.put(\"selftest\", \"s\" * 5000); assert k.get(\"selftest\") == \"s\" * 5000; k.delete(\"selftest\"); assert k.get(\"selftest\") == \"\"; print(\"keyring OK\")"'
+          try:
+              k.put("selftest", "s" * 5000)
+              assert k.get("selftest") == "s" * 5000, "read back wrong"
+              k.delete("selftest")
+              assert k.get("selftest") == "", "still there after deleting"
+              print("keyring OK")
+          except Exception as e:
+              print(f"::error::keyring: {e!r} because {e.__cause__!r}")
+              raise
+          PY
+          dbus-run-session -- bash -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets > /dev/null; sleep 1; python "$RUNNER_TEMP/keys.py"'
 
       - name: All chat tests (shows what still differs from the Mac)
         continue-on-error: true

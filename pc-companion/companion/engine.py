@@ -40,7 +40,7 @@ class EngineManager:
     @property
     def enabled(self) -> bool:
         # (Roxxe's own engine is built for Macs so far; on Windows everything runs on Ollama)
-        return sys.platform != "win32" and bool(self.settings.get("click_engine", False))
+        return sys.platform == "darwin" and bool(self.settings.get("click_engine", False))
 
     def serves(self, model: str) -> bool:
         """True if this request should go to Roxxe Engine (on, running, and it has this model)."""

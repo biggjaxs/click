@@ -3,7 +3,7 @@
 Roxxe looks for a newer build on its releases page (github.com/biggjaxs/click/releases) once a day, and whenever you
 press "Check for updates" in Settings > Software Update. A build counts as newer when it was published after the one
 you're running was made (local builds have no build number, so the date decides). It never downloads or installs on its
-own: you press "Update now", it downloads Roxxe-Intel.dmg, checks it, puts the new Roxxe in Applications and restarts.
+own: you press "Update now", it downloads Roxxe-Intel.dmg (Roxxe-AppleSilicon.dmg on M-series Macs), checks it, puts the new Roxxe in Applications and restarts.
 The new Roxxe then signs itself with this Mac's own key, so your Mac permissions carry over (selfsign.py).
 
 Only the address of the releases page is asked for: nothing about you or your Mac is sent.
@@ -28,6 +28,9 @@ from pathlib import Path
 log = logging.getLogger("click.update")
 LATEST = "https://api.github.com/repos/biggjaxs/click/releases/latest"
 ASSET = "Roxxe-Intel.dmg"
+# M-series Macs have their own file. While that version is an early test it's on pre-releases ("apple-N"), so look through the list.
+ALL = "https://api.github.com/repos/biggjaxs/click/releases?per_page=40"
+APPLE_ASSET = "Roxxe-AppleSilicon.dmg"
 CHECK_EVERY_S = 24 * 3600
 UA = "Roxxe-updater"
 
@@ -71,9 +74,24 @@ def _published(s: str) -> float:
         return 0.0
 
 
-def newer(release: dict, me: dict) -> bool:
-    m = re.match(r"build-(\d+)$", release.get("tag_name") or "")
-    if not m or release.get("draft") or release.get("prerelease"):
+def m_series() -> bool:
+    """This Roxxe is the M-series one. (The Intel one never becomes it by itself, or the other way round.)"""
+    import platform
+
+    return sys.platform == "darwin" and platform.machine() == "arm64"
+
+
+def newest_apple(releases: list) -> dict:
+    """The newest release that has the M-series file, or {}."""
+    ok = [(int(m[1]), r) for r in releases if not r.get("draft")
+          and (m := re.match(r"(?:build|apple)-(\d+)$", r.get("tag_name") or ""))
+          and any(a.get("name") == APPLE_ASSET for a in r.get("assets") or [])]
+    return max(ok, key=lambda x: x[0])[1] if ok else {}
+
+
+def newer(release: dict, me: dict, apple: bool = False) -> bool:
+    m = re.match(r"(?:build|apple)-(\d+)$" if apple else r"build-(\d+)$", release.get("tag_name") or "")
+    if not m or release.get("draft") or (release.get("prerelease") and not apple):
         return False
     n = int(m.group(1))
     if me.get("build"):
@@ -115,17 +133,19 @@ class Updater:
                 return self.view()
             self.state = {"state": "checking"}
         try:
-            req = urllib.request.Request(LATEST, headers={"User-Agent": UA, "Accept": "application/vnd.github+json"})
+            apple = m_series()
+            req = urllib.request.Request(ALL if apple else LATEST, headers={"User-Agent": UA, "Accept": "application/vnd.github+json"})
             with urllib.request.urlopen(req, timeout=15) as r:
                 rel = json.loads(r.read())
+            rel = newest_apple(rel) if apple else rel
         except Exception as exc:  # noqa: BLE001
             self.state = {"state": "error", "error": "Couldn't reach the update page. Are you online?"}
             log.info("update check failed: %s", exc)
             return self.view()
         self.settings.set("update_last_check", time.time())
-        asset = next((a for a in rel.get("assets") or [] if a.get("name") == ASSET), None)
+        asset = next((a for a in rel.get("assets") or [] if a.get("name") == (APPLE_ASSET if apple else ASSET)), None)
         me = this_build()
-        if asset and newer(rel, me):
+        if asset and newer(rel, me, apple):
             self.state = {"state": "available", "tag": rel.get("tag_name"), "name": rel.get("name") or rel.get("tag_name"),
                           "published": _published(rel.get("published_at") or ""), "size": asset.get("size") or 0,
                           "url": asset.get("browser_download_url"), "notes": (rel.get("body") or "")[:2000]}

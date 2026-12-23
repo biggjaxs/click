@@ -28,3 +28,28 @@ def test_every_request_the_mac_app_answers_is_allowed_through():
 
     table = next(v for k, v in vars(server).items() if isinstance(v, dict) and ("app", "about") in v)
     assert {svc for svc, _ in table} <= SERVICES
+
+
+def test_m_series_macs_only_ever_get_their_own_file():
+    from companion import updater as u
+
+    f = lambda *names: [{"name": n} for n in names]  # noqa: E731
+    rels = [{"tag_name": "linux-9", "assets": f("Roxxe-Linux.deb")}, {"tag_name": "build-90", "assets": f("Roxxe-Intel.dmg")},
+            {"tag_name": "apple-84", "prerelease": True, "assets": f("Roxxe-AppleSilicon.dmg")},
+            {"tag_name": "apple-88", "prerelease": True, "assets": f("Roxxe-AppleSilicon.dmg")},
+            {"tag_name": "apple-89", "draft": True, "assets": f("Roxxe-AppleSilicon.dmg")}]
+    r = u.newest_apple(rels)
+    assert r["tag_name"] == "apple-88" and u.newest_apple(rels[:2]) == {}
+    assert u.newer(r, {"build": 84}, True) and not u.newer(r, {"build": 88}, True)
+    assert not u.newer(r, {"build": 84}), "an Intel Mac must never take it"
+
+
+def test_a_laptop_without_a_graphics_card_gets_the_quick_ai(monkeypatch):
+    from companion import hardware as h
+
+    monkeypatch.setattr(h.sys, "platform", "win32")
+    monkeypatch.setattr(h, "_nvidia", lambda: None)
+    monkeypatch.setattr(h, "_other_gpu_name", lambda: "Intel UHD")
+    info = h.detect()
+    assert info["tier"] == "intel_mac" and info["device"] == "cpu"
+    assert h.pick_models(info, {"models": {}, "image": {"enabled": None}})["chat"] == h.TIERS["intel_mac"]["chat"]
