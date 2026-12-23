@@ -22,7 +22,7 @@ from . import config  # noqa: F401 - sets up the path to the shared protocol pac
 from .config import Settings
 
 log = logging.getLogger("click")
-DICTATES = ("darwin", "win32")  # where the dictation pill works
+DICTATES = ("darwin", "win32", "linux")  # where the dictation pill works
 
 
 class App:
@@ -45,11 +45,11 @@ class App:
         if "--selftest" not in sys.argv and not os.environ.get("CLICK_CI_REALSTART"):
             _move_to_applications()   # opened from the download / disk image: offer to install properly
             _finish_install()         # stamp this version with this Mac's own signature (keeps permissions)
-        if "--selftest" not in sys.argv and sys.platform != "win32":
+        if "--selftest" not in sys.argv and sys.platform == "darwin":
             _close_other_copies()     # any other Roxxe still running (an older version, a leftover): close it
         if _already_running():
             sys.exit(0)  # the running Roxxe was asked to show itself
-        if "--selftest" not in sys.argv and sys.platform == "win32":
+        if "--selftest" not in sys.argv and sys.platform in ("win32", "linux"):
             _close_other_copies()     # on Windows, opening Roxxe again shows it; only one that no longer answers is closed
         _hide_dock_icon()
         self.settings = Settings()
@@ -84,7 +84,7 @@ class App:
         self.inference.engine = self.engine
         self.imagegen = ImageGenerator(self.models, self.settings)
         self.actions = Actions(self.bridge, self.ghost, self.screen, self.platform, self.settings)
-        if sys.platform == "win32":
+        if sys.platform in ("win32", "linux"):
             from .winskills import WinSkills as Skills
         else:
             from .skills import Skills
@@ -645,11 +645,11 @@ class App:
 
     def _relaunch(self) -> None:
         """Quit and open Roxxe again (macOS applies a new Screen Recording answer only to a fresh start)."""
-        if sys.platform == "win32":
-            from .winsys import reopen_after_quit
+        if sys.platform in ("win32", "linux"):
+            from .pcsys import system
 
             if getattr(sys, "frozen", False):
-                reopen_after_quit()
+                system.reopen_after_quit()
                 QTimer.singleShot(200, self.quit)
             return
         me = _bundle_path()
@@ -1662,7 +1662,7 @@ class App:
         if sys.platform == "darwin":
             self._start_mac_hotkeys()
             return
-        if sys.platform == "win32":
+        if sys.platform in ("win32", "linux"):
             try:
                 from . import winkeys
 
@@ -2254,7 +2254,7 @@ end tell"""
         try:
             import platform as _pf
 
-            mac = _pf.mac_ver()[0] or (f"{_pf.release()} ({_pf.version()})" if sys.platform == "win32" else "")
+            mac = _pf.mac_ver()[0] or (f"{_pf.release()} ({_pf.version()})" if sys.platform == "win32" else _linux_name() if sys.platform == "linux" else "")
         except Exception:  # noqa: BLE001
             pass
         upd = self.updater.view()
@@ -2463,10 +2463,10 @@ def _other_click_pids() -> list[int]:
     import os
     import subprocess
 
-    if sys.platform == "win32":
-        from .winsys import other_copies
+    if sys.platform in ("win32", "linux"):
+        from .pcsys import system
 
-        return other_copies()
+        return system.other_copies()
     try:
         out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=5).stdout
     except Exception:  # noqa: BLE001
@@ -2649,6 +2649,15 @@ def _hide_dock_icon() -> None:
             pass
 
 
+def _linux_name() -> str:
+    try:
+        import platform
+
+        return platform.freedesktop_os_release().get("PRETTY_NAME", "Linux")
+    except OSError:
+        return "Linux"
+
+
 def _webengine_env() -> None:
     import os
 
@@ -2758,9 +2767,13 @@ def main() -> int:
         from .selfsign import selftest
 
         return selftest(_bundle_path())
-    if sys.platform == "win32":
-        from . import winsys
+    if sys.platform in ("win32", "linux"):
+        from .pcsys import system as winsys
 
+        if sys.platform == "linux":  # Roxxe's orb and pill sit on top of other windows: only X11 (or XWayland) lets them
+            import os as _os
+
+            _os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
         winsys.fix_output()
         winsys.quiet_helpers()
     _webengine_env()

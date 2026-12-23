@@ -75,12 +75,12 @@ def shortcut_answer(text: str, on_mac: bool = True) -> str | None:
         return None
     if not (re.search(r"\b(?:shortcut|keyboard|hotkey|key\s+combo|keys?)\b", t, re.I) or _MAC.search(t)):
         return None  # "how do I bake bread": not about the computer
-    if not winfix.WINDOWS and re.search(r"\b(?:windows|pc|chromebook|linux|iphone|ipad|android)\b", t, re.I) and not _MAC.search(t):
+    if not (winfix.WINDOWS or winfix.LINUX) and re.search(r"\b(?:windows|pc|chromebook|linux|iphone|ipad|android)\b", t, re.I) and not _MAC.search(t):
         return None
     body = re.sub(r"\b(?:on\s+(?:a|my|the)\s+)?(?:mac(?:book)?|imac|macos)\b|\bjust\s+tell\s+me\b.*$|\bdon'?t\s+do\s+it\b", " ", t,
                   flags=re.I)
-    if winfix.WINDOWS and not _MAC.search(t):
-        return windows_answer(body)
+    if (winfix.WINDOWS or winfix.LINUX) and not _MAC.search(t):
+        return linux_answer(body) if winfix.LINUX else windows_answer(body)
     for pat, keys, note in SHORTCUTS:
         if re.search(pat, body, re.I) or re.search(pat, t, re.I):
             return f"On a Mac, press **{keys}**: it {note}." if keys else f"On a Mac, {note}."
@@ -119,6 +119,27 @@ def windows_answer(text: str) -> str | None:
 # ("only when": told just "give Mac keys", the 3B said Canberra is "found by pressing Control+Cmd+F")
 SYSTEM_NOTE = ("Only when they ask how to do something on a computer: it's a Mac, so give Mac keys and steps (⌘ Command, "
                "⌥ Option, ⌃ Control, Finder, System Settings), never Windows ones like Ctrl+C, unless they ask about Windows.")
+
+
+LINUX_SHORTCUTS = [
+    (r"screen\s*shot|snip|(?:capture|picture\s+of)\s+(?:my\s+|the\s+)?screen", "Print Screen", "lets you pick part of the screen, a window or all of it"),
+    (r"screen\s+record", "Ctrl + Alt + Shift + R", "starts and stops a screen recording"),
+    (r"lock", "Super + L (the Windows key and L)", "locks the computer"), (r"(?:show|see)\s+(?:the\s+|my\s+)?desktop", "Super + D", "shows the desktop"),
+    (r"emoji", "Ctrl + . (period)", "opens the emoji picker in many apps"), (r"split\s*screen|side\s+by\s+side|snap", "Super + Left or Right Arrow", "snaps the window to that half"),
+]
+
+
+def linux_answer(text: str) -> str | None:
+    """Most keys are the same as on Windows; the ones with the Windows key differ, and some don't exist."""
+    for pat, keys, note in LINUX_SHORTCUTS + [r for r in WIN_SHORTCUTS if "Windows" not in r[1] and "Task Manager" not in r[2]]:
+        if re.search(pat, text, re.I):
+            return f"Press **{keys}**: it {note.replace('Recycle Bin', 'Trash')}."
+    return None
+
+
+if winfix.LINUX:
+    SYSTEM_NOTE = ("Only when they ask how to do something on a computer: it runs Linux, so give Linux keys and steps (Ctrl, Alt, Super key, "
+                   "Files, Settings), never Mac or Windows ones, unless they ask about those.")
 if winfix.WINDOWS:
     SYSTEM_NOTE = ("Only when they ask how to do something on a computer: it's a Windows PC, so give Windows keys and steps (Ctrl, Alt, "
                    "Windows key, File Explorer, Settings), never Mac ones like Command, unless they ask about a Mac.")

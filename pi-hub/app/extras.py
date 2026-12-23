@@ -293,13 +293,13 @@ def _pc() -> dict:
 
     d, m = psutil.disk_usage(str(Path.home().anchor)), psutil.virtual_memory()
     return {"disk": d, "mem": m, "batt": psutil.sensors_battery(), "days": (time.time() - psutil.boot_time()) / 86400,
-            "windows": f"Windows {platform.release()} ({platform.version()})", "chip": platform.processor()}
+            "windows": f"Windows {platform.release()} ({platform.version()})" if winfix.WINDOWS else platform.freedesktop_os_release().get("PRETTY_NAME", "Linux"), "chip": platform.processor()}
 
 
 def _pc_profile() -> str:
     f = _pc()
     d, b = f["disk"], f["batt"]
-    lines = ["**Your PC:**", f"- **Chip:** {f['chip']}", f"- **Memory:** {f['mem'].total / 2**30:.0f} GB", f"- **System:** {f['windows']}",
+    lines = ["**Your computer:**", f"- **Chip:** {f['chip']}", f"- **Memory:** {f['mem'].total / 2**30:.0f} GB", f"- **System:** {f['windows']}",
              f"- **Storage:** {human(d.free)} free of {human(d.total)}",
              f"- **Battery:** {b.percent:.0f}% ({'charging' if b.power_plugged else 'on battery'})" if b else "",
              f"- **On for:** {f['days']:.0f} days since the last restart"]
@@ -340,7 +340,7 @@ def _pc_slow() -> str:
 
 
 def mac_profile() -> str:
-    if winfix.WINDOWS:
+    if winfix.WINDOWS or winfix.LINUX:
         return _pc_profile()
     if sys.platform != "darwin":
         return "This only works on a Mac."
@@ -387,7 +387,7 @@ def mac_profile() -> str:
 
 
 def slow_report() -> str:
-    if winfix.WINDOWS:
+    if winfix.WINDOWS or winfix.LINUX:
         return _pc_slow()
     if sys.platform != "darwin":
         return "This only works on a Mac."

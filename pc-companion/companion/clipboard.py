@@ -38,7 +38,7 @@ class ClipboardWatcher:
         self._last = -1
 
     def start(self) -> None:
-        if sys.platform not in ("darwin", "win32"):
+        if sys.platform not in ("darwin", "win32", "linux"):
             return
         threading.Thread(target=self._loop, name="click-clipboard", daemon=True).start()
 
@@ -46,7 +46,7 @@ class ClipboardWatcher:
         self._stop.set()
 
     def _loop(self) -> None:
-        if sys.platform == "win32":
+        if sys.platform in ("win32", "linux"):
             return self._loop_windows()
         from AppKit import NSPasteboard
 
@@ -66,7 +66,7 @@ class ClipboardWatcher:
                 log.debug("clipboard check failed", exc_info=True)
 
     def _loop_windows(self) -> None:
-        from . import winsys
+        from .pcsys import system as winsys
 
         self._last = winsys.clipboard_count()
         while not self._stop.is_set():
@@ -89,6 +89,8 @@ class ClipboardWatcher:
         w = app.platform.active_window()
         from .safety import is_blocked
 
+        if w is None and sys.platform == "linux":
+            return None  # Linux won't say which app it came from: it could be a password manager
         if w and is_blocked(w.title, w.app, app.settings["blocklist"]):
             return None
         text = ws.clipboard_text()
@@ -123,10 +125,10 @@ class ClipboardWatcher:
 
 def put_on_clipboard(text: str) -> None:
     """Make `text` the thing that pastes next (Command+V)."""
-    if sys.platform == "win32":
-        from .winsys import set_clipboard
+    if sys.platform in ("win32", "linux"):
+        from .pcsys import system
 
-        return set_clipboard(text)
+        return system.set_clipboard(text)
     if sys.platform != "darwin":
         return
     from AppKit import NSPasteboard, NSPasteboardTypeString

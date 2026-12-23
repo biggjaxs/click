@@ -1,3 +1,5 @@
+import os
+os.environ.setdefault("ROXXE_KEYS_IN_MEMORY", "1")  # never the real keyring
 import sys
 from pathlib import Path
 

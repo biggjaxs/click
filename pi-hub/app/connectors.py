@@ -76,9 +76,18 @@ GOOGLE_HOW = ["Go to console.cloud.google.com, make a project (free), and turn o
 _MEM: dict[str, str] = {}  # only used off macOS (tests)
 
 
+def _keyring() -> bool:
+    """Linux keeps keys in the desktop's password keyring. (Tests keep them in memory.)"""
+    import os
+
+    return sys.platform == "linux" and not os.environ.get("ROXXE_KEYS_IN_MEMORY")
+
+
 def secret_get(name: str) -> str:
     if sys.platform == "win32":
         return winvault.get(name)
+    if _keyring():
+        return winvault.keyring.get(name)
     if sys.platform != "darwin":
         return _MEM.get(name, "")
     r = subprocess.run(["security", "find-generic-password", "-s", f"Roxxe {name}", "-a", "roxxe", "-w"],
@@ -89,6 +98,8 @@ def secret_get(name: str) -> str:
 def secret_set(name: str, value: str) -> None:
     if sys.platform == "win32":
         return winvault.put(name, value)
+    if _keyring():
+        return winvault.keyring.put(name, value)
     if sys.platform != "darwin":
         _MEM[name] = value
         return
@@ -102,6 +113,8 @@ def secret_set(name: str, value: str) -> None:
 def secret_del(name: str) -> None:
     if sys.platform == "win32":
         return winvault.delete(name)
+    if _keyring():
+        return winvault.keyring.delete(name)
     if sys.platform != "darwin":
         _MEM.pop(name, None)
         return
@@ -222,8 +235,8 @@ EASY = {
 
 
 def clipboard_text() -> str:
-    if sys.platform == "win32":
-        from companion import winsys
+    if sys.platform in ("win32", "linux"):
+        from companion.pcsys import system as winsys
 
         try:
             return "" if winsys.clipboard_is_secret() else (winsys.clipboard_text() or "")[:4000]

@@ -1,5 +1,5 @@
-"""What Roxxe can do on Windows. Everything not listed here works the same as on a Mac (make a file, tidy folders, timers,
-routines, lessons...) or says honestly that it isn't on Windows yet."""
+"""What Roxxe can do on Windows and Linux (through winsys.py or linsys.py). Everything not listed here works the same as on a Mac (make a file, tidy folders, timers,
+routines, lessons...) or says honestly that it only works on a Mac for now."""
 from __future__ import annotations
 
 import asyncio
@@ -7,12 +7,12 @@ import re
 import urllib.parse
 from pathlib import Path
 
-from . import winsys
+from .pcsys import system as winsys
 from .skills import SkillError, Skills, describe
 
 HOME_FOLDERS = {"downloads": "Downloads", "documents": "Documents", "desktop": "Desktop", "pictures": "Pictures", "music": "Music",
                 "movies": "Videos", "videos": "Videos", "home": ""}
-NOT_YET = "isn't on Windows yet."
+NOT_YET = "only works on a Mac for now."
 
 
 def folder(name: str) -> Path:
@@ -58,7 +58,10 @@ class WinSkills(Skills):
 
     async def open_settings(self, step: dict) -> str:
         pane = step.get("pane") or ""
-        known = await asyncio.to_thread(winsys.open_settings, pane)
+        try:
+            known = await asyncio.to_thread(winsys.open_settings, pane)
+        except OSError as exc:
+            raise SkillError(f"{exc}.") from exc
         await asyncio.sleep(1.2)
         await self._point_at_front_window(f"Here's {pane}" if known else "Settings is open")
         return f"opened {pane} settings" if known else "opened Settings"
@@ -150,8 +153,11 @@ class WinSkills(Skills):
     async def music_control(self, step: dict) -> str:
         vk = winsys.MEDIA.get(step.get("action"))
         if not vk:
-            raise SkillError("I can play, pause, or skip to the next or previous song on Windows.")
-        await asyncio.to_thread(winsys.tap, vk)  # the play/pause key: it goes to whatever is playing (Spotify, a browser...)
+            raise SkillError("I can play, pause, or skip to the next or previous song here.")
+        try:
+            await asyncio.to_thread(winsys.tap, vk)  # the play/pause key: it goes to whatever is playing (Spotify, a browser...)
+        except OSError as exc:
+            raise SkillError("I couldn't find anything playing. Open your music first.") from exc
         self.app.bridge.narrate.emit(describe(step))
         return describe(step).lower()
 
@@ -163,7 +169,10 @@ class WinSkills(Skills):
         return f"opened Spotify's results for {what}: press play on the one you want"
 
     async def dark_mode(self, step: dict) -> str:
-        await asyncio.to_thread(winsys.set_dark_mode, bool(step.get("on")))
+        try:
+            await asyncio.to_thread(winsys.set_dark_mode, bool(step.get("on")))
+        except OSError as exc:
+            raise SkillError(f"I couldn't change that: {exc}.") from exc
         self.app.bridge.narrate.emit(describe(step))
         return describe(step).lower()
 
@@ -182,11 +191,13 @@ class WinSkills(Skills):
             await asyncio.to_thread(winsys.empty_bin)
         except OSError as exc:
             raise SkillError(str(exc)) from exc
-        return "emptied the Recycle Bin"
+        return "emptied the Trash" if winsys.NAME == "Linux" else "emptied the Recycle Bin"
 
     async def screenshot(self, step: dict) -> str:
         import datetime as dt
 
+        if not winsys.can_see_screen():
+            raise SkillError("This Linux session (Wayland) doesn't let apps take screenshots. Press the Print Screen key instead.")
         path = folder("desktop") / f"Screenshot {dt.datetime.now():%Y-%m-%d at %H.%M.%S}.png"
 
         def grab():
@@ -208,8 +219,6 @@ class WinSkills(Skills):
         return f"made a note{f' titled {title}' if title else ''} and opened it (it's in Documents/Roxxe)"
 
     async def email_draft(self, step: dict) -> str:
-        import os
-
         to = step.get("to", "")
         addr = to.strip() if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", to.strip()) else ""
         url = mailto(addr, step.get("subject", ""), step.get("text", ""))
@@ -219,7 +228,7 @@ class WinSkills(Skills):
             more = " The words are copied: press Ctrl+V in the email."
         else:
             more = ""
-        await asyncio.to_thread(os.startfile, url)  # type: ignore[attr-defined]
+        await asyncio.to_thread(winsys.open_mail, url)
         return (f"opened an email draft{f' to {addr}' if addr else ''} (not sent)." + more
                 + ("" if addr or not to else f" I don't have {to}'s address, so type it in the To: box."))
 
@@ -227,4 +236,4 @@ class WinSkills(Skills):
         raise SkillError("Adding to a reminders app " + NOT_YET + " Ask me for a timer, or add it to your to-do list in Roxxe.")
 
     async def send_message(self, step: dict) -> str:
-        raise SkillError("Text messages work through Apple's Messages app, so they aren't on Windows.")
+        raise SkillError("Text messages work through Apple's Messages app, so they only work on a Mac.")

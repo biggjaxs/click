@@ -84,6 +84,11 @@ class SetupWorker(QObject):
             if check != "Valid":  # damaged, or not the real one: never run it
                 raise RuntimeError("The Ollama download didn't pass Windows' signature check. Please try again.")
             subprocess.run([str(exe), "/VERYSILENT", "/NORESTART"], check=True)
+        elif sys.platform == "linux":
+            from . import linsys
+
+            linsys.install_ollama(self._download, lambda t: self.progress.emit(None, t))
+            self._start_ollama()
         else:
             raise RuntimeError("Install Ollama from https://ollama.com, then reopen Roxxe.")
 
@@ -97,6 +102,10 @@ class SetupWorker(QObject):
         if not exe and sys.platform == "win32":  # just installed: this Roxxe doesn't know the new path yet
             p = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
             exe = str(p) if p.exists() else None
+        if sys.platform == "linux":
+            from . import linsys
+
+            exe = linsys.ollama_exe()
         if exe:
             subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

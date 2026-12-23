@@ -42,15 +42,15 @@ def speak(text: str, wait: bool = False, rate: int = 190) -> None:
     import re
 
     plain = re.sub(r"[*_`#>\[\]()]", "", text or "").strip()[:900]
-    if not plain or sys.platform not in ("darwin", "win32"):
+    if not plain or sys.platform not in ("darwin", "win32", "linux"):
         return
     with _say_lock:
         stop_speaking()
         try:
-            if sys.platform == "win32":
-                from .winsys import say
+            if sys.platform in ("win32", "linux"):
+                from .pcsys import system
 
-                _say = say(plain, rate)
+                _say = system.say(plain, rate)
             else:
                 _say = subprocess.Popen(["say", "-r", str(rate), plain], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception:  # noqa: BLE001
@@ -103,8 +103,8 @@ class Voice:
         return self.model.exists() and self.model.stat().st_size > MODEL_MIN_BYTES
 
     def available(self) -> tuple[bool, str]:
-        if sys.platform not in ("darwin", "win32"):
-            return False, "Voice works on Mac and Windows."
+        if sys.platform not in ("darwin", "win32", "linux"):
+            return False, "Voice works on Mac, Windows and Linux."
         if not engine_path():
             return False, "The speech engine isn't included in this build."
         return True, ""

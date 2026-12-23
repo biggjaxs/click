@@ -1,9 +1,10 @@
-"""Roxxe's keyboard shortcuts on Windows: the stop key, show/hide, talk, and the dictation key (hold to talk, double-press for
+"""Roxxe's keyboard shortcuts on Windows and Linux: the stop key, show/hide, talk, and the dictation key (hold to talk, double-press for
 hands-free). Only these shortcuts are looked at; nothing typed is ever kept or written down.
 """
 from __future__ import annotations
 
 import logging
+import sys
 
 from . import dictate as dk
 
@@ -71,6 +72,25 @@ class Keys:
         return None
 
 
+# X11's numbers for keys -> the Windows ones above
+XK = {0xFFE3: 0xA2, 0xFFE4: 0xA3, 0xFFE9: 0xA4, 0xFFEA: 0xA5, 0xFE03: 0xA5, 0xFFE1: 0xA0, 0xFFE2: 0xA1, 0xFFEB: 0x5B, 0xFFEC: 0x5C,
+      0xFF1B: ESC, 0xFF0D: 0x0D, 0xFF09: 0x09, 0xFF08: 0x08, 0xFFFF: 0x2E, 0xFF51: 0x25, 0xFF53: 0x27, 0xFF54: 0x28, 0xFF52: 0x26,
+      0xFF50: 0x24, 0xFF57: 0x23, 0xFF55: 0x21, 0xFF56: 0x22, **{0xFFBE + i: 0x70 + i for i in range(12)}}
+
+
+def x11_vk(key) -> int:
+    """A key from Linux's keyboard listener as the number Keys understands; -1 for one no shortcut uses."""
+    code = getattr(key, "value", key)
+    ch, vk = getattr(code, "char", None), getattr(code, "vk", None)
+    if vk in XK:
+        return XK[vk]
+    if ch == " " or vk == 0x20:
+        return SPACE
+    if ch and len(ch) == 1 and ch.isascii() and ch.isalnum():
+        return ord(ch.upper())
+    return -1
+
+
 def start(app):
     """Watch the keyboard for the shortcuts. Returns the listener."""
     from pynput import keyboard
@@ -81,6 +101,21 @@ def start(app):
     pill = lambda: getattr(app, "dictation", None)  # noqa: E731
     keys = Keys(app.settings, lambda what: acts[what](),
                 lambda: pill() is not None and pill().state == "listening", lambda: pill() is not None and pill().hands_free)
+
+    if sys.platform == "linux":
+        def fed(down):
+            def go(key, *_):
+                vk = x11_vk(key)
+                if vk >= 0:
+                    try:
+                        keys.feed(vk, down)
+                    except Exception:  # noqa: BLE001
+                        log.exception("shortcut")
+            return go
+        ln = keyboard.Listener(on_press=fed(True), on_release=fed(False))
+        ln.daemon = True
+        ln.start()
+        return ln
 
     def look(msg, data):  # (keys Roxxe itself types carry the "injected" mark: skip them)
         if not data.flags & 0x10:

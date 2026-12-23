@@ -80,3 +80,45 @@ def delete(name: str) -> None:
     a, i = _api(), 0
     while a.CredDeleteW(_name(name, i), 1, 0) and i < MAX_PIECES:
         i += 1
+
+
+# ---- Linux: the desktop's own password keyring (Secret Service: GNOME Keyring, KWallet) ---------------------------------------
+class keyring:  # noqa: N801 - used like a module
+    @staticmethod
+    def _box():
+        try:
+            import secretstorage
+
+            box = secretstorage.get_default_collection(secretstorage.dbus_init())
+            if box.is_locked() and box.unlock():
+                raise RuntimeError("The password keyring stayed locked, so Roxxe can't keep that sign-in.")
+            return box
+        except RuntimeError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise RuntimeError("This Linux has no password keyring running (GNOME Keyring or KWallet), so Roxxe won't keep that "
+                               "sign-in: it never saves one in a plain file.") from exc
+
+    @staticmethod
+    def _what(name: str) -> dict:
+        return {"application": "roxxe", "name": name}
+
+    @classmethod
+    def get(cls, name: str) -> str:
+        try:
+            item = next(iter(cls._box().search_items(cls._what(name))), None)
+            return item.get_secret().decode("utf-8", "replace") if item else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
+    @classmethod
+    def put(cls, name: str, value: str) -> None:
+        cls._box().create_item(f"Roxxe {name}", cls._what(name), value.encode("utf-8"), replace=True)
+
+    @classmethod
+    def delete(cls, name: str) -> None:
+        try:
+            for item in cls._box().search_items(cls._what(name)):
+                item.delete()
+        except RuntimeError:
+            pass

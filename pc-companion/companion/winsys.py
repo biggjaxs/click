@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 log = logging.getLogger("click.winsys")
+NAME = "Windows"
 NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: helper programs don't flash a black window
 
 # opening one of these would run it (on top of skills.RUNS_CODE)
@@ -75,6 +76,16 @@ def open_url(url: str) -> None:
     if not re.match(r"https?://[^\s\"<>]+$", url or "", re.I):
         raise ValueError("that isn't a web address")
     os.startfile(url)  # type: ignore[attr-defined]  # noqa: S606
+
+
+def open_mail(url: str) -> None:
+    if not url.startswith("mailto:"):
+        raise ValueError("not an email")
+    os.startfile(url)  # type: ignore[attr-defined]  # noqa: S606
+
+
+def can_see_screen() -> bool:
+    return True
 
 
 def open_settings(pane: str) -> bool:

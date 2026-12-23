@@ -867,8 +867,8 @@ return out"""),
                     else:
                         name = None
                         opener = ["open", st["url"]]
-                    if sys.platform == "win32":
-                        from . import winsys
+                    if sys.platform in ("win32", "linux"):
+                        from .pcsys import system as winsys
 
                         try:
                             await asyncio.to_thread(winsys.open_app if st.get("app") else winsys.open_url, st.get("app") or st["url"])

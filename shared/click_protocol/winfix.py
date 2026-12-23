@@ -11,6 +11,7 @@ import sys
 import time
 
 WINDOWS = sys.platform == "win32"
+LINUX = sys.platform.startswith("linux")
 
 
 def win_format(fmt: str) -> str:
@@ -57,25 +58,44 @@ def to_windows(text: str) -> str:
     return text
 
 
+_LINUX = [(re.compile(a), b) for a, b in (
+    (r"\b([Tt]his|[Yy]our|[Tt]he|[Aa]|[Oo]ne|[Uu]ser's|[Ee]ach|[Ee]very|[Mm]y|that|on) PC(s|'s)?\b", r"\1 computer\2"), (r"\bFile Explorer\b", "Files"),
+    (r"\bthe Recycle Bin\b", "the Trash"), (r"\bCredential Manager\b", "password keyring"), (r"\bWindows\b(?! or| and|,)", "Linux"),
+    (r"\bSettings > Privacy & security\b", "Settings > Privacy"), (r"\babove the taskbar\b", "at the bottom of the screen"),
+    (r"\btaskbar\b", "top bar"), (r"\bOn-PC\b", "On-computer"), (r"\bon-PC\b", "on-computer"))]
+
+
+def to_linux(text: str) -> str:
+    text = to_windows(text)
+    for rx, new in _LINUX:
+        text = rx.sub(new, text)
+    return text
+
+
+def here(text: str) -> str:
+    """Mac words in this computer's words."""
+    return to_linux(text) if LINUX else to_windows(text) if WINDOWS else text
+
+
 def page_to_windows(text: str, name: str = "") -> str:
     """A page or script of Roxxe's own chat window."""
     if name.endswith("settings.js"):
         for a, b in _KEYS:
             text = text.replace(a, b)
-    return to_windows(text)
+    return to_linux(text) if LINUX else to_windows(text)
 
 
 def say(text: str) -> str:
     """One of Roxxe's own sentences, in this computer's words. What's in quotes is someone's own wording: kept as it is."""
-    if not WINDOWS:
+    if not (WINDOWS or LINUX):
         return text
-    return "".join(p if i % 2 else to_windows(p) for i, p in enumerate(_QUOTED.split(text)))
+    return "".join(p if i % 2 else (to_linux if LINUX else to_windows)(p) for i, p in enumerate(_QUOTED.split(text)))
 
 
 # ---- the computer -----------------------------------------------------------------------------------------------------
 def zone() -> str:
     """'America/Chicago', or '' if unknown."""
-    if WINDOWS:
+    if WINDOWS or LINUX:
         try:
             from tzlocal import get_localzone_name
 
@@ -93,8 +113,8 @@ def _open(what: str, mac: list[str]) -> bool:
     if sys.platform == "darwin":
         subprocess.run(["open", *mac], capture_output=True)
         return True
-    if WINDOWS:
-        from companion import winsys
+    if WINDOWS or LINUX:
+        from companion.pcsys import system as winsys
 
         try:
             {"url": winsys.open_url, "path": winsys.open_path, "reveal": winsys.reveal}[what](mac[-1])

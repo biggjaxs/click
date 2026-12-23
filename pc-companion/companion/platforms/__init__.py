@@ -17,5 +17,8 @@ def get_platform() -> Platform:
         from .macos import MacPlatform
 
         return MacPlatform()
-    # Linux is not supported yet; this keeps the app usable for development and tests.
+    if sys.platform.startswith("linux"):
+        from .linux import LinuxPlatform
+
+        return LinuxPlatform()
     return Platform()

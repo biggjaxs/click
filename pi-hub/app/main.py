@@ -466,7 +466,7 @@ class _Files(StaticFiles):
     """Roxxe's own pages and scripts; on Windows they say "this PC" and "Alt" instead of "this Mac" and "Option"."""
 
     async def get_response(self, path, scope):
-        if winfix.WINDOWS and path.endswith((".js", ".html")):
+        if (winfix.WINDOWS or winfix.LINUX) and path.endswith((".js", ".html")):
             f = (STATIC / path).resolve()
             if f.is_relative_to(STATIC.resolve()) and f.is_file():
                 kind = "text/javascript" if path.endswith(".js") else "text/html"
@@ -537,7 +537,7 @@ def _fresh(html: str) -> str:
         except OSError:
             return m.group(0)
 
-    if winfix.WINDOWS:
+    if winfix.WINDOWS or winfix.LINUX:
         html = winfix.page_to_windows(html)
     return _re.sub(r'((?:href|src)=")/static/([\w./-]+?\.(?:css|js))"', stamp, html)
 
@@ -1095,7 +1095,7 @@ def _local_app_info() -> dict:
     try:
         import platform as _pf
 
-        info["macos"] = _pf.mac_ver()[0] or (f"{_pf.release()} ({_pf.version()})" if winfix.WINDOWS else "")
+        info["macos"] = _pf.mac_ver()[0] or (f"{_pf.release()} ({_pf.version()})" if winfix.WINDOWS else _pf.freedesktop_os_release().get("PRETTY_NAME", "Linux") if winfix.LINUX else "")
     except Exception:  # noqa: BLE001
         pass
     try:

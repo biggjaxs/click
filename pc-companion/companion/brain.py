@@ -131,13 +131,13 @@ def memory_pressure() -> tuple[float, int]:
 
 def this_mac() -> dict:
     """What this computer is (so answers fit it): model, macOS, memory, graphics, battery health, storage, devices."""
-    if sys.platform == "win32":
+    if sys.platform in ("win32", "linux"):
         import platform as _p
 
         import psutil
 
         b = psutil.sensors_battery()
-        return {"model": f"Windows {_p.release()} PC", "memory_gb": round(psutil.virtual_memory().total / 2**30), "cpu": _p.processor(),
+        return {"model": f"Windows {_p.release()} PC" if sys.platform == "win32" else "Linux computer", "memory_gb": round(psutil.virtual_memory().total / 2**30), "cpu": _p.processor(),
                 "free_disk_gb": round(free_disk_gb()), **({"battery": {"condition": f"{b.percent:.0f}% charged"}} if b else {})}
     if sys.platform != "darwin":
         return {}

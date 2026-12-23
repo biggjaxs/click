@@ -1,0 +1,102 @@
+# Builds and tests Roxxe for Linux (Ubuntu 22.04 and newer, Debian 12, Mint 21) on GitHub's Linux computers, on a pretend screen.
+# It can't publish anything: the installer is kept on the run's page.
+name: Build Roxxe for Linux
+
+on:
+  push:
+    branches: [feature/linux]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-linux
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install what a Linux desktop has
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb openbox xterm xdotool libportaudio2 libnss3 libxcb-cursor0 libxkbcommon-x11-0 libasound2 libegl1 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcomposite1 \
+            libxdamage1 libxrandr2 libxtst6 libxkbfile1 libgbm1 xdg-utils libglib2.0-bin gnome-keyring dbus-x11
+
+      - name: Install Roxxe's Python packages (ready-made only)
+        run: |
+          python -m pip install --upgrade pip wheel
+          # (two little keyboard/mouse helpers of pynput only come as source, so those may be built here)
+          pip install --only-binary :all: --no-binary evdev,pynput -r pi-hub/requirements.txt -r pc-companion/requirements.txt -r pc-companion/requirements-linux.txt
+          pip install "pyinstaller>=6.10" pytest pytest-asyncio
+          python -c "from sqlcipher3 import dbapi2 as s; v = s.connect(':memory:').execute('pragma cipher_version').fetchone(); print('sqlcipher', v); assert v and v[0]"
+
+      - name: Test the Linux parts (must pass)
+        run: |
+          (cd pc-companion && xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 1; python -m pytest -q -rfEs tests/test_linux.py')
+          (cd pi-hub && python -m pytest -q -rfE tests/test_windows.py)
+          cd pi-hub && dbus-run-session -- bash -c 'echo test | gnome-keyring-daemon --unlock --components=secrets > /dev/null; sleep 1; PYTHONPATH=../shared python -c "
+          from app.winvault import keyring as k
+          k.put(\"selftest\", \"s\" * 5000); assert k.get(\"selftest\") == \"s\" * 5000; k.delete(\"selftest\"); assert k.get(\"selftest\") == \"\"; print(\"keyring OK\")"'
+
+      - name: All chat tests (shows what still differs from the Mac)
+        continue-on-error: true
+        run: bash packaging/ci/run_tests.sh pi-hub
+
+      - name: All app tests (shows what still differs from the Mac)
+        continue-on-error: true
+        run: QT_QPA_PLATFORM=offscreen bash packaging/ci/run_tests.sh pc-companion
+
+      - name: Build the offline speech engine (whisper.cpp)
+        run: |
+          git clone --depth 1 --branch v1.7.6 https://github.com/ggml-org/whisper.cpp "$RUNNER_TEMP/whisper.cpp"
+          cmake -S "$RUNNER_TEMP/whisper.cpp" -B "$RUNNER_TEMP/wbuild" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF \
+            -DWHISPER_BUILD_SERVER=OFF -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_OPENMP=OFF
+          cmake --build "$RUNNER_TEMP/wbuild" -j 4 --target whisper-cli
+          mkdir -p packaging/bin && cp "$RUNNER_TEMP/wbuild/bin/whisper-cli" packaging/bin/
+
+      - name: Build Roxxe
+        run: |
+          QT_QPA_PLATFORM=offscreen python packaging/make_icon.py packaging/Roxxe.iconset
+          pyinstaller --noconfirm --distpath dist --workpath build packaging/Roxxe-linux.spec
+
+      - name: Make the installer and install it
+        run: |
+          v=$(python -c "import re; print(re.search(r'__version__ = .([\d.]+)', open('pc-companion/companion/__init__.py').read())[1])")
+          bash packaging/linux/make-deb.sh "$v"
+          sudo apt-get install -y ./dist/Roxxe-Linux.deb
+
+      - name: The installed speech engine understands speech
+        run: |
+          W=$(find /opt/roxxe -name whisper-cli -type f | head -1)
+          curl -sSfL -o "$RUNNER_TEMP/tiny.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
+          "$W" -m "$RUNNER_TEMP/tiny.bin" -f "$RUNNER_TEMP/whisper.cpp/samples/jfk.wav" -nt -np -l en -t 4 | tee heard.txt
+          grep -qi "ask not what your country" heard.txt
+
+      - name: Self-test the installed app, twice, on a pretend screen
+        run: |
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/selftest"; mkdir -p "$XDG_CONFIG_HOME"
+          for i in 1 2; do xvfb-run -a -s "-screen 0 1280x800x24" timeout 240 roxxe --selftest --ui 2>&1 | tee -a selftest.log || true; done
+          grep SELFTEST selftest.log || true
+          test "$(grep -c 'SELFTEST OK' selftest.log)" -ge 2 || { echo "::error::Roxxe didn't start on Linux: $(tail -5 selftest.log | tr '\n' ' ' | cut -c1-500)"; exit 1; }
+          grep -q "SELFTEST VOICE OK" selftest.log || { echo "::error::voice isn't fully inside the app"; exit 1; }
+          grep -q "SELFTEST UI OK" selftest.log || echo "::warning::the chat page didn't display in the test"
+
+      - name: Uninstall it
+        run: |
+          sudo apt-get remove -y roxxe
+          test ! -e /opt/roxxe/roxxe || { echo "::error::uninstalling left Roxxe behind"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Roxxe-Linux
+          path: dist/Roxxe-Linux.deb
+          retention-days: 30
