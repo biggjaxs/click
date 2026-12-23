@@ -203,13 +203,14 @@ class App:
         self.dictation = DictationPill(self.voice, lambda: self.tile.url if self.tile else None, self.settings,
                                        on_start=_wake_brain)
         self.bridge.dictationShown.connect(lambda on: self.dictation.setVisible(on and sys.platform == "darwin"))
-        self.bridge.dictationToggle.connect(self.dictation.toggle)
-        self.bridge.dictationDown.connect(self.dictation.key_down)
+        self.opening = False  # True from the start-up animation until the password is in: nothing else shows or starts
+        self.bridge.dictationToggle.connect(lambda: None if self.opening else self.dictation.toggle())
+        self.bridge.dictationDown.connect(lambda: None if self.opening else self.dictation.key_down())
         self.bridge.dictationUp.connect(self.dictation.key_up)
         self.bridge.dictationQuiet.connect(self.dictation.quiet_cancel)
         self.bridge.dictationCancel.connect(self.dictation.cancel)
         if self.settings.get("dictation_button", True) and not self.selftest and sys.platform == "darwin":
-            QTimer.singleShot(4000, self.dictation.show)
+            QTimer.singleShot(4000, lambda: None if self.opening else self.dictation.show())
         from .wakeword import WakeWord
 
         self.wakeword = WakeWord(self, config.config_dir())
@@ -323,12 +324,19 @@ class App:
         QTimer.singleShot(90000, self.updater.maybe_check)
 
     def _intro_then(self, then) -> None:
-        """The start-up animation, the first time each new build opens (a fresh download or an update)."""
-        build = _this_build()
-        if self.settings.get("intro_seen_build") == build or os.environ.get("ROXXE_NO_INTRO"):
+        """The start-up animation, every time Roxxe opens. With a sign-in it turns into the password screen."""
+        if os.environ.get("ROXXE_NO_INTRO"):
             then()
             return
-        self.settings.set("intro_seen_build", build)
+        self.opening = True
+
+        def opened():
+            self.opening = False
+            if self.settings.get("dictation_button", True) and sys.platform == "darwin":
+                QTimer.singleShot(900, self.dictation.show)
+            then()
+        new = self.settings.get("intro_seen_build") != _this_build()
+        self.settings.set("intro_seen_build", _this_build())
         from PySide6.QtCore import QPointF
 
         from . import __version__
@@ -341,7 +349,7 @@ class App:
             name = ""
         first = not self.settings.get("onboarded")
         line = ("Welcome to Roxxe" if first else
-                (f"Welcome back, {name}" if name else "Welcome back") + f" \u00b7 Roxxe {'.'.join(__version__.split('.')[:2])}")
+                (f"Welcome back, {name}" if name else "Welcome back") + (f" \u00b7 Roxxe {'.'.join(__version__.split('.')[:2])}" if new else ""))
         target = None
         try:
             g = self.bubble.frameGeometry()
@@ -349,7 +357,25 @@ class App:
                 target = QPointF(g.center())
         except Exception:  # noqa: BLE001
             target = None
-        self._intro = show_intro(self.settings["cursor"]["color"], line, target, then)
+        self._intro = show_intro(self.settings["cursor"]["color"], line, target, opened, self._sign_in_needed, self._sign_in)
+
+    def _sign_in_needed(self) -> bool | None:
+        """Is Roxxe waiting for a password? None while its hub is still starting. (Runs in the background.)"""
+        import httpx
+
+        url = self.tile.url if self.tile else ""
+        if not url:
+            return None
+        return bool(httpx.get(url.rstrip("/") + "/api/company", timeout=1.5).json().get("locked"))
+
+    def _sign_in(self, password: str) -> str:
+        """Try the password: "" when it's right, else what to tell them. Never logged or kept."""
+        import httpx
+
+        r = httpx.post(self.tile.url.rstrip("/") + "/api/signin", json={"action": "unlock", "password": password}, timeout=8)
+        if r.status_code == 200:
+            return ""
+        return str(r.json().get("detail") or "That password isn't right.")
 
     def _own_rects(self):
         """Where Roxxe's own windows are (in screen coordinates), so 'find' never points at them.
@@ -1107,6 +1133,8 @@ class App:
         """Opening Roxxe from Applications/Spotlight while it's running brings it back."""
         from PySide6.QtCore import Qt as _Qt
 
+        if self.opening:  # the password screen is up: that's what they came for
+            return
         if state == _Qt.ApplicationActive and self.bubble and not self.selftest and self.settings.get("onboarded"):
             self._show_orb()
             self.bubble.raise_()
@@ -2571,6 +2599,10 @@ def _listen_for_reopen(app) -> None:
         conn = server.nextPendingConnection()
         if conn:
             conn.close()
+        if app.opening:
+            if getattr(app, "_intro", None) is not None:
+                app._intro.raise_()
+            return
         if app.bubble:
             app.bubble.show()
         if app.tile and not app.tile.isVisible():

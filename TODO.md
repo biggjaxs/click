@@ -4,6 +4,19 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
+## Password at every opening, payments and the download page (Dec 23, evening)
+
+- **Opening**: the start-up animation plays every time Roxxe opens and turns into the password screen (intro.py): the orb and name
+  move up, the password field slides in, the right password plays the ending. The orb, dictation and everything else wait for it.
+  Settings > Account > "Ask every time Roxxe opens" turns the password off. "Forgot" opens the chat window's reset (seat code).
+- **Payments on roxxe.online** (folder "~/site for roxxe"): Stripe Checkout, $70 manager / $35 employee a month, a code per seat, billing
+  page (card, invoices, cancel). It follows the Stripe key by itself: no key = invite codes only; test key = pretend cards and an invite
+  code needed; live key = anyone can pay. Tested against a pretend Stripe only, not yet with the owner's account.
+  Limits: adding seats later means a second purchase; a cancelled company keeps the computers it already set up (codes are checked
+  once), only new computers are refused; no email with the codes (the link is saved on the customer in Stripe for resending).
+- **Download page** (/download/): offers the newest GitHub build, but never build 76 or older (made before seat codes). It says
+  "Coming very soon" until a newer build is published.
+
 ## Sign-in, still spotlight and orb, and a quicker Roxxe (Dec 23, later)
 
 - **Email and password** (login.py): asked for after the seat code, "Not now" for a Roxxe that was set up before. Only a scrypt hash is

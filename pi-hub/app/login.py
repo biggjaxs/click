@@ -30,9 +30,14 @@ def exists(db) -> bool:
     return bool(_rec(db).get("hash"))
 
 
+def asks(db) -> bool:
+    """Ask for the password every time Roxxe opens: yes, unless it was turned off in Settings (owner, Dec 23)."""
+    return bool(_rec(db).get("ask", True))
+
+
 def locked(db) -> bool:
     r = _rec(db)
-    return bool(r.get("hash")) and (bool(r.get("locked")) or (bool(r.get("ask")) and not getattr(db, "signed_in", False)))
+    return bool(r.get("hash")) and (bool(r.get("locked")) or (asks(db) and not getattr(db, "signed_in", False)))
 
 
 def wanted(db) -> bool:
@@ -43,8 +48,7 @@ def wanted(db) -> bool:
 
 
 def view(db) -> dict:
-    r = _rec(db)
-    return {"login": exists(db), "locked": locked(db), "wants_login": wanted(db), "ask_every_time": bool(r.get("ask"))}
+    return {"login": exists(db), "locked": locked(db), "wants_login": wanted(db), "ask_every_time": asks(db)}
 
 
 def _check_new(password: str) -> str:
@@ -104,6 +108,17 @@ def sign_in(db, email: str, password: str) -> None:
     _misses.clear()
     db.set_setting(KEY, {**_rec(db), "locked": False})
     db.signed_in = True  # until Roxxe closes ("ask every time Roxxe opens")
+
+
+def unlock(db, password: str) -> None:
+    """The password on the opening screen (this Mac already knows whose Roxxe it is, so no email)."""
+    _tries()
+    if not _right(db, password):
+        _misses.append(time.time())
+        raise ValueError("That password isn't right.")
+    _misses.clear()
+    db.set_setting(KEY, {**_rec(db), "locked": False})
+    db.signed_in = True
 
 
 def sign_out(db) -> None:

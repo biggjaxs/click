@@ -1007,10 +1007,12 @@ async def signin(body: dict):
     """Create the sign-in, sign in, change the password (login.py). Passwords are never logged or stored, only a hash."""
     from . import login as _login
     db, act = S().db, str(body.get("action") or "")
-    if _login.locked(db) and act != "signin":
+    if _login.locked(db) and act not in ("signin", "unlock"):
         raise HTTPException(423, "Sign in to Roxxe first.")
     try:
-        if act == "signin":
+        if act == "unlock":
+            await asyncio.to_thread(_login.unlock, db, body.get("password"))
+        elif act == "signin":
             await asyncio.to_thread(_login.sign_in, db, body.get("email"), body.get("password"))
         elif act == "create":
             await asyncio.to_thread(_login.create, db, body.get("email"), body.get("password"))

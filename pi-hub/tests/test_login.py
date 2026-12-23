@@ -80,3 +80,18 @@ def test_nothing_is_handed_over_while_signed_out(db, monkeypatch):
     assert c.post("/api/signin", json={"action": "signin", "email": "maya@example.com", "password": "x"}).status_code == 400
     assert c.post("/api/signin", json={"action": "signin", "email": "maya@example.com", "password": "blue oven door"}).json()["locked"] is False
     assert c.get("/api/account").json()["login"]["login"]
+
+
+def test_the_opening_screen_asks_every_time_and_takes_just_the_password(db):
+    login.create(db, "maya@example.com", "three small words")
+    assert not login.locked(db)
+    db.signed_in = False  # Roxxe closed and opened again
+    assert login.locked(db)
+    with pytest.raises(ValueError):
+        login.unlock(db, "not this one")
+    assert login.locked(db)
+    login.unlock(db, "three small words")
+    assert not login.locked(db)
+    login.ask_every_time(db, False)
+    db.signed_in = False
+    assert not login.locked(db)
