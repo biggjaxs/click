@@ -196,8 +196,7 @@ STYLE = {
     "personal": ("This is about the user. Answer ONLY from the context and memories above. If they don't say, "
                  "say you don't know (never guess about the user). One short sentence, talking to them as 'you' "
                  "('your dentist is...').", "medium", 50),
-    "explain": ("Answer in a short paragraph (3 or 4 sentences, about 60 words): clear and simple, with one everyday "
-                "example if it helps. They can ask for more.", "medium", 140),
+    "explain": ("Answer in one short paragraph (about 60 words) with an everyday example.", "medium", 140),
     "chat": ("Answer in two or three short, natural sentences.", "chat", 90),
     "create": ("", "medium", 0),  # a story, poem, song, jokes...: see create_note (it says how long and what shape)
     "followup": ("Answer in one short sentence, using the conversation above.", "chat", 50),

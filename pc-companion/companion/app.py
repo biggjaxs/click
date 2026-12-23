@@ -426,6 +426,11 @@ class App:
             return
         if c.get("your_name"):
             self.settings.set("user_name", str(c["your_name"])[:60])  # the start-up animation says hello by name
+        if c.get("locked") or c.get("wants_login") and not c.get("needs_seat"):
+            log.info("opening the sign-in screen")
+            if not self.tile.isVisible():
+                self.toggle_tile()
+            return
         if c.get("needs_seat"):
             log.info("no seat code yet: opening the code screen")
             if not self.tile.isVisible():

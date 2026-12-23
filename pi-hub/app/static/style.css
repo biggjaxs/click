@@ -1341,7 +1341,7 @@ html body:not(.tile) .app { grid-template-columns: var(--side-w) 1fr !important;
 html body .empty, html body.tile .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s2) !important; margin: 12vh auto var(--s6) !important; width: 100%; max-width: 760px; padding: 0 var(--s5); }
 .hero-mark { display: none !important; }
 html body .hero-orb, html body .empty .hero-orb, html body.tile .empty .hero-orb { display: block !important; position: relative !important; width: 88px !important; height: 88px !important;
-  margin: 0 auto var(--s5) !important; background: none !important; border: 0 !important; box-shadow: none !important; filter: none !important; animation: orb-float 7s ease-in-out infinite !important; }
+  margin: 0 auto var(--s5) !important; background: none !important; border: 0 !important; box-shadow: none !important; filter: none !important; animation: none !important; transform: none !important; }
 html body .hero-orb::before { content: "" !important; display: block !important; position: absolute !important; inset: auto 20% -18px 20% !important; height: 10px !important; width: auto !important;
   border-radius: 50% !important; background: radial-gradient(closest-side, rgb(0 0 0 / .5), transparent) !important; filter: blur(4px) !important; animation: orb-shadow 7s ease-in-out infinite !important; top: auto !important; }
 html body .hero-orb::after { content: none !important; }
@@ -1352,7 +1352,6 @@ html body .hero-orb i:nth-child(1) { background: radial-gradient(circle at 31% 2
 html body .hero-orb i:nth-child(2) { inset: 8% !important; background: conic-gradient(from 0deg, transparent 0 20%, rgb(255 255 255 / .2) 28%, transparent 38% 62%, rgb(34 200 255 / .25) 70%, transparent 80%) !important;
   filter: blur(6px) !important; mix-blend-mode: screen !important; animation: orb-spin 16s linear infinite !important; }
 html body .hero-orb i:nth-child(3) { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14) !important; background: none !important; }
-@keyframes orb-float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
 @keyframes orb-shadow { 0%, 100% { transform: scale(1); opacity: .55 } 50% { transform: scale(.85); opacity: .35 } }
 @keyframes orb-spin { to { transform: rotate(360deg) } }
 html body .empty h1, html body.tile .empty h1 { font-size: 36px !important; font-weight: 500 !important; letter-spacing: -.02em !important; line-height: 1.2; margin: 0 !important;
@@ -1798,11 +1797,10 @@ html body .main::after, html body .panel-body::after {
 :root[data-theme="light"] body :is(.main, .panel-body)::after { filter: invert(1); opacity: .35; }
 html body.tile .main::before { opacity: 1 !important; }
 
-/* The orb: a glossy sphere with a slow swirl inside, it floats, breathes and leans toward your mouse; its light
-   follows the cursor like a real reflection. Bigger on the home screen. */
+/* The orb: a glossy sphere, perfectly still (owner, Dec 23). An endless float redrew the window 60 times a second and
+   used half a processor core with nobody touching it. */
 html body .hero-orb, html body .empty .hero-orb, html body.tile .empty .hero-orb {
-  width: 112px !important; height: 112px !important; animation: none !important;
-  transform: translate3d(var(--ox, 0px), calc(var(--oy, 0px) + var(--bob, 0px)), 0) rotateX(var(--orx, 0deg)) rotateY(var(--ory, 0deg)) !important;
+  width: 112px !important; height: 112px !important; animation: none !important; transform: none !important;
   transition: transform .9s cubic-bezier(.2, .8, .2, 1) !important; transform-style: preserve-3d; perspective: 600px; }
 html body.tile .empty .hero-orb { width: 92px !important; height: 92px !important; }
 html body .hero-orb i:nth-child(1) {
@@ -2325,7 +2323,7 @@ select option { background: var(--bg); color: var(--text); }
    flowing colours in your messages, the spinning ring round the message box and the shining greeting kept the window
    redrawing all the time, which made hovering and scrolling feel slow on this Mac. Hover answers at once.
    ================================================================================================================ */
-html body .main::before, html body .panel-body::before { display: none !important; animation: none !important; }
+html body .panel-body::before { display: none !important; animation: none !important; }
 html body .msg.user .bubble, html body.tile .msg.user .bubble { background: var(--accent) !important; background-size: auto !important;
   animation: none !important; color: var(--on-accent, #fff) !important; }
 html body .composer-row:focus-within::before { animation: none !important; opacity: 0 !important; }
@@ -2721,3 +2719,14 @@ html body.tile aside.sidebar nav.side-nav .nav-btn.user-hidden { display: none !
 /* Dec 23 polish: things that sat a little off */
 html body .rule > .link-btn { margin: 0; flex: none; }
 .hub-compose + .help { margin: 14px 0 0; }
+
+/* The spotlight at the top of the start screen: back, and perfectly still. One painted layer, so it costs nothing. */
+html body .main::before { display: none !important; animation: none !important; }
+html body .main { --spot: 34%; background-repeat: no-repeat !important; background-size: 100% 520px !important; background-position: center top !important;
+  background-image: radial-gradient(26% 58% at 50% -4%, color-mix(in srgb, #a48bff calc(var(--spot) * .75), transparent), transparent 72%),
+    radial-gradient(52% 78% at 50% -8%, color-mix(in srgb, #6f7dff var(--spot), transparent), transparent 74%) !important; }
+:root[data-theme="light"] body .main { --spot: 24%; }
+@media (prefers-reduced-motion: reduce) { html body .hero-orb { animation: none !important; } }
+.as-form { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin: 10px 0 14px; } .as-form:empty { display: none; }
+html body .as-form .as-input.wide { width: min(320px, 100%); text-align: left; }
+html body .seat-card .link-btn { margin-top: 0; align-self: center; }

@@ -73,7 +73,7 @@ chat window) and `tools/live/lessons_check.py` (where the pointer really lands).
 Still open:
 1. **Smarts are limited by the small local models.** v1.35: smarts 30/33 -> 32/33, but explanations on the 3B model
    start in about 1.0-1.2 s. Dec 13: the owner chose smarter, so Smart mode (Qwen3.5 9B)
-   is on for explanations, stories and puzzles (first words 6-11 s; see TODO.md); quick things must stay quick. "Think hard: ..." gives it about
+   was on for explanations and stories too; Dec 23: the owner found it far too slow, so it now only does puzzles, school maths and "think hard" (Settings > Chat can turn it back on for the rest). "Think hard: ..." gives it about
    2 minutes. The owner ruled out any online brain (Dec 13): everything stays on this Mac, so don't offer
    docs/smart-brain-proposal.md again.
 2. **Not checked on the Mac**: call summaries/dings in a real call, listen & take notes, video-to-action, pen

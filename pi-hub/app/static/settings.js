@@ -98,6 +98,30 @@ async function drawPane(pane, key, s, acct) {
   catch (e) { body.replaceChildren(el("div", { class: "notice" }, icon("alert"), e.message)); }
 }
 
+// Email and password (login.py): create, change, ask every time, sign out
+function signInRows(s, acct) {
+  const L = acct.login || {}, box = el("div", { class: "as-form" });
+  const post = (body) => api("/api/signin", { method: "POST", body });
+  const field = (ph, ac) => el("input", { class: "as-input wide", type: "password", placeholder: ph, maxlength: "200", autocomplete: ac, "aria-label": ph });
+  const form = () => {
+    if (box.childElementCount) return box.replaceChildren();
+    const old = L.login ? field("Current password", "current-password") : null, p1 = field("New password (8 characters or more)", "new-password"), p2 = field("Type it again", "new-password");
+    const save = el("button", { class: "as-btn primary", text: "Save", onclick: async () => {
+      if (p1.value !== p2.value) return toast("The two passwords don't match.", 4000);
+      try { await post(L.login ? { action: "change", old: old.value, password: p1.value } : { action: "create", email: acct.email, password: p1.value });
+        toast(L.login ? "Password changed." : "Your sign-in is ready.", 2600, "check"); openPanel("settings"); } catch (e) { toast(e.message, 5000); } } });
+    box.replaceChildren(...[old, p1, p2, save].filter(Boolean)); (old || p1).focus();
+  };
+  return [group(
+      row("Password", el("button", { class: "as-btn", text: L.login ? "Change\u2026" : "Create\u2026", onclick: () => { if (!L.login && !acct.email) return toast("Add your email under Profile first, then Save.", 4500); form(); } }),
+        L.login ? "You sign in with your email and this password" : "Keeps other people who use this Mac out"),
+      L.login ? row("Ask every time Roxxe opens", toggle(!!L.ask_every_time, async on => { try { await post({ action: "ask", on }); } catch (e) { toast(e.message, 5000); } }), "Off: you stay signed in until you sign out") : null),
+    box,
+    group(row("Sign out of this Mac", el("button", { class: "as-btn danger", text: "Sign Out\u2026", onclick: async () => {
+      if (!confirm(`Sign out of Roxxe on this Mac?\n\nEverything stays here (your memory, chats and company). ${L.login ? "Use your email and password" : "Type your seat code"} to sign back in.`)) return;
+      await api("/api/account/signout", { method: "POST" }); location.reload(); } }), L.login ? "Your email and password open it again" : "Roxxe asks for your seat code again"))];
+}
+
 const PANE_DRAW = {
   async account(body, s, acct) {
     const name = el("input", { class: "as-input", value: acct.name || "", maxlength: "60", placeholder: "Your name" });
@@ -120,9 +144,8 @@ const PANE_DRAW = {
         acct.since ? row("Member since", el("span", { class: "as-value", text: sDate(acct.since) })) : null),
       note(acct.seat === "manager" ? "Your seat code decides what you can do: managers run the company, the team and the training. Billing lives on the Roxxe website." :
         "Your seat code decides what you can do. Your manager sees your training and counts of your work, never your chats or files."),
-      group(row("Sign out of this Mac", el("button", { class: "as-btn danger", text: "Sign Out\u2026", onclick: async () => {
-        if (!confirm("Sign out of Roxxe on this Mac?\n\nEverything stays here (your memory, chats and company). Type your seat code to sign back in.")) return;
-        await api("/api/account/signout", { method: "POST" }); await businessStart(); drawAccountChip(); openPanel("academy"); } }), "Roxxe asks for your seat code again")));
+      heading("Sign-in"),
+      ...signInRows(s, acct));
   },
 
   async general(body, s, acct, save) {
@@ -234,6 +257,8 @@ const PANE_DRAW = {
         row("Width", popup(s.message_width || "normal", { normal: "Normal", wide: "Wide" }, v => save({ message_width: v })), "Wide uses more of a big screen"),
         row("Send with", popup(s.send_key || "enter", { enter: "Return", cmd_enter: "\u2318 Return" }, v => save({ send_key: v })),
           s.send_key === "cmd_enter" ? "Return makes a new line" : "Shift-Return makes a new line")),
+      heading("Answers"),
+      group(row("Slower, more detailed answers", toggle(!!s.smart_answers, on => save({ smart_answers: on })), "Explanations and stories use Roxxe's biggest model. They can take 10 seconds or more to start.")),
       heading("Under each answer"),
       group(row("Details", toggle(s.answer_details !== false, on => save({ answer_details: on })), "Which brain answered and how long it took"),
         row("Thumbs up and down", toggle(s.answer_ratings !== false, on => save({ answer_ratings: on })), "Tell Roxxe what helped")),

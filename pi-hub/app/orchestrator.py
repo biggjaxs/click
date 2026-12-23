@@ -417,6 +417,12 @@ class Orchestrator:
         """Smart mode is on and its brain is on this (processor-only) Mac: it takes explanations, writing and puzzles."""
         return self.fast and bool((self.deps.link.capabilities.get("models") or {}).get("smart"))
 
+    @property
+    def smart_answers(self) -> bool:
+        """Explanations and stories on the smart brain too (Settings > Chat). Off: they start in a second or two on the
+        quick brain (owner, Dec 23: "the AI is super super slow"); puzzles, school maths and "think hard" keep the smart one."""
+        return self.smart_on and bool((self.deps.db.get_setting("ui_settings", {}) or {}).get("smart_answers"))
+
     def _smart_system(self) -> str:
         out = think.SMART_SYSTEM.format(name=self.deps.db.get_setting("assistant_name", "") or "Roxxe",
                                         today=dt.date.today().strftime("%B %-d, %Y"))
@@ -1299,7 +1305,7 @@ class Orchestrator:
             from . import extras
 
             skill = extras.skill_for(deps.db, text)
-            if skill:
+            if skill and not (skill["name"] == "Business" and team.info(deps.db).get("role")):  # (the work brief says it already)
                 point_note = f"(Use your {skill['name']} skill: {skill['how']})"
         if isinstance(point_note, Reply):
             answer, source, model = str(point_note), "pc", "Roxxe"
@@ -3111,7 +3117,7 @@ class Orchestrator:
         want = pictures.quick(question)
         if want is False or not (want or kind in ("explain", "long", "current")):
             return
-        pic = await self._picture_for(question, answer)
+        pic = await self.polite(lambda: self._picture_for(question, answer))
         if not pic:
             return
         try:
@@ -5746,7 +5752,7 @@ class Orchestrator:
     def _speculable(self, text: str) -> bool:
         deps = self.deps
         t = text.strip()
-        if self.smart_on and (think.classify(t) in ("reasoning", "create", "long") or think.is_study(t)):
+        if self.fast and (think.classify(t) in ("reasoning", "create", "long") or self.smart_on and think.is_study(t)):
             return False  # puzzles have their own way; a whole story isn't worth starting before they press Enter
         if not deps.link.connected or len(t) < 2 or len(t) > 300 or len(t.split()) < 2 and not t.endswith("?"):
             return False
@@ -5821,7 +5827,7 @@ class Orchestrator:
             # usually ready before they finish typing
             kind = think.classify(text)
             style = think.style_for(kind)[0] if kind else ""
-            smart = self.smart_on and kind in think.SMART_KINDS and not web
+            smart = self.smart_answers and kind in think.SMART_KINDS and not web
             messages = [{"role": "system", "content": self._smart_system() if smart else self._lean_system()},
                         {"role": "user", "content": f"{text}{web}" + (f"\n\n{slang}" if slang else "")
                          + (f"\n\n{style}" if style else "") + brief}]
@@ -6119,13 +6125,14 @@ class Orchestrator:
         # explanations and writing: the smart brain, with short instructions (it reads slowly). Not when the answer
         # needs the screen, their own things, or tools: that's a lot to read, so the quicker brain does it.
         slow = quiet.slow()  # a very hot Mac: no Smart model and shorter answers, or this takes minutes
-        smart = (self.smart_on and not slow and source == "pc" and kind in think.SMART_KINDS and not tools and not screen
+        short_way = (self.fast and source == "pc" and kind in think.SMART_KINDS and not tools and not screen
                  and not images and not about_them_q(_everyone(text))
                  and not re.search(r"\b(?:i|my|mine)\b", text, re.I))
+        smart = short_way and self.smart_answers and not slow
         if smart and kind == "explain" and getattr(state, "brief", False):  # the small chat: short, or it takes a minute
             enote, _, options["num_predict"] = think.style_for("explain")
             memory_note = (memory_note + "\n" if memory_note else "") + enote
-        if lean or smart:
+        if lean or short_way:
             # The fast lane for everyday questions: short standing instructions the model already knows by heart (they
             # never change, so it doesn't re-read them), the last two exchanges, and memories only if it's about them.
             # On this Mac that's ~0.3 s to the first word instead of 3-6 s.
@@ -6133,16 +6140,16 @@ class Orchestrator:
             follow = re.match(
                 r"^\s*(?:and|but|so|also|what\s+about|how\s+about|why|how\s+come|really|wait|it|that|this|they|he|she|"
                 r"them|those|more|another|again|explain|elaborate|tell\s+me\s+more|what\s+do\s+you\s+mean)\b", text, re.I)
-            follow = follow or (smart and kind == "long")  # "explain that in more detail"
+            follow = follow or (short_way and kind == "long")  # "explain that in more detail"
             if kind == "work" and think.WORK_FOLLOW.search(text):  # "make it friendlier": the whole piece, to change it
                 follow, smart = True, False
-            prev = [{"role": m["role"], "content": str(m["content"])[:1400 if kind == "work" else 700 if smart else 300]}
+            prev = [{"role": m["role"], "content": str(m["content"])[:1400 if kind == "work" else 700 if short_way else 300]}
                     for m in hist[:-1][-2:]] if follow else []
             core = [str(i.get("text") if isinstance(i, dict) else i) for i in recalled.get("core", [])][:4]
             more = [str(i.get("text") if isinstance(i, dict) else i) for i in recalled.get("relevant", [])
                     if not isinstance(i, dict) or i.get("kind", "fact") == "fact"] if about_them_q(text) else []
             # (Roxxe for Business: a how-to question needs none of it, and each extra word is read before the first one)
-            facts = [] if smart or (kind != "work" and not about_them_q(text) and team.info(deps.db).get("role")) else list(dict.fromkeys(core + more))[:6]  # who they are, plus saved facts when it's about them
+            facts = [] if short_way or (kind != "work" and not about_them_q(text) and team.info(deps.db).get("role")) else list(dict.fromkeys(core + more))[:6]  # who they are, plus saved facts when it's about them
             # (never old chats on other topics: those made the small model drift back to them)
             from . import dialect
 
@@ -6256,6 +6263,25 @@ class Orchestrator:
         return "".join(answer_parts).strip(), source, model, tool_log
 
     # ---- background work after each reply ------------------------------------------------------------
+    async def polite(self, make, tries: int = 4):
+        """Run a small background check (make() gives the coroutine) without ever holding up a question: it starts after
+        2 quiet seconds, stops the moment a question arrives, and begins again afterwards. None if it never got a turn."""
+        for _ in range(tries):
+            quiet_for = 0.0
+            while quiet_for < 2.0:
+                await asyncio.sleep(0.2)
+                quiet_for = 0.0 if getattr(self, "_answering", 0) else quiet_for + 0.2
+            task = asyncio.ensure_future(make())
+            while not task.done():
+                await asyncio.wait({task}, timeout=0.15)
+                if getattr(self, "_answering", 0) and not task.done():
+                    task.cancel()
+                    await asyncio.wait({task}, timeout=2)
+                    break
+            if task.done() and not task.cancelled():
+                return task.result()
+        return None
+
     def _spawn(self, coro) -> None:
         task = asyncio.create_task(coro)
         self.background.add(task)

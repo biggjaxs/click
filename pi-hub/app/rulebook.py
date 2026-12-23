@@ -176,6 +176,16 @@ def _broken_by_rules(rs: list[dict], text: str) -> list[dict]:
     return out
 
 
+def quick_check(db, asked: str, wrote: str) -> list[dict]:
+    """The rules that can be checked without the AI (limits, exact times): instant."""
+    if not team.info(db).get("role"):
+        return []
+    found = _broken_by_rules(rules(db), f"{asked}\n{wrote}")[:2]
+    if found:
+        db.set_setting(REMINDED, int(db.get_setting(REMINDED, 0) or 0) + 1)
+    return found
+
+
 async def watch(orch, asked: str, wrote: str) -> list[dict]:
     """After an answer: the rules the request or Roxxe's answer would break ([] almost always, and fast)."""
     db = orch.deps.db

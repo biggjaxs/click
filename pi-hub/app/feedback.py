@@ -130,6 +130,8 @@ def update_account(db, name: str | None = None, email: str | None = None, job_ro
         e = email.strip()[:120]
         if e and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", e):
             raise ValueError("That email address doesn't look right.")
+        if not e and (db.get_setting("login", None) or {}).get("hash"):
+            raise ValueError("You sign in with this email, so it can't be empty.")
         a["email"] = e
     if job_role is not None and job_role.strip() and c.get("role") == "employee":
         c["job_role"] = job_role.strip()[:60]

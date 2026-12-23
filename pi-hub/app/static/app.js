@@ -1421,8 +1421,10 @@ function coachCard(co) {
 }
 
 async function renderAcademy(content) {
-  const [c, kit, co] = await Promise.all([api("/api/company"), api("/api/kit").catch(() => null), api("/api/coach").catch(() => null)]);
-  if (!c.role || c.needs_seat) return renderSetup(content, c);
+  const first = await api("/api/company");
+  if (first.locked) return renderSetup(content, first);
+  const [c, kit, co] = await Promise.all([first, api("/api/kit").catch(() => null), api("/api/coach").catch(() => null)]);
+  if (!c.role || c.needs_seat || c.locked || c.wants_login) return renderSetup(content, c);
   const p = c.progress, lic = p.license;
   const pct = lic && !["quiz", "practical"].includes(p.stage) ? 100 : Math.round(100 * (p.lessons_done || 0) / (p.lessons_total || 6));
   const action = c.status === "not_started" ? ["Start my AI license", "start my AI license"]
@@ -1492,7 +1494,7 @@ function joinRetry() {
 function renderSetup(content, c) {
   // Roxxe for Business starts with the seat code from the Roxxe website. The code decides manager or employee.
   const fmt = (v) => { const n = v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15); return [n.slice(0, 3), ...(n.slice(3).match(/.{1,4}/g) || [])].filter(Boolean).join("-"); };
-  const dots = (i) => el("div", { class: "seat-dots" }, ...[0, 1, 2].map(k => el("i", { class: k === i ? "on" : k < i ? "done" : "" })));
+  const dots = (i) => i < 0 ? null : el("div", { class: "seat-dots" }, ...[0, 1, 2].map(k => el("i", { class: k === i ? "on" : k < i ? "done" : "" })));
   const shell = (i, ...kids) => { const card = el("div", { class: "seat-card" }, dots(i), ...kids); content.replaceChildren(el("div", { class: "seat-wrap" }, card)); return card; };
 
   const stepCode = () => {
@@ -1520,14 +1522,14 @@ function renderSetup(content, c) {
 
   const stepName = async (seat) => {
     if (seat.known_name) {  // set up before: keep everything, nothing to ask
-      try { stepDone(await api("/api/company/activate", { method: "POST", body: { code: seat.code } }), seat.seat === "manager", true); }
+      try { const r = await api("/api/company/activate", { method: "POST", body: { code: seat.code } }), next = () => stepDone(r, seat.seat === "manager", true);
+        if (r.wants_login) stepLogin(next, true); else next(); }
       catch (e) { toast(e.message, 6000); stepCode(); }
       return;
     }
     const mgr = seat.seat === "manager", out = el("p", { class: "seat-err" });
     const company = mgr ? el("input", { class: "input", placeholder: "Your company's name", maxlength: "60", autocomplete: "organization" }) : null;
     const name = el("input", { class: "input", placeholder: "Your name", maxlength: "60", autocomplete: "name" });
-    const email = el("input", { class: "input", type: "email", placeholder: "Email (optional)", maxlength: "120", autocomplete: "email" });
     const role = mgr ? null : el("select", { class: "input" }, el("option", { value: "", text: "What do you do?", disabled: true, selected: true }),
       ...seat.roles.filter(r => r !== "Owner or manager").map(r => el("option", { value: r, text: r })));
     const go = el("button", { class: "btn primary seat-go", text: mgr ? "Set up Roxxe" : "Join my team" });
@@ -1537,8 +1539,7 @@ function renderSetup(content, c) {
       go.disabled = true; go.textContent = mgr ? "Setting up\u2026" : "Finding your team\u2026";
       try {
         const r = await api("/api/company/activate", { method: "POST", body: { code: seat.code, your_name: name.value.trim(), job_role: role ? role.value : "", company_name: company ? company.value.trim() : "" } });
-        if (email.value.trim()) { try { await api("/api/account", { method: "PUT", body: { email: email.value.trim() } }); } catch {} }
-        stepDone(r, mgr);
+        stepLogin(() => stepDone(r, mgr), false);
       } catch (e) { out.textContent = e.message; go.disabled = false; go.textContent = mgr ? "Set up Roxxe" : "Join my team"; }
     };
     name.onkeydown = (e) => { if (e.key === "Enter") done(); };
@@ -1547,9 +1548,55 @@ function renderSetup(content, c) {
       el("h2", { text: mgr ? "Create your account" : "Create your account" }),
       el("p", { class: "help", text: mgr ? "You'll run Roxxe for your company: your team, the Company Brain and the Control Center."
         : "Your manager sees your training progress, never your chats or files." }),
-      company, name, email, role, go, out,
+      company, name, role, go, out,
       el("button", { class: "link-btn", text: "Use a different code", onclick: stepCode }));
     setTimeout(() => (company || name).focus(), 60);
+  };
+
+  // The person's own sign-in: an email and a password, kept on this Mac (login.py)
+  const pass = (label, ac) => el("input", { class: "input", type: "password", placeholder: label, maxlength: "200", autocomplete: ac, "aria-label": label });
+  const mail = () => el("input", { class: "input", type: "email", placeholder: "Email", maxlength: "120", autocomplete: "username", "aria-label": "Email", spellcheck: "false" });
+  const run = (go, out, inputs, busy, work) => {
+    const label = go.textContent;
+    go.onclick = async () => { if (go.disabled) return; go.disabled = true; go.textContent = busy; out.textContent = "";
+      try { await work(); } catch (e) { out.textContent = e.message; go.disabled = false; go.textContent = label; } };
+    inputs.forEach((x, i) => { x.onkeydown = (e) => { if (e.key === "Enter") (inputs[i + 1] && !inputs[i + 1].value ? inputs[i + 1].focus() : go.click()); }; });
+    setTimeout(() => (inputs.find(x => !x.value) || inputs[0]).focus(), 60);
+  };
+
+  const stepLogin = async (next, canSkip) => {
+    const out = el("p", { class: "seat-err" }), email = mail(), p1 = pass("Password (8 characters or more)", "new-password"), p2 = pass("Type it again", "new-password");
+    try { email.value = (await api("/api/account")).email || ""; } catch {}
+    const go = el("button", { class: "btn primary seat-go", text: "Create sign-in" });
+    shell(1, el("div", { class: "seat-mark brand" }, el("span", { class: "seat-orb" })),
+      el("h2", { text: "Create your sign-in" }),
+      el("p", { class: "help", text: "Keeps other people who use this Mac out of your Roxxe." }),
+      email, p1, p2, go, out,
+      canSkip ? el("button", { class: "link-btn", text: "Not now", onclick: async () => { await api("/api/signin", { method: "POST", body: { action: "later" } }).catch(() => {}); next(); } }) : null,
+      el("p", { class: "seat-fine", text: "Your email and password stay on this Mac. Forgot it later? Your seat code sets a new one." }));
+    run(go, out, [email, p1, p2], "Saving\u2026", async () => {
+      if (p1.value !== p2.value) throw new Error("The two passwords don't match.");
+      await api("/api/signin", { method: "POST", body: { action: "create", email: email.value.trim(), password: p1.value } }); next(); });
+  };
+
+  const stepSignIn = () => {
+    const out = el("p", { class: "seat-err" }), email = mail(), p = pass("Password", "current-password");
+    const go = el("button", { class: "btn primary seat-go", text: "Sign In" });
+    shell(-1, el("div", { class: "seat-mark brand" }, el("span", { class: "seat-orb" })),
+      el("h2", { text: "Welcome back" }), el("p", { class: "help", text: "Sign in to open Roxxe." }),
+      email, p, go, out, el("button", { class: "link-btn", text: "Forgot your password?", onclick: stepForgot }));
+    run(go, out, [email, p], "Signing in\u2026", async () => { await api("/api/signin", { method: "POST", body: { action: "signin", email: email.value.trim(), password: p.value } }); location.reload(); });
+  };
+
+  const stepForgot = () => {
+    const out = el("p", { class: "seat-err" }), p = pass("New password (8 characters or more)", "new-password");
+    const code = el("input", { class: "seat-code", placeholder: "RXM-XXXX-XXXX-XXXX", maxlength: "18", spellcheck: "false", autocomplete: "off", "aria-label": "Seat code" });
+    code.oninput = () => { code.value = fmt(code.value); };
+    const go = el("button", { class: "btn primary seat-go", text: "Set new password" });
+    shell(-1, el("h2", { text: "Set a new password" }),
+      el("p", { class: "help", text: "Type the seat code for this Roxxe. It's on the page from the Roxxe website, or your manager has it." }),
+      code, p, go, out, el("button", { class: "link-btn", text: "Back", onclick: stepSignIn }));
+    run(go, out, [code, p], "Saving\u2026", async () => { await api("/api/signin/reset", { method: "POST", body: { code: code.value, password: p.value } }); location.reload(); });
   };
 
   const stepDone = async (r, mgr, before = false) => {
@@ -1561,7 +1608,9 @@ function renderSetup(content, c) {
       el("button", { class: "btn primary seat-go", text: before ? "Continue" : mgr ? "Show me my company" : "Start my AI License", onclick: async () => {
         await businessStart(); if (before) closePanel(); else if (mgr) openPanel("academy"); else { closePanel(); sendNow("start my AI license"); } } }));
   };
-  stepCode();
+  if (c.locked) stepSignIn();
+  else if (c.role && !c.needs_seat && c.wants_login) stepLogin(async () => { await businessStart(); closePanel(); }, true);
+  else stepCode();
 }
 
 // ---------- The Company Brain: what Roxxe knows about how this company runs ----------
@@ -2001,7 +2050,7 @@ async function drawPhone(pane) {
 }
 const hubCall_phone = () => api("/api/hub/phone", { method: "POST", body: {} });
 
-// ---------- Living colour: numbers count up, cards tilt toward the mouse, confetti for wins ----------
+// ---------- Living colour: numbers count up, confetti for wins ----------
 function countUp(root) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   root.querySelectorAll(".stat b").forEach(b => {
@@ -2011,19 +2060,6 @@ function countUp(root) {
     b.textContent = "0"; requestAnimationFrame(step);
   });
 }
-(function tilt() {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || matchMedia("(hover: none)").matches) return;
-  let card = null;
-  document.addEventListener("pointermove", (e) => {
-    const c = e.target.closest?.(".home-card, .person-card, .try-card");
-    if (card && card !== c) { card.classList.remove("tilting"); card.style.removeProperty("--rx"); card.style.removeProperty("--ry"); }
-    card = c; if (!c || c.matches(":focus-within") && c.querySelector("textarea, input:not([type=checkbox])")) return;
-    const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    c.classList.add("tilting");
-    c.style.setProperty("--ry", ((x - .5) * 6).toFixed(2) + "deg"); c.style.setProperty("--rx", ((.5 - y) * 6).toFixed(2) + "deg");
-    c.style.setProperty("--mx", (x * 100).toFixed(1) + "%"); c.style.setProperty("--my", (y * 100).toFixed(1) + "%");
-  }, { passive: true });
-})();
 function confetti(n = 80) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const cv = el("canvas", { class: "confetti" }); document.body.append(cv);
@@ -2040,36 +2076,6 @@ function confetti(n = 80) {
   };
   requestAnimationFrame(frame);
 }
-
-// ---------- The orb follows you: it leans and tilts toward the mouse, its shine moves like a real reflection, it floats ----------
-(function livingOrb() {
-  const orb = document.querySelector(".hero-orb");
-  if (!orb || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  orb.style.transition = "none";  // moved smoothly every frame below
-  const body = document.body;
-  let tx = 0, ty = 0, x = 0, y = 0, lx = 0;
-  addEventListener("pointermove", (e) => {
-    const r = orb.getBoundingClientRect();
-    if (!r.width) return;
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const dx = (e.clientX - cx) / (innerWidth / 2), dy = (e.clientY - cy) / (innerHeight / 2);
-    tx = Math.max(-1, Math.min(1, dx)); ty = Math.max(-1, Math.min(1, dy));
-  }, { passive: true });
-  document.addEventListener("pointerleave", () => { tx = 0; ty = 0; });
-  const t0 = performance.now();
-  const frame = (t) => {
-    requestAnimationFrame(frame);
-    if (document.hidden || !orb.offsetParent) return;
-    x += (tx - x) * 0.06; y += (ty - y) * 0.06; lx += (tx * 90 - lx) * 0.04;
-    const bob = Math.sin((t - t0) / 1100) * 6;
-    orb.style.setProperty("--ox", (x * 16).toFixed(2) + "px"); orb.style.setProperty("--oy", (y * 10).toFixed(2) + "px");
-    orb.style.setProperty("--bob", bob.toFixed(2) + "px"); orb.style.setProperty("--bobn", ((bob + 6) / 12).toFixed(3));
-    orb.style.setProperty("--ory", (x * 14).toFixed(2) + "deg"); orb.style.setProperty("--orx", (-y * 14).toFixed(2) + "deg");
-    orb.style.setProperty("--hx", (32 + x * 16).toFixed(1) + "%"); orb.style.setProperty("--hy", (26 + y * 14).toFixed(1) + "%");
-    body.style.setProperty("--lx", lx.toFixed(1) + "px");
-  };
-  requestAnimationFrame(frame);
-})();
 
 // Menu motion: one highlight pill that glides to the page you open, and a soft one that follows the mouse.
 (function menuGlide() {
@@ -2108,8 +2114,8 @@ async function businessStart() {
     const acad = document.querySelector('.nav-btn[data-panel="academy"]');
     if (acad && acad.lastChild) acad.lastChild.textContent = c.role === "owner" ? "My Company" : c.role === "employee" ? "My Training" : "Get started";
     if (b.business_mode) businessWelcome(c);
-    state.business = { mode: b.business_mode, off, role: c.role, needsSeat: !!c.needs_seat };
-    document.body.classList.toggle("needs-seat", !!c.needs_seat);  // nothing else until the seat code is in
+    state.business = { mode: b.business_mode, off, role: c.role, needsSeat: !!(c.needs_seat || c.locked || c.wants_login) };
+    document.body.classList.toggle("needs-seat", state.business.needsSeat);  // nothing else until the seat code is in
     return state.business;
   } catch (e) { return null; }
 }

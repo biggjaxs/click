@@ -6,8 +6,9 @@ from app import think
 from test_orchestrator import FakeBackend, Recorder, _state, _wire, run
 
 
-def ask(services, text, smart=True, reply="Answer: It is fine.", brief=False):
+def ask(services, text, smart=True, reply="Answer: It is fine.", brief=False, detailed=True):
     _wire(services, {})
+    services.db.set_setting("ui_settings", {"smart_answers": detailed})
     services.link.capabilities = {"cpu_only": True, "models": {"smart": "qwen3.5:9b" if smart else ""}}
     services.pc_backend = FakeBackend([[{"type": "token", "text": reply}] for _ in range(4)])
     state = _state()
@@ -25,6 +26,14 @@ def test_hard_ones_go_to_the_smart_brain_with_little_to_read(services, text):
     assert call["role"] == "smart"
     assert sum(len(str(m["content"])) for m in call["messages"]) < 900  # it reads about 20 words a second
     assert ask(services, text, smart=False)["role"] in ("medium", "reason")
+
+
+@pytest.mark.parametrize("text", ["explain why the sky is blue", "write a short story about a lost robot",
+                                  "why do we have seasons on earth"])
+def test_explanations_are_quick_unless_asked_otherwise(services, text):
+    call = ask(services, text, detailed=False)
+    assert call["role"] == "medium" and sum(len(str(m["content"])) for m in call["messages"]) < 4500
+    assert ask(services, "If I overtake the person in 2nd place in a race, what place am I in?", detailed=False)["role"] == "smart"
 
 
 @pytest.mark.parametrize("text", ["what's the capital of Australia",
@@ -73,3 +82,27 @@ def test_school_problems_go_to_the_smart_brain(services, text, study):
     assert think.is_study(text) is study
     if study:
         assert ask(services, text)["role"] == "smart" and ask(services, text, smart=False)["role"] != "smart"
+
+
+def test_background_checks_step_aside_for_a_question(services):
+    import asyncio
+    o, seen = services.orchestrator, []
+
+    async def check():
+        seen.append("start")
+        await asyncio.sleep(0.6)
+        seen.append("end")
+        return "done"
+
+    async def go():
+        o._answering = 0
+        job = asyncio.ensure_future(o.polite(check))
+        await asyncio.sleep(2.5)
+        assert seen == ["start"]
+        o._answering = 1  # a question arrives: the check stops
+        await asyncio.sleep(0.5)
+        assert seen == ["start"]
+        o._answering = 0
+        return await job
+
+    assert run(go()) == "done" and seen == ["start", "start", "end"]

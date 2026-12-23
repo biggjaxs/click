@@ -4,6 +4,17 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
+## Sign-in, still spotlight and orb, and a quicker Roxxe (Dec 23, later)
+
+- **Email and password** (login.py): asked for after the seat code, "Not now" for a Roxxe that was set up before. Only a scrypt hash is
+  kept, on this Mac. Signed out = the hub refuses chats and company data (423), not just a screen on top. Forgotten: the seat code
+  sets a new one (there is no reset email). Settings > Account: change it, ask every time Roxxe opens, sign out.
+  Limits: one person per Mac user, not an online account; suggestions and dictation aren't switched off while signed out.
+- **Spotlight** at the top of the start screen is back (a speed pass on Dec 22 had hidden it). It and the orb never move.
+- **Speed**: explanations and stories use the quick model (Settings > Chat > "Slower, more detailed answers" brings back the 9B);
+  puzzles, school maths and "think hard" still use the 9B. Checks after an answer (company rules, pictures) stop when a new question
+  arrives. The floating orb kept the window redrawing: about 67% of a core while idle, now under 10%.
+
 ## Polish before customers: company answers, training quizzes, rule reminders and replies (Dec 23)
 
 - **Company answers** come straight from the company's own words (companyfind.py), instantly and with sources. The small AI

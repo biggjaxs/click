@@ -70,6 +70,7 @@ DEFAULT_SETTINGS = {
     "answer_length": "normal",    # short | normal | detailed
     "tone": "friendly",           # friendly | professional | casual
     "emoji": False,
+    "smart_answers": False,       # explanations and stories on the biggest model: better words, 10 s or more to start
 }
 SETTING_CHOICES = {"theme": {"system", "light", "dark"}, "chat_style": {"bubbles", "minimal"}, "font_size": {"small", "medium", "large"},
                    "cursor_style": {"arrow", "dot", "ring"}, "font_family": {"system", "rounded", "serif", "mono"},
@@ -195,6 +196,10 @@ def check_password(password: str, stored: str) -> bool:
 
 services: Services | None = None
 UI_HASH = _ui_hash()
+# what still works while Roxxe is signed out: the sign-in screen itself and the Mac app's "are you there?"
+LOCKED_OK = {"/api/signin", "/api/signin/reset", "/api/company", "/api/business", "/api/settings", "/api/status",
+             "/api/login", "/api/pair/complete"}
+SIGN_IN_PATHS = {"/api/signin", "/api/signin/reset", "/api/login", "/api/pair/complete"}
 OPEN_PATHS = {"/api/connectors/google/callback", "/oauth", "/login", "/api/login", "/api/pair/complete", "/manifest.json", "/favicon.svg"}
 
 
@@ -464,6 +469,10 @@ async def auth_and_headers(request: Request, call_next):
         if path.startswith("/api/"):
             return JSONResponse({"detail": "Please log in."}, status_code=401)
         return Response(status_code=302, headers={"Location": "/login"})
+    if path.startswith("/api/") and not (path in LOCKED_OK and (request.method == "GET" or path in SIGN_IN_PATHS)) and services is not None:
+        from . import login as _login
+        if _login.locked(services.db):  # signed out: nothing about the person or the company leaves the database
+            return JSONResponse({"detail": "Sign in to Roxxe first."}, status_code=423)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -637,11 +646,14 @@ async def put_business(body: dict):
 @app.get("/api/company")
 async def get_company():
     """Roxxe for Business: this Roxxe's company (owner or employee) and this person's AI License progress."""
+    from . import login as _login
     s = S()
+    if _login.locked(s.db):  # only what the sign-in screen needs
+        return {**_login.view(s.db), "role": team.info(s.db).get("role"), "needs_seat": team.needs_seat(s.db), "roles": []}
     p = team.progress(s.db)
     key, words = team.status_of(p)
     out = {**team.public(s.db), "progress": p, "status": key, "status_words": words,
-           "has_license_file": team.license_file(s.db) is not None, "needs_seat": team.needs_seat(s.db)}
+           "has_license_file": team.license_file(s.db) is not None, "needs_seat": team.needs_seat(s.db), **_login.view(s.db)}
     if out.get("role") == "owner":
         out["journey"] = team.journey(s.db)  # the owner's checklist: team and licenses, AI-Certified Business
     return out
@@ -787,8 +799,12 @@ async def _rule_watch(s, send, question: str, answer: str) -> None:
     """After an answer: a reminder when the request or the answer would break a company rule."""
     from . import rulebook
 
+    orch = s.orchestrator
     try:
-        found = await rulebook.watch(s.orchestrator, question, answer)
+        # the plain number rules at once ("20% off"), the AI's look only when no question is waiting
+        found = rulebook.quick_check(s.db, question, answer)
+        if not found:
+            found = await orch.polite(lambda: rulebook.watch(orch, question, answer))
         if found:
             await send({"type": "notice", "icon": "shield", "text": rulebook.reminder_text(found)})
     except Exception:  # noqa: BLE001
@@ -960,8 +976,8 @@ async def contact(body: dict):
 
 @app.get("/api/account")
 async def get_account():
-    from . import feedback
-    return feedback.account(S().db)
+    from . import feedback, login as _login
+    return {**feedback.account(S().db), "login": _login.view(S().db)}
 
 
 @app.put("/api/account")
@@ -976,9 +992,49 @@ async def put_account(body: dict):
 @app.post("/api/account/signout")
 async def account_signout():
     from . import feedback
+    from . import login as _login
     s = S()
-    feedback.sign_out(s.db)
-    return {"ok": True, "needs_seat": team.needs_seat(s.db)}
+    if _login.exists(s.db):
+        await stop_all_turns(s)
+        _login.sign_out(s.db)  # the seat stays; the email and password open it again
+    else:
+        feedback.sign_out(s.db)
+    return {"ok": True, "needs_seat": team.needs_seat(s.db), "locked": _login.locked(s.db)}
+
+
+@app.post("/api/signin")
+async def signin(body: dict):
+    """Create the sign-in, sign in, change the password (login.py). Passwords are never logged or stored, only a hash."""
+    from . import login as _login
+    db, act = S().db, str(body.get("action") or "")
+    if _login.locked(db) and act != "signin":
+        raise HTTPException(423, "Sign in to Roxxe first.")
+    try:
+        if act == "signin":
+            await asyncio.to_thread(_login.sign_in, db, body.get("email"), body.get("password"))
+        elif act == "create":
+            await asyncio.to_thread(_login.create, db, body.get("email"), body.get("password"))
+        elif act == "change":
+            await asyncio.to_thread(_login.change, db, body.get("old"), body.get("password"))
+        elif act == "later":
+            _login.later(db)
+        elif act == "ask":
+            _login.ask_every_time(db, bool(body.get("on")))
+        else:
+            raise ValueError("Unknown request.")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return _login.view(db)
+
+
+@app.post("/api/signin/reset")
+async def signin_reset(body: dict):
+    from . import login as _login
+    try:
+        await asyncio.to_thread(_login.reset, S().db, body.get("code"), body.get("password"))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return _login.view(S().db)
 
 
 # ------------------------------------------------------------------------------------------------ the app itself
@@ -2193,6 +2249,11 @@ def _needs_seat(db) -> bool:
     return team.needs_seat(db)
 
 
+def _signed_out(db) -> bool:
+    from . import login as _login
+    return _login.locked(db)
+
+
 @app.websocket("/ws")
 async def chat_ws(ws: WebSocket):
     if UI_HASH and not _valid_session(ws.cookies.get("click_session")):
@@ -2248,6 +2309,10 @@ async def chat_ws(ws: WebSocket):
                     if running:
                         await send({"type": "error", "message": "Still working on the last one. Press Stop first."})
                         continue
+                if kind == "send" and _signed_out(s.db):
+                    await send({"type": "token", "text": "You're signed out. Open the full chat and sign in with your email and password first."})
+                    await send({"type": "done", "source": "", "model": ""})
+                    continue
                 if kind == "send" and _needs_seat(s.db):  # nothing works until a seat code is typed in
                     await send({"type": "token", "text": "Type your Roxxe seat code first: open the full chat and type it in. It starts with RXM or RXE, and it's on the page you got after buying on the Roxxe website (or ask your manager)."})
                     await send({"type": "done", "source": "", "model": ""})
@@ -2300,6 +2365,8 @@ async def chat_ws(ws: WebSocket):
                 turn_task = asyncio.create_task(run_turn())
                 entry = (turn_task, state)
                 s.turns.add(entry)
+            elif kind != "stop" and _signed_out(s.db):
+                continue
             elif kind == "typing":
                 try:  # typing in the chat: wake Roxxe's brain now, so it's ready when you press Return
                     from companion import rest as _rest  # noqa: PLC0415 - only inside the Mac app
