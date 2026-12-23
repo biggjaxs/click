@@ -52,6 +52,22 @@ Type: filesandordirs; Name: "{app}"
 Type: filesandordirs; Name: "{localappdata}\Roxxe-setup"
 
 [Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+// an open Roxxe would block its own files: give it a moment to close by itself, then close it
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  if Relaunch then Sleep(5000);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Roxxe.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(1000);
+  Result := '';
+end;
+
 // "Remove Roxxe from this computer" in setup: what it saved goes too (companion/removal.py leaves the mark)
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
@@ -61,3 +77,5 @@ end;
 
 [Run]
 Filename: "{app}\Roxxe.exe"; Description: "Open Roxxe"; Flags: nowait postinstall skipifsilent
+; after an update from inside Roxxe (companion/updater.py)
+Filename: "{app}\Roxxe.exe"; Flags: nowait; Check: Relaunch

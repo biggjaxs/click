@@ -1,7 +1,10 @@
 # PyInstaller recipe for Roxxe on Windows (a folder with Roxxe.exe; packaging/windows/Roxxe.iss makes the installer).
 # Built by .github/workflows/build-windows.yml:  pyinstaller --noconfirm packaging/Roxxe-windows.spec
 # Not inside yet: Roxxe's own engine and the video maker (both are built for Macs). Answers run on Ollama.
+import json
+import os
 import re
+import time
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
@@ -12,7 +15,11 @@ HERE = Path(SPECPATH)
 ROOT = HERE.parent
 HUB, COMP, SHARED, ENGINE = ROOT / "pi-hub", ROOT / "pc-companion", ROOT / "shared", ROOT / "engine"
 
-datas = [(str(HUB / "app" / "static"), "app/static"), (str(HUB / "config"), "config")]
+# Software Update: which build this is
+_stamp = HERE.parent / "build" / "roxxe-build.json"
+_stamp.parent.mkdir(exist_ok=True)
+_stamp.write_text(json.dumps({"build": int(os.environ.get("GITHUB_RUN_NUMBER", "0")), "built": int(time.time())}))
+datas = [(str(_stamp), "."), (str(HUB / "app" / "static"), "app/static"), (str(HUB / "config"), "config")]
 binaries = []
 whisper = HERE / "bin" / "whisper-cli.exe"  # offline speech engine, built by the workflow
 if whisper.exists():
@@ -21,7 +28,7 @@ hiddenimports = (["app.main", "click_protocol", "click_protocol.tls", "click_pro
                   "sqlcipher3", "sqlcipher3.dbapi2", "pynput.keyboard._win32", "pynput.mouse._win32"]
                  + collect_submodules("app") + collect_submodules("companion") + collect_submodules("click_engine")
                  + collect_submodules("uvicorn") + collect_submodules("websockets") + collect_submodules("zeroconf"))
-for pkg in ("ddgs", "pypdf", "docx", "openpyxl", "pynput", "sounddevice", "_sounddevice_data", "HersheyFonts", "youtube_transcript_api",
+for pkg in ("certifi", "ddgs", "pypdf", "docx", "openpyxl", "pynput", "sounddevice", "_sounddevice_data", "HersheyFonts", "youtube_transcript_api",
             "sympy", "mpmath", "pywinauto", "comtypes", "pycaw", "rapidocr_onnxruntime", "onnxruntime", "tzdata", "tzlocal"):
     try:
         d, b, h = collect_all(pkg)

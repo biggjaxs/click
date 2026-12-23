@@ -1,5 +1,8 @@
 # PyInstaller recipe for Roxxe on Linux (a folder with the program "roxxe"; packaging/linux/make-deb.sh makes the installer).
 # Not inside yet: Roxxe's own engine and the video maker (both are built for Macs). Answers run on Ollama.
+import json
+import os
+import time
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
@@ -7,7 +10,11 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 HERE = Path(SPECPATH)
 ROOT = HERE.parent
 HUB, COMP, SHARED, ENGINE = ROOT / "pi-hub", ROOT / "pc-companion", ROOT / "shared", ROOT / "engine"
-datas = [(str(HUB / "app" / "static"), "app/static"), (str(HUB / "config"), "config")]
+# Software Update: which build this is
+_stamp = HERE.parent / "build" / "roxxe-build.json"
+_stamp.parent.mkdir(exist_ok=True)
+_stamp.write_text(json.dumps({"build": int(os.environ.get("GITHUB_RUN_NUMBER", "0")), "built": int(time.time())}))
+datas = [(str(_stamp), "."), (str(HUB / "app" / "static"), "app/static"), (str(HUB / "config"), "config")]
 binaries = []
 whisper = HERE / "bin" / "whisper-cli"
 if whisper.exists():
@@ -16,7 +23,7 @@ hiddenimports = (["app.main", "click_protocol", "click_protocol.tls", "click_pro
                   "sqlcipher3", "sqlcipher3.dbapi2", "pynput.keyboard._xorg", "pynput.mouse._xorg", "secretstorage", "jeepney", "zstandard"]
                  + collect_submodules("app") + collect_submodules("companion") + collect_submodules("click_engine")
                  + collect_submodules("uvicorn") + collect_submodules("websockets") + collect_submodules("zeroconf"))
-for pkg in ("ddgs", "pypdf", "docx", "openpyxl", "pynput", "Xlib", "sounddevice", "HersheyFonts", "youtube_transcript_api", "sympy", "mpmath",
+for pkg in ("certifi", "ddgs", "pypdf", "docx", "openpyxl", "pynput", "Xlib", "sounddevice", "HersheyFonts", "youtube_transcript_api", "sympy", "mpmath",
             "rapidocr_onnxruntime", "onnxruntime", "tzdata", "tzlocal", "secretstorage", "jeepney", "zstandard"):
     try:
         d, b, h = collect_all(pkg)

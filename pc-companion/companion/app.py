@@ -1243,6 +1243,8 @@ class App:
                             print("SELFTEST ENGINE MISSING", exc, flush=True)
                     except Exception as exc:  # noqa: BLE001
                         print("SELFTEST VOICE FAILED", exc, flush=True)
+                up = self.updater.check()  # (only a note: the page may be busy)
+                print("SELFTEST UPDATE", "OK" if up.get("state") in ("available", "current") else up.get("error"), flush=True)
                 print("SELFTEST OK", st["pc"]["pc_name"], flush=True)
                 if "--ui" in sys.argv:
                     self._selftest_ui()

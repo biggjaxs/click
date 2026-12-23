@@ -8,7 +8,11 @@ The test benches in `tools/evals/` (see the bottom) measure most of these with t
 Tried on the owner's Intel MacBook first; all four versions are built and uploaded together when the owner says so.
 - Intel Mac: the Dec 23 setup fixes (Quit and Remove, downloads that carry on, plain reasons). Already in Windows 4, Linux 8 and M-series 89.
 - Website: the four downloads and the short download page (on the free preview; the live site waits for Netlify credits, Dec 30).
-- Idea, not decided: update checks for Windows and Linux.
+- Windows and Linux update themselves from Settings > Software Update, like the Mac (updater.py): own file, checksum checked, Windows
+  closes and reopens by itself, Linux asks for the password. Replacing the app and its build number are checked in both GitHub builds,
+  NOT run yet (needs the next upload). Copies from before this (Windows 4, Linux 8 and older) must be downloaded by hand once more.
+- The update check brings its own certificates. Apps built on GitHub looked for them in a folder customers' computers don't have, so
+  released Mac copies may say "Couldn't reach the update page": those people may also need to download by hand once.
 
 ## Setup fixes from the first real Windows try (Dec 23, night)
 - [x] Owner's laptop: setup stopped at "AI engine (Ollama)" because Windows' signature check of the 2 GB file took over 2 minutes. Now the

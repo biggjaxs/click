@@ -121,8 +121,13 @@ jobs:
         if: ${{ !cancelled() && steps.built.outcome == 'success' }}
         run: |
           v=$(python -c "import re; print(re.search(r'__version__ = .([\d.]+)', open('pc-companion/companion/__init__.py').read())[1])")
-          bash packaging/linux/make-deb.sh "$v"
+          bash packaging/linux/make-deb.sh "$v+$GITHUB_RUN_NUMBER"  # (each build has its own number, or Linux ignores an update)
           sudo apt-get install -y ./dist/Roxxe-Linux.deb
+          stamp=/opt/roxxe/_internal/roxxe-build.json; cat $stamp; grep -q "\"build\": $GITHUB_RUN_NUMBER," $stamp || { echo "::error::Roxxe doesn't know its build number"; exit 1; }
+          # an update from inside Roxxe: the same command the updater uses must replace it
+          echo "{}" | sudo tee $stamp > /dev/null
+          sudo $(PYTHONPATH=pc-companion:shared python -c "from companion import updater as u; print(*u.linux_command('$PWD/dist/Roxxe-Linux.deb'))")
+          grep -q built $stamp || { echo "::error::the update didn't replace the files"; exit 1; }
 
       - name: The installed speech engine understands speech
         if: ${{ !cancelled() && steps.inst.outcome == 'success' }}
@@ -140,6 +145,7 @@ jobs:
           grep SELFTEST selftest.log || true
           test "$(grep -c 'SELFTEST OK' selftest.log)" -ge 2 || { echo "::error::Roxxe didn't start on Linux: $(tail -5 selftest.log | tr '\n' ' ' | cut -c1-500)"; exit 1; }
           grep -q "SELFTEST VOICE OK" selftest.log || { echo "::error::voice isn't fully inside the app"; exit 1; }
+          grep -q "SELFTEST UPDATE OK" selftest.log || echo "::warning::update check: $(grep "SELFTEST UPDATE" selftest.log | head -1)"
           grep -q "SELFTEST UI OK" selftest.log || echo "::warning::the chat page didn't display in the test"
 
       - name: Uninstall it

@@ -208,8 +208,10 @@ const PANE_DRAW = {
       box.replaceChildren(...[hero,
         info.notes && st === "available" ? group(el("div", { class: "as-notes", text: info.notes })) : null,
         group(row("Check for updates automatically", toggle(info.auto, async (on) => { await api("/api/app/update", { method: "POST", body: { op: "auto", on } }); }), "Once a day. Roxxe never installs without asking.")),
-        info.can_install ? null : note("Roxxe can update itself when it's in your Applications folder."),
-        note("Updates come from the Roxxe releases page. After an update Roxxe signs itself with this Mac's own key, so your Mac permissions stay on.")].filter(Boolean));
+        info.can_install ? null : note((info.os || "mac") === "mac" ? "Roxxe can update itself when it's in your Applications folder." : "This copy wasn't installed with Roxxe's setup file, so it can't update itself."),
+        info.os === "windows" ? note("Updates come from the Roxxe releases page and are checked before they're installed. Roxxe closes, updates and opens again by itself.")
+          : info.os === "linux" ? note("Updates come from the Roxxe releases page and are checked before they're installed. Linux asks for your password, then Roxxe opens again by itself.")
+          : note("Updates come from the Roxxe releases page. After an update Roxxe signs itself with this Mac's own key, so your Mac permissions stay on.")].filter(Boolean));
     };
     await draw();
   },

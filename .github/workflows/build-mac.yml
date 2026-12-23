@@ -188,6 +188,7 @@ jobs:
           echo "--- second start over the first run's data (like upgrading) ---" | tee -a selftest.log
           run
           test "$(grep -c 'SELFTEST OK' selftest.log)" -ge 2
+          grep -q "SELFTEST UPDATE OK" selftest.log || echo "::warning::update check: $(grep "SELFTEST UPDATE" selftest.log | head -1)"
           grep -q "SELFTEST UI OK" selftest.log || echo "::warning::chat page didn't display in the headless test"
           grep -q "SELFTEST VOICE OK" selftest.log || { echo "::error::voice isn't fully inside the app"; grep VOICE selftest.log; exit 1; }
           file dist/Roxxe.app/Contents/MacOS/Roxxe
