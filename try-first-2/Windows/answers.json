@@ -1,0 +1,13 @@
+[
+ {
+  "asked": "(start)",
+  "ok": false,
+  "all": 2.5,
+  "said": "never ready, exit code 1"
+ },
+ {
+  "asked": "(still running at the end)",
+  "ok": false,
+  "said": "1"
+ }
+]
