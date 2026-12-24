@@ -1627,8 +1627,6 @@ class App:
         """A timer went off or it's time for a reminder: a card, a sound, and the computer's own notification."""
         from click_protocol import pcreminders
 
-        if self._card_showing():
-            return  # one at a time: the next one shows when this one is answered
         try:
             rows = pcreminders.due()
         except OSError:
@@ -1636,6 +1634,9 @@ class App:
         if not rows:
             return
         say = "\n".join("Your timer is done." if r["text"].lower().startswith("timer done") else f"Reminder: {r['text']}" for r in rows[:4])
+        old = getattr(self._card, "offer", None) if self._card_showing() else None
+        if old and old.get("kind") == "reminder":
+            say = old["say"] + "\n" + say  # not answered yet: keep that one too (any other card makes room for a timer)
         from .pcsys import system
 
         threading.Thread(target=system.chime, name="click-chime", daemon=True).start()
@@ -1647,7 +1648,7 @@ class App:
 
             self._card = SuggestionCard(self.settings["cursor"]["color"])
             self._card.accepted.connect(self._card_accepted)
-            self._card.dismissed.connect(lambda o: self.brain.feedback(o["kind"], False) if o.get("kind") else None)
+            self._card.dismissed.connect(lambda o: self.brain.feedback(o["kind"], False) if o.get("kind") not in (None, "reminder") else None)
             if not self.selftest:
                 self._card.winId()
                 self.platform.exclude_from_capture(self._card)

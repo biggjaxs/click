@@ -157,7 +157,8 @@ jobs:
         if: ${{ !cancelled() && steps.inst.outcome == 'success' }}
         run: |
           sudo apt-get install -y -q gedit pulseaudio wmctrl espeak-ng > /dev/null
-          Xvfb :7 -screen 0 1440x900x24 & export DISPLAY=:7; sleep 2; openbox & pulseaudio --start || true
+          Xvfb :7 -screen 0 1440x900x24 & export DISPLAY=:7; sleep 2; openbox &
+          export XDG_RUNTIME_DIR=$(mktemp -d); chmod 700 "$XDG_RUNTIME_DIR"; pulseaudio --start --exit-idle-time=-1 || true; pactl load-module module-null-sink || true
           eval "$(dbus-launch --sh-syntax)"
           python packaging/ci/card_look.py results/linux || true
           python packaging/ci/real_use.py --results results/linux --app /opt/roxxe/roxxe

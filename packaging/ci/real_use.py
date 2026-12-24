@@ -154,6 +154,12 @@ def main() -> int:
         if url:
             asyncio.run(talk())
             note(busy(p.pid))
+            rem = sd / "reminders.json"  # the 1-minute timer has to have gone off by now (and shown a card)
+            while time.time() - t0 < 130:
+                time.sleep(1)
+            rows_ = json.loads(rem.read_text(encoding="utf-8")) if rem.exists() else []
+            note({"asked": "(the timer went off)", "ok": any(r["done"] and r["text"] == "Timer done" for r in rows_), "said": str([(r["text"], r["done"]) for r in rows_])})
+            picture(out / "screen-timer.png")
     except Exception as exc:  # noqa: BLE001
         note({"asked": "(test)", "ok": False, "said": f"{exc.__class__.__name__}: {exc}"})
     finally:

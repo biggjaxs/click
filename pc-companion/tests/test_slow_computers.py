@@ -138,3 +138,22 @@ def test_the_orb_never_covers_the_windows_buttons(tmp_path):
     me = type("T", (), {"width": lambda self: 1080, "height": lambda self: 680, "move": lambda self, x, y: spot.append(QRect(x, y, 1080, 680))})()
     Tile.place_under(me, orb)
     assert not spot[0].intersects(orb.home_geometry()) and QRect(0, 0, 1366, 728).contains(spot[0])
+
+
+def test_a_timer_shows_over_another_card_which_comes_back():
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    from companion.cards import SuggestionCard
+
+    c = SuggestionCard()
+    c.show_offer({"kind": "fortune", "say": "Lucky", "label": "Thanks", "info": True}, None)
+    c.show_offer({"kind": "reminder", "say": "Your timer is done.", "label": "ok", "info": True}, None)
+    assert c.offer["say"] == "Your timer is done."
+    c._close(False)
+    end = time.time() + 1.5
+    while time.time() < end and (c.offer or {}).get("say") != "Lucky":
+        app.processEvents()
+        time.sleep(0.01)
+    assert c.offer["say"] == "Lucky" and c.isVisible()
+    c.hide()

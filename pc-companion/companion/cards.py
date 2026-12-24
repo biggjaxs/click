@@ -114,7 +114,10 @@ class SuggestionCard(QWidget):
     def show_offer(self, offer: dict, orb_rect: QRect | None) -> None:
         # one card at a time: if one is still waiting for an answer, this one waits its turn (two news stories
         # arriving together used to replace each other before you could read the first)
-        if self.offer is not None and self.isVisible() and offer is not self.offer:
+        if self.offer is not None and self.isVisible() and offer.get("kind") == "reminder":  # a timer can't wait its turn
+            if self.offer.get("kind") != "reminder":
+                self.queue.insert(0, (self.offer, orb_rect))  # the other one comes back afterwards
+        elif self.offer is not None and self.isVisible() and offer is not self.offer:
             if not any(o.get("say") == offer.get("say") for o, _ in self.queue) and offer.get("say") != self.offer.get("say"):
                 self.queue.append((offer, orb_rect))
             return

@@ -54,3 +54,21 @@ def test_the_skills_use_it(monkeypatch):
     asyncio.run(me.reminder({"do": "reminder", "text": "call Sam", "when": at(days=1), "when_text": "tomorrow at 9am"}))
     assert "call Sam" in asyncio.run(me.briefing({}))["reminders"][0]
     assert "call Sam" in asyncio.run(me.reminder_cancel({"match": "sam"}))
+
+
+def test_a_timer_never_waits_behind_another_card(monkeypatch):
+    from types import SimpleNamespace as N
+
+    from companion import app as appmod, pcsys
+
+    monkeypatch.setattr(pcsys, "system", N(chime=lambda: None), raising=False)
+    shown = []
+    me = N(_card=N(offer={"kind": "fortune", "say": "Lucky you"}), _card_showing=lambda: True, _companion_offer=shown.append)
+    pr.add("Timer done", at(seconds=-1))
+    cls = next(c for c in vars(appmod).values() if isinstance(c, type) and hasattr(c, "_show_due"))
+    cls._show_due(me)
+    assert shown[0]["say"] == "Your timer is done."
+    me._card.offer = shown[0]
+    pr.add("call Sam", at(seconds=-1))
+    cls._show_due(me)
+    assert shown[1]["say"] == "Your timer is done.\nReminder: call Sam"
