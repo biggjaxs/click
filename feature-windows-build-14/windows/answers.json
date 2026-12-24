@@ -1,0 +1,259 @@
+[
+ {
+  "asked": "(start)",
+  "ok": true,
+  "all": 10.0,
+  "said": "http://127.0.0.1:47390"
+ },
+ {
+  "at": 10,
+  "asked": "hi",
+  "ok": true,
+  "first": 0.1,
+  "all": 0.1,
+  "said": "Hey! What do you need?",
+  "error": ""
+ },
+ {
+  "at": 11,
+  "asked": "hi roxxe how are you",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I'm good, thanks! What can I help with?",
+  "error": ""
+ },
+ {
+  "at": 14,
+  "asked": "what is the capital of france",
+  "ok": true,
+  "first": 1.2,
+  "all": 1.4,
+  "said": "The capital of France is Paris.",
+  "error": ""
+ },
+ {
+  "at": 15,
+  "asked": "what's 15% of 240",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "15% of 240 = 36",
+  "error": ""
+ },
+ {
+  "at": 19,
+  "asked": "why is the sky blue?",
+  "ok": true,
+  "first": 0.6,
+  "all": 2.7,
+  "said": "The sky appears blue because the Earth's atmosphere scatters shorter, blue light more than longer, reddish light, making blue light scatter more and thus appear blue. Imagine sunlight as a mix of all colors. When it hits the Earth's atmosphere, the blue light scatters in all directions more than the red, giving the sky its blue color.",
+  "error": ""
+ },
+ {
+  "at": 23,
+  "asked": "open notepad",
+  "ok": true,
+  "first": 2.9,
+  "all": 2.9,
+  "said": "Opened Notepad.",
+  "error": ""
+ },
+ {
+  "at": 24,
+  "asked": "set a timer for 1 minute",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Set a timer that goes off in 1 minute.",
+  "error": ""
+ },
+ {
+  "at": 25,
+  "asked": "remind me tomorrow at 9am to call Sam",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Remind you to call Sam tomorrow at 9am.",
+  "error": ""
+ },
+ {
+  "at": 27,
+  "asked": "write a short email to a customer saying their order is two days late",
+  "ok": true,
+  "first": 0.8,
+  "all": 0.8,
+  "said": "Opened an email draft (not sent). I don't have a customer's address, so type it in the To: box. It's open in your email app: check it and press Send when you're happy (I never send email myself).",
+  "error": ""
+ },
+ {
+  "at": 28,
+  "asked": "remember that my dog is called Biscuit",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Got it. I'll remember: my dog is called Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 29,
+  "asked": "what is my dog's name?",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Your dog's name is Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 30,
+  "asked": "set the volume to 30",
+  "ok": false,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I couldn't finish that (Set the volume to 30%): I couldn't change the volume. Are speakers or headphones connected?",
+  "error": ""
+ },
+ {
+  "at": 31,
+  "asked": "what are my reminders",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "**Your reminders:**\n\n- Timer done (today at 3:24 PM)\n- call Sam (tomorrow at 9:00 AM)",
+  "error": ""
+ },
+ {
+  "at": 37,
+  "asked": "what is on my screen?",
+  "ok": true,
+  "first": 1.4,
+  "all": 4.8,
+  "said": "You're in **notepad**, in the window “Untitled - Notepad”. Also open: C:\\ProgramData\\GitHub\\HostedComputeAgent\\hosted-compute-agent (WindowsTerminal), System Properties (SystemPropertiesPerformance).\n\nThis window is showing the Notepad application, which is the default text editor on Windows operating systems. It is displaying the text \"Untitled - Notepad\" followed by a series of formatting and view options, including \"File\", \"Edit\", \"Format\", and \"View\". The text \"Wecan'topenthis'mailto'link\" i",
+  "error": ""
+ },
+ {
+  "at": 39,
+  "asked": "make a note that says buy milk",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Made a note and opened it (it's in Documents/Roxxe)",
+  "error": ""
+ },
+ {
+  "at": 40,
+  "asked": "take a screenshot",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Saved a screenshot to C:\\Users\\runneradmin\\Desktop\\Screenshot 2026-12-24 at 15.23.32.png.",
+  "error": ""
+ },
+ {
+  "at": 43,
+  "asked": "open youtube.com",
+  "ok": true,
+  "first": 1.4,
+  "all": 1.4,
+  "said": "Done: Open youtube.com.",
+  "error": ""
+ },
+ {
+  "at": 46,
+  "asked": "open youtube and play the first mrbeast video",
+  "ok": true,
+  "first": 2.4,
+  "all": 2.4,
+  "said": "Done: Play “I Recreated Video Games in Real Life” on YouTube.",
+  "error": ""
+ },
+ {
+  "at": 48,
+  "asked": "where is notepad",
+  "ok": true,
+  "first": 1.0,
+  "all": 1.0,
+  "said": "Here's Notepad in the Taskbar. Roxxe is pointing at it.",
+  "error": ""
+ },
+ {
+  "at": 51,
+  "asked": "open the app store and search for youtube",
+  "ok": true,
+  "first": 1.6,
+  "all": 1.6,
+  "said": "Done: Search the Microsoft Store for “youtube”.",
+  "error": ""
+ },
+ {
+  "at": 52,
+  "asked": "how old am i",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I don't know how old you are yet. Tell me and I'll remember it.",
+  "error": ""
+ },
+ {
+  "at": 53,
+  "asked": "tell me about myself",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Here's what I know about you:\n- Your dog is called Biscuit\n\nIf something is wrong, say “forget that …” and I'll delete it.",
+  "error": ""
+ },
+ {
+  "at": 54,
+  "asked": "turn on dark mode",
+  "ok": true,
+  "first": 0.7,
+  "all": 0.7,
+  "said": "Done: Turn on dark mode.",
+  "error": ""
+ },
+ {
+  "at": 81,
+  "asked": "show me how to connect to wifi",
+  "ok": true,
+  "first": 0.0,
+  "all": null,
+  "stop_s": 0.3,
+  "said": "**How to connect to Wi-Fi**\n\n1. Click the network icon in the bottom-right corner, next to the clock (or press Windows key + A).\n2. Turn Wi-Fi on if it's off, then click the little arrow or the Wi-Fi name to see the networks.\n3. Pick your network, click Connect, then type its password if it asks.\n",
+  "error": ""
+ },
+ {
+  "at": 83,
+  "asked": "give me three ideas for a team lunch",
+  "ok": true,
+  "first": 0.3,
+  "all": 1.6,
+  "said": "1. Pick a cozy spot like a local café for a quick bite.\n2. Plan a picnic in the park for a more relaxed experience.\n3. Organize a virtual meeting room for some team drinks.",
+  "error": ""
+ },
+ {
+  "at": 84,
+  "asked": "thanks",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Happy to help!",
+  "error": ""
+ },
+ {
+  "asked": "(resting: % of a core, MB)",
+  "ok": true,
+  "all": 4.4,
+  "said": "[(3.0, 393, 'Roxxe.exe'), (0.5, 1264, 'llama-server.exe'), (0.4, 204, 'msedge.exe'), (0.3, 199, 'msedge.exe'), (0.1, 270, 'msedge.exe'), (0.1, 62, 'msedge.exe'), (0.0, 189, 'msedge.exe'), (0.0, 99, 'msedge.exe')]"
+ },
+ {
+  "asked": "(the timer went off)",
+  "ok": true,
+  "said": "[('Timer done', True), ('call Sam', False)]"
+ },
+ {
+  "asked": "(still running at the end)",
+  "ok": true,
+  "said": "None"
+ }
+]
