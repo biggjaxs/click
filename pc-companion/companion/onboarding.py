@@ -262,6 +262,11 @@ class Onboarding(QWidget):
         self.code.setStyleSheet(FIELD % (accent, accent) + "QLineEdit { font: 600 20px 'Menlo'; letter-spacing: 2px; }")
         self.code.textEdited.connect(self._code_typed)
         self.code.returnPressed.connect(self._next)
+        self.teams = QComboBox()  # the companies nearby, for Ask to join
+        self.teams.setMinimumHeight(46)
+        self.teams.setStyleSheet(FIELD % (accent, accent))
+        self.teams.hide()
+        self.asking, self.waiting = False, None
         self.pill = QLabel()
         self.pill.hide()
         self.company = QLineEdit()
@@ -287,11 +292,11 @@ class Onboarding(QWidget):
         self.code_msg.setStyleSheet("color: rgba(244,244,245,0.45); font-size: 12.5px;")
         lay2 = self.p2.layout()
         at = lay2.count() - 1  # before the stretch
-        for w in (self.early, self.code, self.pill, self.company, self.name, self.role, self.code_msg):
+        for w in (self.early, self.code, self.teams, self.pill, self.company, self.name, self.role, self.code_msg):
             lay2.insertWidget(at, w)
             at += 1
         self.other = _button("", False, accent)
-        self.other.clicked.connect(lambda: self._start_as(not self.invited))
+        self.other.clicked.connect(self._other_way)
         lay2.insertWidget(at, self.other, 0, Qt.AlignHCenter)
         self._start_as(False)
         if invite_fn is not None:
@@ -447,12 +452,144 @@ class Onboarding(QWidget):
         """The manager who starts the company (an invited manager joins the team instead)."""
         return (self.seat or {}).get("seat") == "manager" and not (self.seat or {}).get("member")
 
+    def _other_way(self):
+        """Set up a company -> ask to join one nearby -> use an invite -> and around again."""
+        if self.waiting:
+            self._stop_asking()
+        elif self.asking:
+            self._start_as(True)
+        elif self.invited:
+            self._start_as(False)
+        else:
+            self._start_asking()
+
+    def _start_asking(self):
+        """Ask to join: pick the company on this Wi-Fi; the manager says yes and the code comes by itself."""
+        self._start_as(True)
+        self.asking = True
+        self.p2.body.setText("Your manager gets your request and adds you. There's nothing to type or copy.")
+        self.other.setText("I have an invite")
+        self.code.hide()
+        self.name.show()
+        self._look_nearby()
+
+    def _look_nearby(self):
+        self.teams.clear()
+        self.teams.hide()
+        self._say("Looking for your team on this Wi-Fi\u2026")
+        self._update_buttons()
+
+        def work():
+            try:
+                status, data = self._post("/api/nearby", {"action": "look"})
+                self._seat_result.emit({"near": data.get("companies") or [], "roles": data.get("roles") or []} if status == 200 else
+                                       {"near": [], "why": data.get("detail") or ""})
+            except Exception:  # noqa: BLE001
+                self._seat_result.emit({"near": [], "why": "Roxxe is still starting. Try again in a few seconds."})
+        threading.Thread(target=work, daemon=True, name="roxxe-nearby").start()
+
+    def _ask_to_join(self):
+        if not self.name.text().strip():
+            self._say("Type your name first.", error=True)
+            self.name.setFocus()
+            return
+        body = {"action": "ask", "where": self.teams.currentData(), "name": self.name.text().strip(), "job_role": self.role.currentText()}
+        self.waiting = stop = threading.Event()
+        self.next.setEnabled(False)
+        self.next.setText("Asking\u2026")
+
+        def work():
+            import httpx
+
+            try:
+                status, st = self._post("/api/nearby", body)
+                if status != 200:
+                    self._seat_result.emit({"asked": {"state": "gone", "message": st.get("detail") or "That didn't work. Try again."}, "of": stop})
+                    return
+                last = None
+                while not stop.is_set():
+                    if st["state"] == "joined":
+                        base = self.hub_url_fn().rstrip("/")
+                        self._seat_result.emit({"asked": st, "of": stop, "company": httpx.get(base + "/api/company", timeout=10).json()})
+                        return
+                    if st["state"] != last:
+                        last = st["state"]
+                        self._seat_result.emit({"asked": st, "of": stop})
+                    if last in ("declined", "gone", "none"):
+                        return
+                    stop.wait(1.5)
+                    st = httpx.get(self.hub_url_fn().rstrip("/") + "/api/nearby", timeout=10).json()
+            except Exception:  # noqa: BLE001
+                self._seat_result.emit({"asked": {"state": "gone", "message": "That didn't work. Try again in a few seconds."}, "of": stop})
+        threading.Thread(target=work, daemon=True, name="roxxe-ask").start()
+
+    def _stop_asking(self):
+        self.waiting.set()
+        self.waiting = None
+        threading.Thread(target=lambda: self._quietly({"action": "cancel"}), daemon=True, name="roxxe-ask-stop").start()
+        self._start_asking()
+
+    def _quietly(self, body: dict):
+        try:
+            self._post("/api/nearby", body)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _on_near(self, r: dict):
+        if not self.asking or self.waiting:
+            return
+        for x in r["near"]:
+            self.teams.addItem(f"{x['name']} ({x['by']}'s team)" if x.get("by") else x["name"], x["id"])
+        if not self.role.count():
+            self.role.addItems([x for x in r.get("roles", []) if x != "Owner or manager"])
+        self.teams.setVisible(bool(r["near"]))
+        self.role.setVisible(bool(r["near"]) and self.role.count() > 0)
+        self._say("Your manager sees your training progress, never your chats or files." if r["near"] else r.get("why") or
+                  "I can't find a team here. Ask your manager to open Roxxe on the same Wi-Fi, or use their invite link.")
+        self._update_buttons()
+
+    def _on_asked(self, r: dict):
+        if r["of"] is not self.waiting:
+            return  # they stopped asking meanwhile
+        st = r["asked"]
+        if "company" in r:
+            self.waiting, self.asking, self.who = None, False, r["company"]
+            self.seat = {"seat": self.who.get("seat") or "employee", "member": True}
+            self.seat_done = True
+            self._fill_tips()
+            self._go(self.CODE + 1)
+        elif st["state"] in ("waiting", "joining"):
+            for w in (self.teams, self.name, self.role):
+                w.hide()
+            self.p2.title.setText("Waiting for your manager" if st["state"] == "waiting" else "You're in")
+            self.p2.body.setText(f"Your manager at {st['company']} can see your request now. This number shows on their screen too."
+                                 if st["state"] == "waiting" else f"Connecting to {st['company']}\u2026")
+            self.pill.setText(f"<span style='color:#f4f4f5; font-size:30px; font-weight:600'>{st['number']}</span>")
+            self.pill.setVisible(st["state"] == "waiting")
+            self.other.setVisible(st["state"] == "waiting")
+            self.other.setText("Stop asking")
+            self._say("Your chats and files never leave this computer.")
+            self._update_buttons()
+        else:
+            self.waiting = None
+            self._start_as(True)
+            self.asking = True
+            self.p2.body.setText("Your manager gets your request and adds you. There's nothing to type or copy.")
+            self.other.setText("I have an invite")
+            self.other.show()
+            self.code.hide()
+            for w in (self.teams, self.name, self.role):
+                w.show()
+            self._say(st.get("message") or "Ask again.", error=True)
+            self._update_buttons()
+
     def _start_as(self, invited: bool):
-        self.invited, self.seat = invited, None
+        self.invited, self.seat, self.asking = invited, None, False
+        self.teams.hide()
         self.p2.title.setText("Join your team" if invited else "Set up your company")
         self.p2.body.setText("Open the invite link from your manager and this fills itself in. Or paste the code from it here."
                              if invited else "Type the early access code you got from Roxxe. You'll invite your team next.")
-        self.other.setText("I run the team" if invited else "I was invited")
+        self.other.setText("I run the team" if invited else "I'm joining a team")
         self.code.setVisible(invited)
         self.early.setVisible(not invited)
         self.company.setVisible(not invited)
@@ -574,6 +711,12 @@ class Onboarding(QWidget):
         self.code_msg.setText(text)
 
     def _on_seat_result(self, r: dict):
+        if "near" in r:
+            self._on_near(r)
+            return
+        if "asked" in r:
+            self._on_asked(r)
+            return
         if "already" in r:
             self.seat_done = True
             self.who = r["already"]
@@ -687,7 +830,14 @@ class Onboarding(QWidget):
         self.back.setVisible(i > 0)
         self.skip.setVisible(i not in (self.CODE, self.pages - 1))
         if i == self.CODE:
-            if self.seat:
+            if self.waiting:
+                self.next.setText("Waiting\u2026")
+                self.next.setEnabled(False)
+                self.back.hide()
+            elif self.asking:
+                self.next.setText("Ask to join" if self.teams.count() else "Look again")
+                self.next.setEnabled(not self.code_msg.text().startswith("Looking"))
+            elif self.seat:
                 self.next.setText("Set up Roxxe" if self._leads() else "Join my team")
                 self.next.setEnabled(True)
             elif not self.invited:
@@ -715,6 +865,9 @@ class Onboarding(QWidget):
         i = self.stack.currentIndex()
         if i == self.CODE and not self.seat_done:
             if not self.next.isEnabled():
+                return
+            if self.asking:
+                self._ask_to_join() if self.teams.count() else self._look_nearby()
                 return
             self._activate() if self.seat else self._check_code() if self.invited else self._start_early()
             return

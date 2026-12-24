@@ -351,6 +351,7 @@ function handleEvent(ev) {
       scrollDown(); break;
     }
     case "toast": showToast(ev); break;
+    case "asking": if (panelOpen !== "control") toast(`${ev.name} is nearby and wants to join your team. Open the Control Center.`, 9000, "team"); break;
     case "connectors_changed": if (panelOpen === "plugins") openPanel("plugins"); break;
     case "notice":
       (msg ? msg.extras : $("#messages")).append(el("div", { class: "notice" + (ev.icon ? " n-" + ev.icon : "") }, icon(ev.icon || "info"), ev.text)); scrollDown(); break;
@@ -1598,6 +1599,41 @@ function invitePerson(done = () => {}) {
   form(); document.body.append(box); box.showModal();
 }
 
+// Someone on this Wi-Fi asked to join: Invite, then "are you sure?", and they connect by themselves.
+function answerAsk(x, done) {
+  const box = el("dialog", { class: "ask-box invite-box", "aria-label": `Add ${x.name}` });
+  const close = () => { box.close(); box.remove(); done(); };
+  const out = el("p", { class: "seat-err" }), go = el("button", { class: "btn primary", type: "button", text: `Yes, add ${x.name.split(/\s+/)[0]}` });
+  const early = el("input", { class: "input", placeholder: "Early access code", maxlength: "60", autocomplete: "off", spellcheck: "false", "aria-label": "Early access code" });
+  const askEarly = el("div", { class: "hidden" }, el("p", { class: "help", text: "Type your early access code once to start inviting people." }), early);
+  let seat = "employee";
+  const kinds = [["employee", "Employee", "Their own Roxxe and your training."], ["manager", "Manager", "Their own Roxxe, and they can invite people too."]].map(([k, t, sub]) =>
+    el("button", { class: "ask-choice", type: "button", role: "radio", "data-k": k, onclick: () => { seat = k; mark(); } }, el("b", { text: t }), el("span", { text: sub })));
+  const mark = () => kinds.forEach(b => { b.classList.toggle("on", b.dataset.k === seat); b.setAttribute("aria-checked", String(b.dataset.k === seat)); });
+  go.onclick = async () => {
+    if (go.disabled) return;
+    const label = go.textContent; go.disabled = true; go.textContent = "Adding\u2026"; out.textContent = "";
+    try {
+      const r = await api("/api/invites", { method: "POST", body: { action: "accept", ask: x.id, seat, early_code: early.value.trim() } });
+      if (r.need_early) { askEarly.classList.remove("hidden"); out.textContent = r.message || ""; early.focus(); go.disabled = false; go.textContent = label; return; }
+      close(); toast(r.message, 5000, "check");
+      for (const ms of [4000, 9000, 15000]) setTimeout(done, ms);  // they show up on the team a few seconds later
+    } catch (e) { out.textContent = e.message; go.disabled = false; go.textContent = label; }
+  };
+  early.onkeydown = (e) => { if (e.key === "Enter") go.click(); };
+  mark();
+  box.append(el("h3", { text: `Add ${x.name} to your team?` }), el("p", { text: `Check that ${x.name.split(/\s+/)[0]}'s screen shows this number. They get a seat, your company's knowledge and your training.` }),
+    el("div", { class: "code-box", text: x.number }), el("div", { class: "invite-kinds", role: "radiogroup", "aria-label": "What they are" }, ...kinds), askEarly, out,
+    el("div", { class: "ask-row" }, el("button", { class: "btn", type: "button", text: "Cancel", onclick: close }), go));
+  box.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  document.body.append(box); box.showModal();
+}
+const askingList = (list, done) => el("div", { class: "invite-list" }, ...list.map(x => el("div", { class: "new-seat" },
+  el("div", { class: "grow" }, el("b", { text: x.name }), el("div", { class: "help", text: `${x.job_role === "Other" ? "" : x.job_role + " \u00b7 "}number ${x.number} \u00b7 asked ${ago(x.at)}` })),
+  el("button", { class: "btn primary", type: "button", text: "Invite", onclick: () => answerAsk(x, done) }),
+  el("button", { class: "link-btn", type: "button", text: "Not now", onclick: async () => {
+    try { await api("/api/invites", { method: "POST", body: { action: "decline", ask: x.id } }); } catch {} done(); } }))));
+
 // The invites nobody has used yet, each with Copy and Cancel
 function inviteList(list, done) {
   return el("div", { class: "invite-list" }, ...list.map(x => el("div", { class: "new-seat" },
@@ -1657,10 +1693,58 @@ function renderSetup(content, c) {
     const card = shell(0, el("div", { class: "seat-mark brand" }, el("span", { class: "seat-orb" })),
       el("h2", { text: "Welcome to Roxxe" }), el("p", { class: "help", text: "How are you starting?" }),
       pick("I run the team", "Set up your company with your early access code.", stepEarly),
-      pick("I was invited", "Join your team with the invite from your manager.", () => stepCode()),
+      pick("Ask to join my team", "Your manager is on the same Wi-Fi with Roxxe open.", stepNearby),
+      pick("I have an invite", "Use the link or code from your manager.", () => stepCode()),
       c.seat_closed ? el("p", { class: "seat-err", text: "Your manager closed your seat. Ask them for a new invite to keep using Roxxe." }) : null,
       el("p", { class: "seat-fine", text: "Your chats and files never leave this computer." }));
     watchLink(card, (o) => { if (o.how === "link") stepCode(o.code); });
+  };
+
+  // Ask to join: find the manager's Roxxe on this Wi-Fi and wait for their OK. The code comes by itself.
+  const near = (body) => api("/api/nearby", { method: "POST", body });
+  const stepNearby = async () => {
+    const out = el("p", { class: "seat-err" }), go = el("button", { class: "btn primary seat-go", text: "Ask to join" });
+    const name = el("input", { class: "input", placeholder: "Your name", maxlength: "60", autocomplete: "name", "aria-label": "Your name" });
+    const role = el("select", { class: "input", "aria-label": "What do you do?" }, el("option", { value: "", text: "What do you do?", disabled: true, selected: true }),
+      ...(c.roles || []).filter(r => r !== "Owner or manager").map(r => el("option", { value: r, text: r })));
+    const list = el("div", { class: "near-list" });
+    let where = "";
+    const look = async () => {
+      go.disabled = true; where = "";
+      list.replaceChildren(el("p", { class: "help", text: "Looking on this Wi-Fi\u2026" }));
+      let found = [], why = "I can't find a team here. Ask your manager to open Roxxe on the same Wi-Fi, or use their invite link.";
+      try { found = (await near({ action: "look" })).companies; } catch (e) { why = e.message; }
+      if (!list.isConnected) return;
+      if (!found.length) { list.replaceChildren(el("p", { class: "help", text: why }), el("button", { class: "btn", type: "button", text: "Look again", onclick: look })); return; }
+      const choose = (id) => { where = id; go.disabled = false; list.querySelectorAll(".ask-choice").forEach(b => { b.classList.toggle("on", b.dataset.id === id); b.setAttribute("aria-checked", String(b.dataset.id === id)); }); };
+      list.replaceChildren(...found.map(f => el("button", { class: "ask-choice", type: "button", role: "radio", "data-id": f.id, onclick: () => choose(f.id) }, el("b", { text: f.name }), el("span", { text: f.by ? `${f.by}'s team` : "On this Wi-Fi" }))));
+      if (found.length === 1) choose(found[0].id);
+    };
+    const card = shell(0, el("div", { class: "seat-mark brand" }, el("span", { class: "seat-orb" })),
+      el("h2", { text: "Ask to join your team" }), el("p", { class: "help", text: "Your manager gets your request and adds you. Nothing to type or copy." }),
+      list, name, role, go, out, el("button", { class: "link-btn", text: "Back", onclick: stepStart }));
+    watchLink(card, (o) => { if (o.how === "link") stepCode(o.code); });
+    run(go, out, [name], "Asking\u2026", async () => {
+      if (!name.value.trim()) { name.focus(); throw new Error("Type your name first."); }
+      stepWaiting(await near({ action: "ask", where, name: name.value.trim(), job_role: role.value })); });
+    look();
+  };
+
+  const stepWaiting = (st) => {
+    const stop = el("button", { class: "link-btn", text: "Stop asking", onclick: async () => { await near({ action: "cancel" }).catch(() => {}); stepNearby(); } });
+    const words = el("p", { class: "help", text: `Your manager at ${st.company} can see your request now. This number shows on their screen too.` });
+    const card = shell(1, el("div", { class: "seat-mark brand" }, el("span", { class: "seat-orb" })),
+      el("h2", { text: "Waiting for your manager" }), words, el("div", { class: "code-box", text: st.number }), stop);
+    let shown = false;
+    const timer = setInterval(async () => {
+      if (!card.isConnected) { if (shown) clearInterval(timer); return; }
+      shown = true;
+      const n = await api("/api/nearby").catch(() => null);
+      if (!n || !card.isConnected) return;
+      if (n.state === "joining") { stop.remove(); words.textContent = `You're in. Connecting to ${st.company}\u2026`; }
+      else if (n.state === "joined") { clearInterval(timer); const r = { ...(await api("/api/company")), message: n.message }; stepLogin(() => stepDone(r, false), false); }
+      else if (n.state === "declined" || n.state === "gone") { clearInterval(timer); await stepNearby(); toast(n.message, 7000); }
+    }, 1500);
   };
 
   const stepEarly = () => {
@@ -1819,7 +1903,7 @@ function renderSetup(content, c) {
   if (c.locked) stepSignIn();
   else if (c.role && !c.needs_seat && c.wants_login) stepLogin(async () => { await businessStart(); closePanel(); }, true);
   else if (c.role) stepCode();
-  else stepStart();
+  else api("/api/nearby").catch(() => null).then(n => n && ["waiting", "joining"].includes(n.state) ? stepWaiting(n) : stepStart());
 }
 
 // ---------- The Company Brain: what Roxxe knows about how this company runs ----------
@@ -1953,10 +2037,11 @@ async function renderBrain(content) {
 
 async function renderControl(content) {
   const initials = (n) => (n || "?").split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
-  let rulesText = null;
+  let rulesText = null, askingNow = "";
   const draw = async () => {
     let t, v = null;
-    try { [t, v] = await Promise.all([api("/api/team"), hubCall({ action: "view" }).catch(() => null)]); }
+    let asking = [];
+    try { [t, v, asking] = await Promise.all([api("/api/team"), hubCall({ action: "view" }).catch(() => null), api("/api/invites").then(r => r.asking || []).catch(() => [])]); askingNow = asking.map(x => x.id).join(); }
     catch (e) { content.replaceChildren(el("div", { class: "notice", text: e.message })); return; }
     if (rulesText === null) rulesText = v?.rules || "";
     const editing = content.querySelector(".rules-box textarea:focus, .savings-box input:focus");
@@ -2045,6 +2130,7 @@ async function renderControl(content) {
     rulesIn.value = rulesText;
     rulesIn.oninput = () => { rulesText = rulesIn.value; };
     content.replaceChildren(...[
+      asking.length ? el("div", { class: "home-card asking-card" }, el("h3", { text: asking.length === 1 ? "Someone nearby wants to join" : `${asking.length} people nearby want to join` }), askingList(asking, draw)) : null,
       banner,
       insightsCard,
       el("div", { class: "home-grid stats" }, ...[["Online now", `${T.online || 0}`, `of ${t.people.length}`], ["Tasks this month", String(T.month_tasks || 0), ""],
@@ -2075,6 +2161,11 @@ async function renderControl(content) {
   };
   await draw();
   const tid = controlTimer = setInterval(() => { if (panelOpen === "control" && content.isConnected) draw(); else clearInterval(tid); }, 15000);
+  const near = setInterval(async () => {  // someone started or stopped asking: show it within a few seconds
+    if (panelOpen !== "control" || !content.isConnected) { clearInterval(near); return; }
+    const r = await api("/api/invites").catch(() => null);
+    if (r && (r.asking || []).map(x => x.id).join() !== askingNow) draw();
+  }, 3000);
 }
 let hubTimer = null, hubSel = "announcements", hubData = null, hubBadgeTimer = null;
 const hubCall = (body) => api("/api/hub", { method: "POST", body });

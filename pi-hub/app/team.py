@@ -724,6 +724,13 @@ def team_app(db_getter):
         code, out = owner_join(db_getter(), request.client.host if request.client else "?", body)
         return JSONResponse(out, status_code=code)
 
+    @app.post("/team/ask")
+    async def ask_door(request: Request):  # a new person on this Wi-Fi asks for an invite
+        from . import nearby
+        body = await _body(request)
+        code, out = nearby.door(db_getter(), request.client.host if request.client else "?", body)
+        return JSONResponse(out, status_code=code)
+
     @app.post("/team/report")
     async def report(request: Request):
         body = await _body(request)
@@ -830,7 +837,8 @@ class TeamServer:
             name = re.sub(r"[^A-Za-z0-9 -]", "", c.get("company_name", "Team"))[:40] or "Team"
             self.si = ServiceInfo(SERVICE, f"Roxxe {name} {c['company_id'][:6]}.{SERVICE}",
                                   addresses=[socket.inet_aton(local_ip())], port=TEAM_PORT,
-                                  properties={"cid": code_id(c["join_code"]), "v": "1"})
+                                  properties={"cid": code_id(c["join_code"]), "v": "1", "name": c.get("company_name", "")[:60],
+                                              "by": (c.get("your_name") or "").split(" ")[0][:30]})  # whose it is, when two have the same name
             await self.zc.async_register_service(self.si)
             self.announced = c["join_code"]
         except Exception:  # noqa: BLE001

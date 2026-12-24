@@ -217,3 +217,53 @@ def test_a_whole_invite_link_can_be_pasted():
     w._code_typed("https://roxxe.online/join/#RXE-AAAA-BBBB-CCCC")
     assert w.code.text() == "RXE-AAAA-BBBB-CCCC"
     w.close()
+
+
+def _until(cond, secs=5):
+    end = time.time() + secs
+    while time.time() < end and not cond():
+        app.processEvents()
+        time.sleep(0.01)
+    return cond()
+
+
+def test_ask_to_join_fills_everything_in(monkeypatch):
+    from companion.onboarding import Onboarding
+
+    st = {"state": "waiting", "company": "Sweet Crumbs", "number": "0412", "message": ""}
+    sent = []
+
+    def post(self, path, body):
+        sent.append(body)
+        if body["action"] == "look":
+            return 200, {"companies": [{"id": "a", "name": "Sweet Crumbs", "by": "Maya"}], "roles": ["Owner or manager", "Sales"]}
+        return 200, dict(st)
+
+    class R:
+        def __init__(self, d):
+            self.d = d
+
+        def json(self):
+            return self.d
+    company = {"role": "employee", "seat": "employee", "joined": True, "company_name": "Sweet Crumbs", "your_name": "Sam"}
+    monkeypatch.setattr(httpx, "get", lambda url, **k: R(company if url.endswith("/api/company") else dict(st)))
+    monkeypatch.setattr(Onboarding, "_post", post)
+    monkeypatch.setattr(Onboarding, "_already_seated", lambda self: None)
+    w = _window(hub_url_fn=lambda: "http://x")
+    w._go(w.CODE, animate=False)
+    w.other.click()
+    assert _until(lambda: w.teams.count() == 1) and "Maya" in w.teams.itemText(0) and w.next.text() == "Ask to join"
+    w.next.click()
+    assert "name" in w.code_msg.text() and not w.waiting  # a name first
+    w.name.setText("Sam")
+    w.next.click()
+    assert _until(lambda: "0412" in w.pill.text()) and not w.next.isEnabled()
+    st.update(state="declined", message="Your manager didn't add you.")
+    assert _until(lambda: "didn't add" in w.code_msg.text()) and w.next.isEnabled()  # can ask again
+    st["state"] = "waiting"
+    w.next.click()
+    assert _until(lambda: "0412" in w.pill.text() and w.waiting)
+    st["state"] = "joined"
+    assert _until(lambda: w.seat_done) and w.stack.currentIndex() == w.CODE + 1
+    assert sent[-1]["where"] == "a" and w.seat == {"seat": "employee", "member": True}
+    w.close()
