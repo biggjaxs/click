@@ -1,0 +1,259 @@
+[
+ {
+  "asked": "(start)",
+  "ok": true,
+  "all": 6.3,
+  "said": "http://127.0.0.1:47391"
+ },
+ {
+  "at": 7,
+  "asked": "hi",
+  "ok": true,
+  "first": 0.2,
+  "all": 0.3,
+  "said": "Hello! Ask me anything, or tell me what to do.",
+  "error": ""
+ },
+ {
+  "at": 8,
+  "asked": "hi roxxe how are you",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.1,
+  "said": "Doing great. What are we working on?",
+  "error": ""
+ },
+ {
+  "at": 14,
+  "asked": "what is the capital of france",
+  "ok": true,
+  "first": 4.4,
+  "all": 4.8,
+  "said": "The capital of France is Paris.",
+  "error": ""
+ },
+ {
+  "at": 15,
+  "asked": "what's 15% of 240",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "15% of 240 = 36",
+  "error": ""
+ },
+ {
+  "at": 26,
+  "asked": "why is the sky blue?",
+  "ok": true,
+  "first": 8.6,
+  "all": 10.6,
+  "said": "The sky is blue because Earth's atmosphere scatters shorter blue light more than longer red light, making it appear blue in the sky. Consider how blue jeans show more blue light compared to white ones.",
+  "error": ""
+ },
+ {
+  "at": 30,
+  "asked": "open the text editor",
+  "ok": true,
+  "first": 2.4,
+  "all": 2.4,
+  "said": "Opened Text Editor.",
+  "error": ""
+ },
+ {
+  "at": 31,
+  "asked": "set a timer for 1 minute",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Set a timer that goes off in 1 minute.",
+  "error": ""
+ },
+ {
+  "at": 33,
+  "asked": "remind me tomorrow at 9am to call Sam",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Remind you to call Sam tomorrow at 9am.",
+  "error": ""
+ },
+ {
+  "at": 34,
+  "asked": "write a short email to a customer saying their order is two days late",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Opened an email draft (not sent). I don't have a customer's address, so type it in the To: box. It's open in your email app: check it and press Send when you're happy (I never send email myself).",
+  "error": ""
+ },
+ {
+  "at": 35,
+  "asked": "remember that my dog is called Biscuit",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Got it. I'll remember: my dog is called Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 36,
+  "asked": "what is my dog's name?",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Your dog's name is Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 38,
+  "asked": "set the volume to 30",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Done: Set the volume to 30%.",
+  "error": ""
+ },
+ {
+  "at": 39,
+  "asked": "what are my reminders",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "**Your reminders:**\n\n- Timer done (today at 2:45 AM)\n- call Sam (tomorrow at 9:00 AM)",
+  "error": ""
+ },
+ {
+  "at": 45,
+  "asked": "what is on my screen?",
+  "ok": true,
+  "first": 1.6,
+  "all": 5.5,
+  "said": "You're in **Gedit**, in the window “Untitled Document 1 - gedit”.\n\nThe window is showing a plain text document named \"Untitled Document 1\" in Gedit, with the cursor positioned at line 1, column 1. The tab width is set to 8 characters.",
+  "error": ""
+ },
+ {
+  "at": 47,
+  "asked": "make a note that says buy milk",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Made a note and opened it (it's in Documents/Roxxe)",
+  "error": ""
+ },
+ {
+  "at": 48,
+  "asked": "take a screenshot",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Saved a screenshot to /home/runner/work/_temp/try-home/Desktop/Screenshot 2026-12-24 at 02.44.35.png.",
+  "error": ""
+ },
+ {
+  "at": 51,
+  "asked": "open youtube.com",
+  "ok": true,
+  "first": 1.5,
+  "all": 1.5,
+  "said": "Done: Open youtube.com.",
+  "error": ""
+ },
+ {
+  "at": 54,
+  "asked": "open youtube and play the first mrbeast video",
+  "ok": true,
+  "first": 2.3,
+  "all": 2.3,
+  "said": "Done: Play “I Recreated Video Games in Real Life” on YouTube.",
+  "error": ""
+ },
+ {
+  "at": 57,
+  "asked": "where is the text editor",
+  "ok": true,
+  "first": 2.2,
+  "all": 2.2,
+  "said": "Text Editor isn't on your screen right now, so I'm showing you where it lives: your computer's list of apps. Say “open Text Editor” and I'll open it.",
+  "error": ""
+ },
+ {
+  "at": 60,
+  "asked": "open the app store and search for youtube",
+  "ok": true,
+  "first": 1.6,
+  "all": 1.6,
+  "said": "Done: Search the Software app for “youtube”.",
+  "error": ""
+ },
+ {
+  "at": 61,
+  "asked": "how old am i",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I don't know how old you are yet. Tell me and I'll remember it.",
+  "error": ""
+ },
+ {
+  "at": 62,
+  "asked": "tell me about myself",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Here's what I know about you:\n- Your dog is called Biscuit\n\nIf something is wrong, say “forget that …” and I'll delete it.",
+  "error": ""
+ },
+ {
+  "at": 63,
+  "asked": "turn on dark mode",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Done: Turn on dark mode.",
+  "error": ""
+ },
+ {
+  "at": 90,
+  "asked": "show me how to connect to wifi",
+  "ok": true,
+  "first": 0.0,
+  "all": null,
+  "stop_s": 0.3,
+  "said": "**How to connect to Wi-Fi**\n\n1. Click the network icon near the clock (at the top or the bottom of your screen).\n2. Turn Wi-Fi on if it's off, and open the list of networks.\n3. Pick your network, then type its password if it asks.\n",
+  "error": ""
+ },
+ {
+  "at": 94,
+  "asked": "give me three ideas for a team lunch",
+  "ok": true,
+  "first": 0.8,
+  "all": 2.6,
+  "said": "Think of a cozy restaurant with outdoor seating, something that fits everyone's dietary preferences, and maybe a light, fun theme like \"Guess Who's Coming to Dinner.\"",
+  "error": ""
+ },
+ {
+  "at": 95,
+  "asked": "thanks",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Anytime!",
+  "error": ""
+ },
+ {
+  "asked": "(resting: % of a core, MB)",
+  "ok": true,
+  "all": 18.7,
+  "said": "[(7.4, 331, 'msedge'), (7.3, 840, 'roxxe'), (3.4, 167, 'msedge'), (0.4, 126, 'msedge'), (0.2, 23, 'msedge'), (0.0, 1278, 'llama-server'), (0.0, 196, 'msedge'), (0.0, 160, 'chrome')]"
+ },
+ {
+  "asked": "(the timer went off)",
+  "ok": true,
+  "said": "[('Timer done', True), ('call Sam', False)]"
+ },
+ {
+  "asked": "(still running at the end)",
+  "ok": true,
+  "said": "None"
+ }
+]
