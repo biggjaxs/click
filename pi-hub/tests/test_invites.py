@@ -113,6 +113,20 @@ def test_a_company_from_before_types_the_early_code_once(tmp_path, site):
     assert run(team.invite(boss, "employee", "Sam", "pretend-code"))["invite"]["name"] == "Sam"
 
 
+def test_a_code_the_website_never_saw_brings_its_company(tmp_path, site):
+    boss = _db(tmp_path, "boss")
+    team.setup_owner(boss, "Sweet Crumbs", "Maya")  # set up before the website had a list of codes
+    c = team.info(boss)
+    c.update(seat="manager", seat_code="RXM-OLDD-AAAA-AAAA")
+    team._save(boss, c)
+    site.older = True
+    assert run(team.invite(boss, "employee", "Sam"))["need_early"] and "team_code" not in site.asked[-1]
+    assert run(team.invite(boss, "employee", "Sam", "pretend-code"))["invite"]
+    a = site.asked[-1]
+    assert (a["company"], a["team_code"], a["company_id"]) == ("Sweet Crumbs", c["join_code"], c["company_id"])
+    assert team.info(boss)["seat_code"] == "RXM-OLDD-AAAA-AAAA" and team.info(boss)["join_code"] == c["join_code"]
+
+
 def test_cancel_and_email(tmp_path, site):
     boss = _db(tmp_path, "boss")
     run(team.start_early(boss, "pretend-code", "Sweet Crumbs", "Maya"))

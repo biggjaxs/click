@@ -11,6 +11,8 @@ The test benches in `tools/evals/` (see the bottom) measure most of these with t
 - **Inviting.** Control Center > Invite people (also My Company and the getting-started card): name, Employee or Manager, then a link to
   copy or an email draft. The link is `<site>/join/#CODE`; its button opens Roxxe, which checks the code by itself; the person presses
   Join. Unused invites are listed and can be canceled. Companies from the old codes page type the early access code once.
+- A manager code made before Dec 22 isn't on the website's list: the first invite asks for the early access code and puts that
+  company on it (same code, same team).
 - Invited managers join the first manager's team as members who can invite. Rules, training and the Control Center stay on the first
   manager's Roxxe: two Roxxes running one team would clash.
 - Joining needs the first manager's Roxxe to be open, on the same Wi-Fi or with Remote employees on.

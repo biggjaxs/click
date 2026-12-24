@@ -287,8 +287,11 @@ async def invite(db, seat: str, name: str = "", early_code: str = "") -> dict:
     seat, name = "manager" if seat == "manager" else "employee", _clean(name, 60)
     if not name:
         raise ValueError("Type their name first.")
-    status, got = await _ask_invites({"action": "invite", "manager_code": info(db)["seat_code"], "device": device_id(db),
-                                      "seat": seat, "name": name, "early_code": str(early_code or "").strip()[:60]})
+    c, early_code = info(db), str(early_code or "").strip()[:60]
+    ask = {"action": "invite", "manager_code": c["seat_code"], "device": device_id(db), "seat": seat, "name": name, "early_code": early_code}
+    if early_code and c.get("role") == "owner":  # a code from before the website kept a list: this puts the company on it
+        ask.update(company=c.get("company_name") or "", team_code=c.get("join_code") or "", company_id=c.get("company_id") or "")
+    status, got = await _ask_invites(ask)
     if status == 403 and got.get("need_early"):
         return {"need_early": True, "message": got.get("error") if early_code else ""}
     link = str(got.get("link") or "")
