@@ -1,0 +1,208 @@
+[
+ {
+  "asked": "(start)",
+  "ok": true,
+  "all": 5.8,
+  "said": "http://127.0.0.1:47390"
+ },
+ {
+  "at": 6,
+  "asked": "hi",
+  "ok": true,
+  "first": 0.2,
+  "all": 0.2,
+  "said": "Hey! What do you need?",
+  "error": ""
+ },
+ {
+  "at": 7,
+  "asked": "hi roxxe how are you",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.1,
+  "said": "I'm good, thanks! What can I help with?",
+  "error": ""
+ },
+ {
+  "at": 13,
+  "asked": "what is the capital of france",
+  "ok": true,
+  "first": 5.0,
+  "all": 5.3,
+  "said": "The capital of France is Paris.",
+  "error": ""
+ },
+ {
+  "at": 15,
+  "asked": "what's 15% of 240",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "15% of 240 = 36",
+  "error": ""
+ },
+ {
+  "at": 25,
+  "asked": "why is the sky blue?",
+  "ok": true,
+  "first": 6.5,
+  "all": 9.4,
+  "said": "The sky appears blue because shorter blue-wavelength light scatters more from the Earth's surface, making it the predominant color we see. Imagine if you threw a blue crayon into a glass of water - the water would scatter the blue crayon color more, making the water look blue. This blue light is what we see in the sky.",
+  "error": ""
+ },
+ {
+  "at": 28,
+  "asked": "open the text editor",
+  "ok": true,
+  "first": 2.4,
+  "all": 2.4,
+  "said": "Opened Text Editor.",
+  "error": ""
+ },
+ {
+  "at": 30,
+  "asked": "set a timer for 1 minute",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Set a timer that goes off in 1 minutes.",
+  "error": ""
+ },
+ {
+  "at": 31,
+  "asked": "remind me tomorrow at 9am to call Sam",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Remind you to call Sam tomorrow at 9am.",
+  "error": ""
+ },
+ {
+  "at": 33,
+  "asked": "write a short email to a customer saying their order is two days late",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Opened an email draft (not sent). I don't have a customer's address, so type it in the To: box. It's open in your email app: check it and press Send when you're happy (I never send email myself).",
+  "error": ""
+ },
+ {
+  "at": 34,
+  "asked": "remember that my dog is called Biscuit",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Got it. I'll remember: my dog is called Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 35,
+  "asked": "what is my dog's name?",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Your dog's name is Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 36,
+  "asked": "set the volume to 30",
+  "ok": false,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I couldn't finish that (Set the volume to 30%): I couldn't change the volume. Are speakers or headphones connected?",
+  "error": ""
+ },
+ {
+  "at": 37,
+  "asked": "what are my reminders",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "**Your reminders:**\n\n- Timer done (today at 12:25 AM)\n- call Sam (tomorrow at 9:00 AM)",
+  "error": ""
+ },
+ {
+  "at": 44,
+  "asked": "what is on my screen?",
+  "ok": true,
+  "first": 1.6,
+  "all": 6.2,
+  "said": "You're in **Gedit**, in the window “Untitled Document 1 - gedit”.\n\nThe window is showing a plain text document named \"Untitled Document 1\" in Gedit, with the cursor positioned at line 1, column 1. The tab width is set to 8 characters.",
+  "error": ""
+ },
+ {
+  "at": 46,
+  "asked": "make a note that says buy milk",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Made a note and opened it (it's in Documents/Roxxe)",
+  "error": ""
+ },
+ {
+  "at": 47,
+  "asked": "take a screenshot",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Saved a screenshot to /home/runner/work/_temp/try-home/Desktop/Screenshot 2026-12-24 at 00.24.28.png.",
+  "error": ""
+ },
+ {
+  "at": 49,
+  "asked": "open youtube.com",
+  "ok": true,
+  "first": 1.4,
+  "all": 1.4,
+  "said": "Done: Open youtube.com.",
+  "error": ""
+ },
+ {
+  "at": 51,
+  "asked": "turn on dark mode",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Done: Turn on dark mode.",
+  "error": ""
+ },
+ {
+  "at": 52,
+  "asked": "show me how to connect to wifi",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.6,
+  "said": "**How to connect to Wi-Fi**\n\n1. Click the network icon near the clock (at the top or the bottom of your screen).\n(Roxxe couldn't show it on screen: tuple index out of range)",
+  "error": ""
+ },
+ {
+  "at": 56,
+  "asked": "give me three ideas for a team lunch",
+  "ok": true,
+  "first": 0.6,
+  "all": 2.1,
+  "said": "Sure! How about ordering sushi, grilled veggies, and some fresh fruit? Or maybe a taco night with different toppings? Another idea could be a pizza party with various toppings to choose from.",
+  "error": ""
+ },
+ {
+  "at": 57,
+  "asked": "thanks",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Happy to help!",
+  "error": ""
+ },
+ {
+  "asked": "(resting: % of a core, MB)",
+  "ok": false,
+  "all": 40.6,
+  "said": "[(20.5, 168, 'msedge'), (6.6, 311, 'msedge'), (6.5, 1282, 'llama-server'), (6.2, 760, 'roxxe'), (0.5, 124, 'msedge'), (0.1, 163, 'chrome'), (0.1, 51, 'msedge'), (0.1, 23, 'msedge')]"
+ },
+ {
+  "asked": "(still running at the end)",
+  "ok": true,
+  "said": "None"
+ }
+]
