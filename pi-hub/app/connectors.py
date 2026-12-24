@@ -92,7 +92,16 @@ def _keyring() -> bool:
     return sys.platform == "linux" and not os.environ.get("ROXXE_KEYS_IN_MEMORY")
 
 
+def _in_memory() -> bool:
+    """Test copies of Roxxe never touch this computer's real keys."""
+    import os
+
+    return bool(os.environ.get("ROXXE_KEYS_IN_MEMORY"))
+
+
 def secret_get(name: str) -> str:
+    if _in_memory():
+        return _MEM.get(name, "")
     if sys.platform == "win32":
         return winvault.get(name)
     if _keyring():
@@ -105,6 +114,9 @@ def secret_get(name: str) -> str:
 
 
 def secret_set(name: str, value: str) -> None:
+    if _in_memory():
+        _MEM[name] = value
+        return
     if sys.platform == "win32":
         return winvault.put(name, value)
     if _keyring():
@@ -120,6 +132,9 @@ def secret_set(name: str, value: str) -> None:
 
 
 def secret_del(name: str) -> None:
+    if _in_memory():
+        _MEM.pop(name, None)
+        return
     if sys.platform == "win32":
         return winvault.delete(name)
     if _keyring():

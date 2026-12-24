@@ -265,6 +265,7 @@ class App:
         self.brain = Brain(self)
         self.bridge.autoAction.connect(self._auto_action)
         self.bridge.companionOffer.connect(self._companion_offer)
+        self.bridge.relaunch.connect(lambda: QTimer.singleShot(2500, self._relaunch))  # time to read what happens next
         if not self.selftest:
             self.brain.start()
         from .screenmem import ScreenMemory
@@ -1392,6 +1393,8 @@ class App:
             self.stop_everything(from_pi=True)
         elif (service, action) == ("system", "call_summary_ready"):
             self.bridge.callSummary.emit(str(payload.get("text", ""))[:4000])
+        elif (service, action) == ("system", "start_over"):  # close and open again; the new start deletes everything first
+            self.bridge.relaunch.emit()
         elif (service, action) == ("system", "bots"):  # your bots changed: update the mini orbs
             self.bridge.botsChanged.emit([b for b in (payload.get("bots") or []) if isinstance(b, dict)])
         elif (service, action) == ("system", "bot_state"):
@@ -2972,6 +2975,10 @@ def main() -> int:
     _webengine_env()
     if sys.platform == "darwin" and "--selftest" not in sys.argv and not os.environ.get("CLICK_CI_REALSTART"):
         _close_other_copies()  # first: an old Click/Roxxe still running must not write into the data folder we move
+    if "--selftest" not in sys.argv:
+        from . import startover
+
+        startover.finish(config.config_dir())  # "Start over" was pressed: forget everything before anything opens
     # Roxxe checks which AI models are loaded every 5 seconds: when that works, it isn't worth a line in the log each time
     logging.getLogger("httpx").addFilter(lambda r: not ("/api/ps" in r.getMessage() and " 200 " in r.getMessage()))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",

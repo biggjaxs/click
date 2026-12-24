@@ -731,6 +731,13 @@ def team_app(db_getter):
         code, out = nearby.door(db_getter(), request.client.host if request.client else "?", body)
         return JSONResponse(out, status_code=code)
 
+    @app.post("/team/left")
+    async def left_door(request: Request):  # someone on the team started Roxxe over
+        from . import startover
+        body = await _body(request)
+        code, out = startover.door(db_getter(), request.headers.get("authorization", ""), body)
+        return JSONResponse(out, status_code=code)
+
     @app.post("/team/report")
     async def report(request: Request):
         body = await _body(request)
@@ -1034,6 +1041,8 @@ async def loop(services) -> None:
         try:
             if server:
                 await server.ensure()
+            from . import startover
+            await startover.say_goodbye(services.cfg.data_dir.parent)
             c = info(db)
             if c.get("role") == "owner" and c.get("seats_to_close") and n % 60 == 0:
                 await finish_closing(db)

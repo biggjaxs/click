@@ -136,7 +136,9 @@ async def answer(db, ask_id: str, yes: bool, seat: str = "employee", early_code:
         return {"message": f"{x['name']} wasn't added."}
     x["state"] = "making"  # a second click can't make a second seat
     try:
-        out = await team.invite(db, seat, x["name"], early_code)
+        from . import startover
+        again = await startover.seat_again(db, x["name"], seat)  # they were on the team before and started over
+        out = {"invite": {"code": again}} if again else await team.invite(db, seat, x["name"], early_code)
     except Exception:
         x["state"] = "waiting"
         raise
@@ -277,7 +279,7 @@ async def _wait(db, me: dict, after, every: float = 2.0) -> None:
     try:
         code = _open(me["key"], str(got.get("box") or ""))
         seat = await team.check_seat(db, code)
-        if not seat["member"]:
+        if not seat["member"] and seat["seat"] == "manager":
             raise ValueError("That invite isn't for a team. Ask your manager to try again.")
         team.activate_seat(db, code, seat, me["name"], me["job_role"])
         _ok, msg = await team.join(db, me["addr"])

@@ -90,6 +90,13 @@ jobs:
           bash packaging/ci/run_tests.sh pi-hub
           QT_QPA_PLATFORM=offscreen bash packaging/ci/run_tests.sh pc-companion
 
+      - name: Two Roxxes find each other here, one joins the other, then starts over
+        continue-on-error: true  # (GitHub's network may block it; the answer shows up as a note on the build)
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          python tools/ci_nearby.py || echo "::warning::Two Roxxes on $RUNNER_OS: the check stopped with an error"
+
       - name: Make the app icon
         run: |
           QT_QPA_PLATFORM=offscreen python packaging/make_icon.py packaging/Roxxe.iconset

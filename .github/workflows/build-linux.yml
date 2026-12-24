@@ -109,6 +109,13 @@ jobs:
           cmake --build "$RUNNER_TEMP/wbuild" -j 4 --target whisper-cli
           mkdir -p packaging/bin && cp "$RUNNER_TEMP/wbuild/bin/whisper-cli" packaging/bin/
 
+      - name: Two Roxxes find each other here, one joins the other, then starts over
+        continue-on-error: true  # (GitHub's network may block it; the answer shows up as a note on the build)
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          python tools/ci_nearby.py || echo "::warning::Two Roxxes on $RUNNER_OS: the check stopped with an error"
+
       - name: Build Roxxe
         id: built
         if: ${{ !cancelled() }}  # (also after a failure above: one build then shows every problem; nothing is published)

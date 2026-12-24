@@ -14,6 +14,9 @@ The test benches in `tools/evals/` (see the bottom) measure most of these with t
 - Ask to join (nearby.py): a new Roxxe on the same Wi-Fi picks the company and asks; the manager sees them on top of the
   Control Center, checks the 4-digit number, presses Invite and confirms, and they connect by themselves (the code travels
   locked). Same Wi-Fi only, and both need this version. Checked with two pretend Roxxes on one Mac, not yet two computers.
+  tools/ci_nearby.py does the same on GitHub's Windows, Linux and Mac computers in every build (its answer is a note there).
+- Start over (startover.py, both sides): Settings > Account, employees only. The manager is told (later, if their Roxxe is
+  off) and keeps or closes the seat. "Log out" is the old Sign out with a clearer name.
 - A manager code made before Dec 22 isn't on the website's list: the first invite asks for the early access code and puts that
   company on it (same code, same team).
 - Invited managers join the first manager's team as members who can invite. Rules, training and the Control Center stay on the first

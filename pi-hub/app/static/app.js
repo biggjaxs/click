@@ -352,6 +352,7 @@ function handleEvent(ev) {
     }
     case "toast": showToast(ev); break;
     case "asking": if (panelOpen !== "control") toast(`${ev.name} is nearby and wants to join your team. Open the Control Center.`, 9000, "team"); break;
+    case "left_team": if (panelOpen !== "control") toast(`${ev.name} started Roxxe over and is off your team. Open the Control Center.`, 9000, "team"); break;
     case "connectors_changed": if (panelOpen === "plugins") openPanel("plugins"); break;
     case "notice":
       (msg ? msg.extras : $("#messages")).append(el("div", { class: "notice" + (ev.icon ? " n-" + ev.icon : "") }, icon(ev.icon || "info"), ev.text)); scrollDown(); break;
@@ -1634,6 +1635,14 @@ const askingList = (list, done) => el("div", { class: "invite-list" }, ...list.m
   el("button", { class: "link-btn", type: "button", text: "Not now", onclick: async () => {
     try { await api("/api/invites", { method: "POST", body: { action: "decline", ask: x.id } }); } catch {} done(); } }))));
 
+// Someone started Roxxe over on their computer: they're off the team, and the manager decides about the seat.
+const leftList = (list, done) => el("div", { class: "invite-list" }, ...list.map(x => {
+  const say = async (action) => { try { const r = await api("/api/invites", { method: "POST", body: { action, id: x.id } }); toast(r.message, 5000, "check"); } catch (e) { toast(e.message, 5000); } done(); };
+  return el("div", { class: "new-seat" },
+    el("div", { class: "grow" }, el("b", { text: `${x.name} started Roxxe over` }), el("div", { class: "help", text: `${ago(x.at)} \u00b7 Everything on their computer was erased. Keep the seat if they're coming back.` })),
+    el("button", { class: "btn", type: "button", text: "Keep seat", onclick: () => say("left_keep") }),
+    el("button", { class: "btn danger", type: "button", text: "Close seat", onclick: () => { if (confirm(`Close ${x.name}'s seat? They'd need a new invite to come back.`)) say("left_close"); } })); }));
+
 // The invites nobody has used yet, each with Copy and Cancel
 function inviteList(list, done) {
   return el("div", { class: "invite-list" }, ...list.map(x => el("div", { class: "new-seat" },
@@ -2040,8 +2049,8 @@ async function renderControl(content) {
   let rulesText = null, askingNow = "";
   const draw = async () => {
     let t, v = null;
-    let asking = [];
-    try { [t, v, asking] = await Promise.all([api("/api/team"), hubCall({ action: "view" }).catch(() => null), api("/api/invites").then(r => r.asking || []).catch(() => [])]); askingNow = asking.map(x => x.id).join(); }
+    let asking = [], left = [];
+    try { [t, v, { asking, left }] = await Promise.all([api("/api/team"), hubCall({ action: "view" }).catch(() => null), api("/api/invites").then(r => ({ asking: r.asking || [], left: r.left || [] })).catch(() => ({ asking: [], left: [] }))]); askingNow = [...asking, ...left].map(x => x.id).join(); }
     catch (e) { content.replaceChildren(el("div", { class: "notice", text: e.message })); return; }
     if (rulesText === null) rulesText = v?.rules || "";
     const editing = content.querySelector(".rules-box textarea:focus, .savings-box input:focus");
@@ -2131,6 +2140,7 @@ async function renderControl(content) {
     rulesIn.oninput = () => { rulesText = rulesIn.value; };
     content.replaceChildren(...[
       asking.length ? el("div", { class: "home-card asking-card" }, el("h3", { text: asking.length === 1 ? "Someone nearby wants to join" : `${asking.length} people nearby want to join` }), askingList(asking, draw)) : null,
+      left.length ? el("div", { class: "home-card asking-card" }, el("h3", { text: "Someone left your team" }), leftList(left, draw)) : null,
       banner,
       insightsCard,
       el("div", { class: "home-grid stats" }, ...[["Online now", `${T.online || 0}`, `of ${t.people.length}`], ["Tasks this month", String(T.month_tasks || 0), ""],
@@ -2164,7 +2174,7 @@ async function renderControl(content) {
   const near = setInterval(async () => {  // someone started or stopped asking: show it within a few seconds
     if (panelOpen !== "control" || !content.isConnected) { clearInterval(near); return; }
     const r = await api("/api/invites").catch(() => null);
-    if (r && (r.asking || []).map(x => x.id).join() !== askingNow) draw();
+    if (r && [...(r.asking || []), ...(r.left || [])].map(x => x.id).join() !== askingNow) draw();
   }, 3000);
 }
 let hubTimer = null, hubSel = "announcements", hubData = null, hubBadgeTimer = null;

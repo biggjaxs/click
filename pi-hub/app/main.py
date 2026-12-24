@@ -123,6 +123,15 @@ class Services:
             self._asks = asyncio.get_running_loop().create_task(tell())
         from . import nearby
         nearby.ON_ASK = someone_asks
+
+        def someone_left(name: str) -> None:  # someone on the team started Roxxe over: tell the manager
+            async def tell():
+                await self._broadcast({"type": "left_team", "name": name})
+                await suggest({"kind": "team", "say": f"{name} started Roxxe over, so they're off your team. Open the Control Center to decide about their seat.",
+                               "label": "", "question": "", "info": ""})
+            self._left = asyncio.get_running_loop().create_task(tell())
+        from . import startover
+        startover.ON_LEFT = someone_left
         self.sockets: set[WebSocket] = set()
         self.watchers: dict = {}    # conversation id -> windows showing it (to mirror an answer still coming in)
         self.live_turns: dict = {}  # conversation id -> the answer being written right now
@@ -897,7 +906,9 @@ async def nearby_do(body: dict):
 async def get_invites():
     from . import nearby
     s = S()
-    return {"asking": nearby.asking() if team.info(s.db).get("role") == "owner" else [], "can_invite": team.can_invite(s.db), "invites": team.invites(s.db) if team.can_invite(s.db) else [],
+    from . import startover
+    boss = team.info(s.db).get("role") == "owner"
+    return {"asking": nearby.asking() if boss else [], "left": startover.left(s.db) if boss else [], "can_invite": team.can_invite(s.db), "invites": team.invites(s.db) if team.can_invite(s.db) else [],
             "owner": team.info(s.db).get("role") == "owner"}
 
 
@@ -911,6 +922,10 @@ async def post_invites(body: dict):
     try:
         if a == "invite":
             out = await team.invite(s.db, str(body.get("seat") or ""), str(body.get("name") or ""), str(body.get("early_code") or ""))
+        elif a in ("left_keep", "left_close"):
+            from . import startover
+            _owner_only(s.db, "decide about a seat")
+            out = await startover.answer(s.db, str(body.get("id") or ""), a == "left_close")
         elif a in ("accept", "decline"):
             from . import nearby
             _owner_only(s.db, "answer someone who's asking to join")
@@ -1141,6 +1156,23 @@ async def account_signout():
     else:
         feedback.sign_out(s.db)
     return {"ok": True, "needs_seat": team.needs_seat(s.db), "locked": _login.locked(s.db)}
+
+
+@app.post("/api/account/startover")
+async def account_startover(body: dict):
+    """An employee makes Roxxe forget everything on this computer. It closes, deletes it all and opens like new."""
+    from . import startover
+    s = S()
+    try:
+        await asyncio.to_thread(startover.check, s.db, body.get("password") or "", body.get("words") or "")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    if not s.link.connected:
+        raise HTTPException(503, "Roxxe is still starting. Try again in a few seconds.")
+    await stop_all_turns(s)
+    told = await startover.begin(s.db, s.cfg.data_dir.parent)
+    await s.link.send_event("system", "start_over", {})
+    return {"ok": True, "told": told}
 
 
 @app.post("/api/signin")

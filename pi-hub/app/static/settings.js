@@ -28,7 +28,7 @@ const tile = (name, color) => el("span", { class: "as-tile", style: `--c:${color
 let settingsPane = "account";
 const SETTINGS_PANES = [
   // key, title, icon, tile colour, words people search for
-  ["account", "Account", "badge", "#8e8e93", "profile name email sign out seat code company"],
+  ["account", "Account", "badge", "#8e8e93", "profile name email sign out log out start over reset forget erase seat code company"],
   null,
   ["general", "General", "settings", "#8e8e93", "about version name roxxe"],
   ["update", "Software Update", "download", "#8e8e93", "update new version install"],
@@ -118,9 +118,34 @@ function signInRows(s, acct) {
       L.login ? row("Ask every time Roxxe opens", toggle(!!L.ask_every_time, async on => { try { await post({ action: "ask", on }); } catch (e) { toast(e.message, 5000); } }), "Off: you stay signed in until you sign out") : null,
       L.login && (L.touch_name || L.touch) ? row(`Open with ${L.touch_name || "Touch ID"}`, toggle(!!L.touch, async on => { try { await post({ action: "touch", on }); toast(on ? "Touch ID is on." : "Touch ID is off.", 2600, "check"); } catch (e) { toast(e.message, 5000); openPanel("settings"); } }), "Your password still works any time") : null),
     box,
-    group(row("Sign out of this Mac", el("button", { class: "as-btn danger", text: "Sign Out\u2026", onclick: async () => {
-      if (!confirm(`Sign out of Roxxe on this Mac?\n\nEverything stays here (your memory, chats and company). ${L.login ? "Use your email and password" : "Type your seat code"} to sign back in.`)) return;
-      await api("/api/account/signout", { method: "POST" }); location.reload(); } }), L.login ? "Your email and password open it again" : "Roxxe asks for your seat code again"))];
+    group(row("Log out of Roxxe", el("button", { class: "as-btn danger", text: "Log Out\u2026", onclick: async () => {
+      if (!confirm(`Log out of Roxxe on this computer?\n\nEverything stays here (your memory, chats and company). ${L.login ? "Use your email and password" : `Type your seat code (${acct.seat_code || "from your manager"}) `} to sign back in.`)) return;
+      await api("/api/account/signout", { method: "POST" }); location.reload(); } }), L.login ? "Your email and password open it again" : "Roxxe asks for your seat code again"),
+      acct.role === "owner" || !acct.role ? null : row("Start over", el("button", { class: "as-btn danger", text: "Start Over\u2026", onclick: () => startOver(acct) }), "Roxxe forgets everything on this computer, and your manager is told"))];
+}
+
+// Start over: everything on this computer goes, and Roxxe opens like it was just installed
+function startOver(acct) {
+  const box = el("dialog", { class: "ask-box invite-box", "aria-label": "Start over" }), L = acct.login || {};
+  const close = () => { box.close(); box.remove(); };
+  const words = el("input", { class: "input", placeholder: "Type START OVER", maxlength: "20", autocomplete: "off", spellcheck: "false", "aria-label": "Type START OVER" });
+  const pass = L.login ? el("input", { class: "input", type: "password", placeholder: "Your password", maxlength: "200", autocomplete: "current-password", "aria-label": "Your password" }) : null;
+  const out = el("p", { class: "seat-err" }), go = el("button", { class: "btn danger", type: "button", text: "Erase and start over" });
+  const no = el("button", { class: "btn", type: "button", text: "Cancel", onclick: close });
+  go.onclick = async () => {
+    if (go.disabled) return;
+    go.disabled = no.disabled = true; go.textContent = "Erasing\u2026"; out.textContent = "";
+    try {
+      const r = await api("/api/account/startover", { method: "POST", body: { words: words.value, password: pass ? pass.value : "" } });
+      box.replaceChildren(el("h3", { text: "Starting over" }), el("p", { text: `Roxxe is closing and opens again like new. ${r.told ? "Your manager has been told." : "Your manager's Roxxe is off right now, so it's told when it's back."}` }));
+    } catch (e) { out.textContent = e.message; go.disabled = no.disabled = false; go.textContent = "Erase and start over"; }
+  };
+  box.append(el("h3", { text: "Start Roxxe over?" }),
+    el("p", { text: `This erases your chats, memories, training results, settings and connected apps on this computer. It can't be undone.${acct.company ? ` You leave the ${acct.company} team, and your manager is told.` : ""}` }),
+    el("p", { text: "Your own files, and anything Roxxe made in your folders, stay." }),
+    ...[words, pass, out].filter(Boolean), el("div", { class: "ask-row" }, no, go));
+  box.addEventListener("cancel", (e) => { e.preventDefault(); if (!no.disabled) close(); });
+  document.body.append(box); box.showModal(); words.focus();
 }
 
 const PANE_DRAW = {
@@ -145,7 +170,7 @@ const PANE_DRAW = {
         acct.since ? row("Member since", el("span", { class: "as-value", text: sDate(acct.since) })) : null),
       note(acct.seat === "manager" ? "Your seat code decides what you can do: managers run the team and invite people. Keep the code safe: it also resets your password." :
         "Your seat code decides what you can do. Your manager sees your training and counts of your work, never your chats or files."),
-      heading("Sign-in"),
+      heading("Sign-in and log out"),
       ...signInRows(s, acct));
   },
 

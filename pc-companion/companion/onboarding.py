@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 import threading
 import time
 
@@ -476,7 +477,7 @@ class Onboarding(QWidget):
     def _look_nearby(self):
         self.teams.clear()
         self.teams.hide()
-        self._say("Looking for your team on this Wi-Fi\u2026")
+        self._say("Looking for your team on this Wi-Fi\u2026" + (" If Windows asks, press Allow access." if sys.platform == "win32" else ""))
         self._update_buttons()
 
         def work():
@@ -545,7 +546,8 @@ class Onboarding(QWidget):
         self.teams.setVisible(bool(r["near"]))
         self.role.setVisible(bool(r["near"]) and self.role.count() > 0)
         self._say("Your manager sees your training progress, never your chats or files." if r["near"] else r.get("why") or
-                  "I can't find a team here. Ask your manager to open Roxxe on the same Wi-Fi, or use their invite link.")
+                  "I can't find a team here. Ask your manager to open Roxxe on the same Wi-Fi, or use their invite link."
+                  + (" On Windows, Roxxe also needs to be allowed through the firewall." if sys.platform == "win32" else ""))
         self._update_buttons()
 
     def _on_asked(self, r: dict):
