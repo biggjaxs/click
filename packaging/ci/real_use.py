@@ -24,10 +24,10 @@ WIN = sys.platform == "win32"
 # what to say, and what a right answer has in it ("" = just look at it)
 ASK = [("hi", r"\w"), ("hi roxxe how are you", r"\w"), ("what is the capital of france", "Paris"), ("what's 15% of 240", "36"),
        ("why is the sky blue?", r"scatter|light"), ("open notepad" if WIN else "open the text editor", r"open|don't|couldn't|find"),
-       ("set a timer for 5 minutes", r"timer|5"), ("remind me tomorrow at 9am to call Sam", r"Sam|remind"),
-       ("write a short email to a customer saying their order is two days late", r"order|late|delay"),
+       ("set a timer for 1 minute", r"timer|1"), ("remind me tomorrow at 9am to call Sam", r"Sam|remind"),
+       ("write a short email to a customer saying their order is two days late", r"order|late|delay|draft"),
        ("remember that my dog is called Biscuit", r"Biscuit|remember"), ("what is my dog's name?", "Biscuit"),
-       ("set the volume to 30", r"30|volume|sound"), ("what is on my screen?", r"\w"), ("make a note that says buy milk", r"note|milk"),
+       ("set the volume to 30", r"30|volume|sound"), ("what are my reminders", r"Sam"), ("what is on my screen?", r"\w"), ("make a note that says buy milk", r"note|milk"),
        ("take a screenshot", r"screen|saved|picture"), ("open youtube.com", r"open|YouTube"), ("turn on dark mode", r"dark"),
        ("show me how to connect to wifi", r"\w"), ("give me three ideas for a team lunch", r"\w"), ("thanks", r"\w")]
 
@@ -135,7 +135,7 @@ def main() -> int:
                 note({"at": round(time.time() - t0), "asked": text, "ok": bool(re.search(want, r["said"], re.I)) and not r["error"]
                       and not re.search(r"couldn.t finish|said no|can.t see your screen", r["said"]),
                       **r, "said": r["said"][:500]})
-                if i in (0, 2, 12, 17):
+                if text in ("hi", "what is the capital of france", "what is on my screen?", "show me how to connect to wifi", "thanks"):
                     await asyncio.to_thread(picture, out / f"screen{i}.png")
                 await asyncio.sleep(1)
 

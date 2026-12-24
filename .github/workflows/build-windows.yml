@@ -129,7 +129,7 @@ jobs:
           if (($stamp | ConvertFrom-Json).build -ne [int]$env:GITHUB_RUN_NUMBER) { Write-Output "::error::Roxxe doesn't know its build number"; exit 1 }
           Set-Content "$app\_internal\roxxe-build.json" "{}"  # must come back with the update
           $c = python -c "import sys, json; sys.path[:0] = ['pc-companion', 'shared']; from companion import updater as u; print(json.dumps(u.windows_command('x')[1:]))" | ConvertFrom-Json
-          Start-Process dist\Roxxe-Windows-Setup.exe -ArgumentList $c -Wait
+          (Start-Process dist\Roxxe-Windows-Setup.exe -ArgumentList $c -PassThru).WaitForExit(300000)  # (-Wait would also wait for the reopened Roxxe)
           for ($i = 0; $i -lt 60; $i++) { $now = Get-Process Roxxe -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $old }; if ($now) { break }; Start-Sleep 1 }
           if (-not $now) { Write-Output "::error::Roxxe didn't open again after updating"; exit 1 }
           if ((Get-Content "$app\_internal\roxxe-build.json" -Raw) -notmatch "built") { Write-Output "::error::the update didn't replace the files"; exit 1 }

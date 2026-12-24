@@ -569,3 +569,10 @@ def idle_seconds() -> float:
         _idle = (xss, d, x.XDefaultRootWindow(d))
     i = Info()
     return i.idle / 1000 if _idle[0].XScreenSaverQueryInfo(_idle[1], _idle[2], ctypes.byref(i)) else 0.0
+
+
+def chime() -> None:
+    sound = "/usr/share/sounds/freedesktop/stereo/complete.oga"
+    for cmd in (["canberra-gtk-play", "-i", "complete"], ["paplay", sound], ["pw-play", sound]):
+        if shutil.which(cmd[0]) and not _run(cmd).returncode:
+            return

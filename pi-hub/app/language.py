@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import sys
 from dataclasses import dataclass, field
 
 from .intents import _clean_song, _expand, settings_pane, strip_clicky
@@ -84,6 +85,15 @@ _REAL_WORDS = {"note", "notes", "quiet", "quite", "quietly", "lights", "light", 
 
 
 _DICT: set | None = None
+
+
+def _goes_off(now: dt.datetime, minutes: float) -> str:
+    """When a timer ends. To the second on Windows and Linux; Apple's Reminders only knows whole minutes, so the nearest one
+    (cutting the seconds off made a 1-minute timer go off right away)."""
+    end = now + dt.timedelta(minutes=minutes)
+    if sys.platform != "darwin":
+        return end.strftime("%Y-%m-%dT%H:%M:%S")
+    return max(end + dt.timedelta(seconds=30), now + dt.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M")
 
 
 def _english(w: str) -> bool:
@@ -610,8 +620,7 @@ def _extra_clause(c: str, low: str, now) -> list[dict] | None:
     m = re.match(r"^(?:set|start|make|put on|give me)\s+(?:a|an|me a)?\s*timer\s+(?:for\s+)?(?P<d>.+?)$", low) or \
         re.match(r"^(?:set|start|make|put on|give me)\s+(?:a|an|me a)?\s*(?P<d>.{1,25}?)\s+timer$", low)
     if m and dur:
-        return [{"skill": "reminder", "text": "Timer done", "when": (now or dt.datetime.now()).replace(second=0, microsecond=0)
-                 .__add__(dt.timedelta(minutes=dur)).strftime("%Y-%m-%dT%H:%M"), "when_text": f"in {dur} minutes"}]
+        return [{"skill": "reminder", "text": "Timer done", "when": _goes_off(now or dt.datetime.now(), dur), "when_text": f"in {dur} minutes"}]
     # "i wanna write a paragraph in word about climate change": open the app, then write it there
     m = re.match(r"^(?:write|type|draft)\s+(?P<what>(?:a|an|some|my)\s+(?:paragraph|essay|story|poem|letter|summary|"
                  r"report|intro|introduction|list|few sentences|sentence|bio|speech)s?)\s+(?:in|into|on|using)\s+"

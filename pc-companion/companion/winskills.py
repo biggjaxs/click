@@ -7,12 +7,13 @@ import re
 import urllib.parse
 from pathlib import Path
 
+from click_protocol import pcreminders
+
 from .pcsys import system as winsys
 from .skills import SkillError, Skills, describe
 
 HOME_FOLDERS = {"downloads": "Downloads", "documents": "Documents", "desktop": "Desktop", "pictures": "Pictures", "music": "Music",
                 "movies": "Videos", "videos": "Videos", "home": ""}
-NOT_YET = "only works on a Mac for now."
 
 
 def folder(name: str) -> Path:
@@ -198,6 +199,7 @@ class WinSkills(Skills):
 
         if not winsys.can_see_screen():
             raise SkillError("This Linux session (Wayland) doesn't let apps take screenshots. Press the Print Screen key instead.")
+        folder("desktop").mkdir(parents=True, exist_ok=True)
         path = folder("desktop") / f"Screenshot {dt.datetime.now():%Y-%m-%d at %H.%M.%S}.png"
 
         def grab():
@@ -233,7 +235,23 @@ class WinSkills(Skills):
                 + ("" if addr or not to else f" I don't have {to}'s address, so type it in the To: box."))
 
     async def reminder(self, step: dict) -> str:
-        raise SkillError("Adding to a reminders app " + NOT_YET + " Ask me for a timer, or add it to your to-do list in Roxxe.")
+        await asyncio.to_thread(pcreminders.add, step.get("text", ""), step.get("when"))
+        self.app.bridge.narrate.emit(describe(step))
+        return describe(step).lower()
+
+    async def reminder_cancel(self, step: dict) -> str:
+        kind = step.get("kind") or "reminder"
+        what = kind if kind in ("alarm", "timer") else "reminder"
+        hits = await asyncio.to_thread(pcreminders.cancel, kind, step.get("match") or "", bool(step.get("all")))
+        if not hits:
+            return f"I couldn't find {'an' if what == 'alarm' else 'a'} {what} to cancel"
+        if len(hits) > 1:
+            return f"cancelled {len(hits)} {what}s"
+        return f"cancelled your {what}" + (f" \u201c{hits[0]['text']}\u201d" if what == "reminder" else "")
+
+    async def briefing(self, payload: dict) -> dict:
+        rows = await asyncio.to_thread(pcreminders.open_ones)
+        return {"reminders": [pcreminders.label(r) for r in rows][:12], "no_calendar": True}
 
     async def send_message(self, step: dict) -> str:
         raise SkillError("Text messages work through Apple's Messages app, so they only work on a Mac.")

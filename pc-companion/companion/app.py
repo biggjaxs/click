@@ -351,6 +351,10 @@ class App:
         self._update_timer = QTimer()  # Software Update: a quiet daily look for a newer Roxxe
         self._update_timer.timeout.connect(self.updater.maybe_check)
         self._update_timer.start(3600 * 1000)
+        if sys.platform != "darwin" and not self.selftest:  # (a Mac's Reminders app does this itself)
+            self._due_timer = QTimer()
+            self._due_timer.timeout.connect(self._show_due)
+            self._due_timer.start(1000)
         QTimer.singleShot(90000, self.updater.maybe_check)
 
     def _intro_then(self, then) -> None:
@@ -1618,6 +1622,24 @@ class App:
         if offer["kind"] in ("battery", "meeting"):
             if sys.platform == "darwin":  # (on Windows and Linux both pop up on top of each other)
                 self.notify(offer["say"])  # also in Notification Center, for the ones that can't wait
+
+    def _show_due(self) -> None:
+        """A timer went off or it's time for a reminder: a card, a sound, and the computer's own notification."""
+        from click_protocol import pcreminders
+
+        if self._card_showing():
+            return  # one at a time: the next one shows when this one is answered
+        try:
+            rows = pcreminders.due()
+        except OSError:
+            return
+        if not rows:
+            return
+        say = "\n".join("Your timer is done." if r["text"].lower().startswith("timer done") else f"Reminder: {r['text']}" for r in rows[:4])
+        from .pcsys import system
+
+        threading.Thread(target=system.chime, name="click-chime", daemon=True).start()
+        self._companion_offer({"kind": "reminder", "say": say, "label": "ok", "info": True})
 
     def _suggestion_card(self):
         if getattr(self, "_card", None) is None:

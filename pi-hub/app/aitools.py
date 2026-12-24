@@ -15,6 +15,8 @@ import re
 import subprocess
 import sys
 
+from click_protocol import pcreminders
+
 from click_protocol import winfix
 from pathlib import Path
 
@@ -486,6 +488,10 @@ async def add_reminders(tasks: list[dict]) -> int:
         if not title:
             continue
         due = _due(str(t.get("when") or ""))
+        if sys.platform != "darwin":
+            await asyncio.to_thread(pcreminders.add, title, due.isoformat() if due else None)
+            n += 1
+            continue
         if due:
             script = '''on run argv
     set d to (current date)

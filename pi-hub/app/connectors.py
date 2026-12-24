@@ -18,6 +18,9 @@ import secrets
 import subprocess
 import sys
 import time
+
+from click_protocol import pcreminders
+
 from email.mime.text import MIMEText
 from urllib.parse import urlencode
 
@@ -590,6 +593,8 @@ return ""''')
 
 
 async def reminders_open(n: int = 15) -> list[str]:
+    if sys.platform != "darwin":
+        return [pcreminders.label(r) for r in await asyncio.to_thread(pcreminders.open_ones)][:n]
     out = await osa('''tell application "Reminders"
     set AppleScript's text item delimiters to linefeed
     return (name of (reminders whose completed is false)) as text

@@ -521,3 +521,13 @@ def title_bar(hwnd: int, color: str) -> None:
     dwm(ctypes.c_void_p(hwnd), 20, ctypes.byref(dark), 4)   # light or dark buttons (Windows 10 and 11)
     for what in (34, 35):                                   # edge and strip (Windows 11; older ones ignore it)
         dwm(ctypes.c_void_p(hwnd), what, ctypes.byref(strip), 4)
+
+
+def chime() -> None:
+    import winsound
+
+    for name in ("Notification.Reminder", "SystemExclamation"):
+        try:
+            return winsound.PlaySound(name, winsound.SND_ALIAS | winsound.SND_NODEFAULT)
+        except RuntimeError:
+            continue

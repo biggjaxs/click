@@ -5032,7 +5032,8 @@ class Orchestrator:
         if weather:
             lines.append(f"- \U0001F324\ufe0f **Weather:** {weather}")
         ev = data.get("events") or []
-        lines.append("- \U0001F4C5 **Calendar:** " + ("; ".join(ev[:5]) if ev else "nothing on your calendar today, so your day "
+        if not data.get("no_calendar"):  # (Windows and Linux: Roxxe can't read it, so it doesn't say the day is open)
+            lines.append("- \U0001F4C5 **Calendar:** " + ("; ".join(ev[:5]) if ev else "nothing on your calendar today, so your day "
                                                                                "is open."))
         rem = [r for r in (data.get("reminders") or []) if not re.match(r"^timer done\b", r, re.I)]
         if rem:

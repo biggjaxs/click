@@ -14,6 +14,9 @@ import logging
 import platform
 import re
 import time
+
+from click_protocol import pcreminders
+
 from pathlib import Path
 
 from . import team
@@ -71,7 +74,7 @@ _SECRETS = re.compile(r"(?i)(bearer\s+|token[=: ]+|key[=: ]+|password[=: ]+)\S+|
 
 def report_text(db, version: str = "", build: str = "", permissions: dict | None = None, what: str = "") -> str:
     """The problem report: no chats, no typing, no file names; only Roxxe's own warnings and errors."""
-    folder = Path.home() / "Library/Application Support/Roxxe"
+    folder = pcreminders.folder()
     c = team.info(db)
     lines = ["Roxxe problem report", "=" * 40, time.strftime("Made %Y-%m-%d %H:%M"),
              f"Roxxe {version or '?'}" + (f" (build {build})" if build else ""),

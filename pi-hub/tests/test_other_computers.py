@@ -33,3 +33,15 @@ def test_stray_letters():
     assert llm.strays(u("give me three ideas for a team lunch"))
     assert not llm.strays(u("how do you say hello in Japanese")) and not llm.strays(u("你好"))
     assert llm._ASIAN.sub("", "a backyard烧烤 party, café, naïve €5 👍") == "a backyard party, café, naïve €5 👍"
+
+
+def test_a_timer_isnt_early(monkeypatch):
+    import datetime as dt
+
+    from app import language
+
+    now = dt.datetime(2026, 12, 24, 9, 0, 50)
+    monkeypatch.setattr(language.sys, "platform", "darwin")
+    assert language._goes_off(now, 1) == "2026-12-24T09:02" and language._goes_off(now.replace(second=5), 5) == "2026-12-24T09:05"
+    monkeypatch.setattr(language.sys, "platform", "win32")
+    assert language._goes_off(now, 1) == "2026-12-24T09:01:50"
