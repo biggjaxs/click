@@ -39,6 +39,9 @@ class _Orch:
             raise RuntimeError("no model")
         return self.answers.pop(0)
 
+    async def _side_check(self, prompt, n=90, fmt=None):
+        return await self._small_model(prompt, n)
+
     async def _wait_model(self, answer, seconds):
         return await answer
 

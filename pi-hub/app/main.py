@@ -97,6 +97,10 @@ class Services:
         self.pi_backend = LocalOllama(cfg.ollama_url, cfg.fallback_model, cfg.embed_model, cfg.request_timeout_s)
         self.pc_backend = PcBackend(self.link)
         self.memory = Memory(self.db, self.audit, self.pi_backend.embed)
+        try:
+            self.memory.drop_unsaid_once()
+        except Exception:  # noqa: BLE001
+            log.warning("memory check", exc_info=True)
         self.images = ImageService(cfg, self.db, self.audit, self.link, self.permissions)
         if self.db.get_setting("assistant_name", None) in ("Click", "Clicky"):
             self.db.set_setting("assistant_name", "Roxxe")  # the app was renamed: Click is now Roxxe

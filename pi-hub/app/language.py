@@ -17,13 +17,15 @@ import re
 import sys
 from dataclasses import dataclass, field
 
+from click_protocol import winfix
+
 from .intents import _clean_song, _expand, settings_pane, strip_clicky
 
 ALLOWED = {"open_app", "quit_app", "open_settings", "play_music", "music_control", "new_note", "type_text",
            "open_url", "open_file", "append_note", "send_message", "email_draft", "reminder", "volume", "dark_mode",
            "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
            "night_shift", "undo", "routine", "sleep", "organize_files", "quit_apps", "move_window", "listen", "move_duplicates",
-           "handwrite", "call_alerts", "make_file", "reminder_cancel"}
+           "handwrite", "call_alerts", "make_file", "reminder_cancel", "app_search", "show_app"}
 
 
 @dataclass
@@ -1012,6 +1014,10 @@ def describe(step: dict) -> str:
         return f"close {step['app']}"
     if k == "open_settings":
         return f"open {step['pane']} settings"
+    if k == "app_search":
+        return f"search {winfix.say(step['app']) if step['app'] != 'App Store' else store_name()} for “{step['query']}”"
+    if k == "show_app":
+        return f"show you where {step['app']} is"
     if k == "play_music":
         return f"play “{step['query']}”"
     if k == "music_control":
@@ -1076,8 +1082,16 @@ def describe(step: dict) -> str:
         return "stop focus time" if step.get("action") == "stop" else f"focus for {step.get('minutes', 25)} minutes"
     if k == "open_url":
         u = step["url"]
+        if step.get("title"):
+            return f"play “{step['title']}” on YouTube"
+        if step.get("video"):
+            return f"find “{step['video']['q']}” on YouTube"
         return "search Google" if "google.com/search" in u else f"open {u.split('//')[-1].split('/')[0]}"
     return k
+
+
+def store_name() -> str:
+    return "the Microsoft Store" if winfix.WINDOWS else "the Software app" if winfix.LINUX else "the App Store"
 
 
 def summary_of(plan: list[dict]) -> str:
@@ -1339,6 +1353,13 @@ _FIGURE = re.compile(
 def plan(text: str, st: DialogState | None = None, now: dt.datetime | None = None, _canon: bool = False) -> dict | None:
     """Everyday English -> {"plan": [...], "summary": "..."} or None (then it's a normal chat question)."""
     if not _canon:
+        from . import inapp
+
+        both = inapp.steps(text)  # "open the App Store and search YouTube": one job, inside that app
+        if both:
+            if st:
+                st.nothing_running = st.no_plan = False
+            return {"plan": both, "summary": summary_of(both)}
         c = canonical(text)
         if c:
             got = plan(c, st, now, _canon=True)

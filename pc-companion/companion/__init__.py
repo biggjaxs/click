@@ -1,2 +1,2 @@
 """Roxxe Companion: lends your computer's power, screen and mouse to the Roxxe box (with permission)."""
-__version__ = "1.37.0"
+__version__ = "1.38.0"

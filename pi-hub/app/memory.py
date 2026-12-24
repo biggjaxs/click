@@ -19,6 +19,7 @@ from typing import Awaitable, Callable
 
 import numpy as np
 
+from . import truth
 from .audit import AuditLog
 from .db import Database
 
@@ -429,6 +430,13 @@ class Memory:
         '"replaces": null}]}. Use {"facts": []} if there is nothing worth remembering.'
     )
 
+    def drop_unsaid_once(self) -> None:
+        if self.db.get_setting("unsaid_checked", 0):
+            return
+        for text in truth.drop_unsaid(self.db):
+            self.audit.log("memory", "fact_set_aside", f"{text} (nobody said this in the chat it came from)")
+        self.db.set_setting("unsaid_checked", 1)
+
     async def extract_from_exchange(self, backend, user_text: str, assistant_text: str,
                                     source_message_id: int, source_type: str = "chat") -> list[dict]:
         from .llm import complete
@@ -458,6 +466,9 @@ class Memory:
                 continue
             conf = float(item.get("confidence") or 0.7)
             if conf < MIN_CONFIDENCE:
+                continue
+            if not truth.said_it(str(item["fact"]), user_text):
+                self.audit.log("memory", "blocked_unsaid", "A memory held a name or number the person never said, so it wasn't saved")
                 continue
             replaces = item.get("replaces")
             replaces = int(replaces) if isinstance(replaces, (int, str)) and str(replaces).isdigit() else None

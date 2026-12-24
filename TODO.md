@@ -4,6 +4,17 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
+## v1.38 (Dec 23): smarter about the company, about you and about apps
+- Company rules decide (rulesense.py): "can I cold call?" is answered from the rule itself, however the rule or question is worded,
+  including rules in the Company Brain. Partly matching rules get one yes/no check by the AI; the answer is always the rule's own words.
+  Rules are written as clear sentences ("no going out to eat during break" -> "No one can go out to eat during break"), and a manager can
+  just say one in the chat. Limits: very indirect questions can still slip past; then the rule sits beside the question for the AI.
+- Nothing made up about the person (truth.py): requests about them use saved facts and [blanks]; a sentence stating an unknown name, age or
+  home town is left out; memories need the person's own words, and older identity memories nobody said are set aside once.
+- inapp.py: "open the App Store and search YouTube", "play the first/latest MrBeast video" (the real video; the browser may still need one
+  click to start it), "open Notes and search for ..." (Mac), "where is Photo Booth" (Dock, else shown among all the apps).
+- Speed, same 8 questions before/after: first word 0.49 s / 0.51 s, 9.1 / 9.2 words a second.
+
 ## Waiting for the next build
 Tried on the owner's Intel MacBook first; all four versions are built and uploaded together when the owner says so.
 - Intel Mac: the Dec 23 setup fixes (Quit and Remove, downloads that carry on, plain reasons). Already in Windows 4, Linux 8 and M-series 89.

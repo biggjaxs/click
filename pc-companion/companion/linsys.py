@@ -100,6 +100,14 @@ def open_url(url: str) -> None:
     _start(["xdg-open", url])
 
 
+def search_store(q: str) -> bool:
+    for prog, flag in (("gnome-software", "--search="), ("plasma-discover", "--search="), ("snap-store", "--search=")):
+        if shutil.which(prog):
+            _start([prog, *([flag + q] if prog != "plasma-discover" else ["--search", q])])
+            return True
+    return False
+
+
 def open_mail(url: str) -> None:
     if not url.startswith("mailto:"):
         raise ValueError("not an email")

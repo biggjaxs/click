@@ -78,6 +78,13 @@ def open_url(url: str) -> None:
     os.startfile(url)  # type: ignore[attr-defined]  # noqa: S606
 
 
+def search_store(q: str) -> bool:
+    from urllib.parse import quote
+
+    os.startfile("ms-windows-store://search/?query=" + quote(q))  # type: ignore[attr-defined]  # noqa: S606
+    return True
+
+
 def open_mail(url: str) -> None:
     if not url.startswith("mailto:"):
         raise ValueError("not an email")

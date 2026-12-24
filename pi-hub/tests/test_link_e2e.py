@@ -138,7 +138,8 @@ def test_pair_connect_chat_image_and_reject_strangers(services, tmp_path):
         out = await services.orchestrator.handle(send=send, text="tell me something nice?", conversation_id=None, upload_ids=[],
                                                  incognito_key=None, state=TurnState())
         assert out["answer"] == "Hello from PC" and out["source"] == "pc" and out["model"] == "big-pc-model"
-        assert [e["text"] for e in events if e["type"] == "token"] == ["Hel", "lo ", "from PC"]
+        shown = [e["text"] for e in events if e["type"] == "token"]  # (a word that could start "Hello <name>" waits for the next piece)
+        assert "".join(shown) == "Hello from PC"
 
         # 3) image generation streams progress and lands in the gallery
         events.clear()

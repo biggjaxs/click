@@ -22,6 +22,7 @@ import re
 import time
 
 from . import hub, team
+from . import rulesense
 
 log = logging.getLogger("click.rulebook")
 _I = re.I
@@ -83,6 +84,7 @@ def add_rules(db, text: str) -> list[dict]:
     have = {r["text"].lower() for r in rs}
     nid = max([r["id"] for r in rs] or [0])
     for t in split_rules(text):
+        t = rulesense.tidy(t)
         if t.lower() not in have:
             nid += 1
             rs.append({"id": nid, "text": t, "at": time.time()})
@@ -138,6 +140,10 @@ def candidates(rs: list[dict], text: str) -> list[dict]:
     return [r for _, r in sorted(out, key=lambda x: -x[0])][:8]  # the closest rule first
 
 
+_not_about: dict = {}  # rule -> the last question it turned out not to be about
+_new_rule: dict = {}  # a rule someone stated in the chat, waiting for their yes
+
+
 JUDGE = """You check work messages against a company's rules.
 
 Company rules:
@@ -164,7 +170,7 @@ def _broken_by_rules(rs: list[dict], text: str) -> list[dict]:
                 r"(?!\s*(?:-|to|and|\u2013))", text, _I):
             out.append(r)
             continue
-        m = re.search(r"(?:no\s+more\s+than|not?\s+(?:over|above|more\s+than)|max(?:imum)?(?:\s+of)?|up\s+to|"
+        m = re.search(r"(?:no\s+more\s+than|no\s+(?:[a-z]+\s+){1,3}(?:over|above|(?:of\s+)?more\s+than|bigger\s+than|higher\s+than)|not?\s+(?:over|above|more\s+than)|max(?:imum)?(?:\s+of)?|up\s+to|"
                       r"never\s+(?:give|offer)\s+(?:more\s+than|over))\s*\$?(\d+(?:\.\d+)?)\s*(%|percent|dollars?)?",
                       r["text"], _I)
         if not m:
@@ -181,10 +187,83 @@ _MAY = re.compile(r"\b(?:can|could|may|should|do|am)\s+(?:i|we|they|you)\b|\b(?:
 _OFF = re.compile(r"\bdiscounts?\b|\b(?:%|percent)\s*(?:off)?|\bhalf[- ](?:off|price)\b|\boff\b", _I)
 
 
+def all_rules(db) -> list[dict]:
+    """The rulebook, plus anything in the Company Brain written as a rule ("no cold calls" in the key notes)."""
+    from . import companybrain
+
+    rs = list(rules(db))
+    have = {r["text"].strip(" .").lower() for r in rs}
+    try:
+        for f in companybrain.facts(db, "owner" if _owner(db) else "employee"):
+            t = str(f.get("text") or "").strip()
+            if 4 <= len(t) <= 200 and not f.get("hold") and not str(f.get("src") or "").startswith("web") and t.strip(" .").lower() not in have \
+                    and rulesense.read(t)["kind"] in ("no", "must"):
+                rs.append({"id": 0, "text": t, "at": f.get("at") or 0})
+    except Exception:  # noqa: BLE001
+        log.info("rules from the company brain", exc_info=True)
+    return rs
+
+
+def _no(db, rule: dict, ask: bool = False) -> str:
+    said = f"\u201c{rule['text'].rstrip('.')}.\u201d"
+    if ask:
+        return f"**Not without an OK.** The company rule is: {said}" + (" You're a manager, so you can give that OK." if _owner(db) else " Ask your manager first.")
+    if _owner(db):
+        return f"**No.** Your company rule is: {said} It counts for everyone. If you want to change it, that's in **Rules & Training**."
+    return f"**No.** The company rule is: {said} If you think this needs an exception, ask your manager before you do it."
+
+
+def _plain_verdict(db, info: dict, text: str) -> str | None:
+    """"Can I cold call people?" against "no cold calls": answered from the rule itself, at once."""
+    if not info.get("role"):
+        return None
+    got = rulesense.verdict(all_rules(db), text)
+    if not got:
+        return None
+    v, rule = got
+    if v == "must":
+        return f"**Yes.** The company rule is: \u201c{rule['text'].rstrip('.')}.\u201d"
+    return _no(db, rule, v == "ask")
+
+
+async def judge(orch, text: str) -> str | None:
+    """A rule that's partly about it ("can I grab lunch at Chipotle on my break?" and "no going out to eat"): the AI is asked one
+    short thing, whether that rule forbids it, and the answer is always the company's own words."""
+    db = orch.deps.db
+    if not team.info(db).get("role") or not rulesense.PERMISSION.search(text or "") or len((text or "").split()) > 40:
+        return None
+    for r in rulesense.related([x for x in all_rules(db) if not rulesense.read(x["text"])["limit"] and rulesense.read(x["text"])["kind"] != "must"], text)[:1]:
+        try:
+            said = (await orch._wait_model(orch._side_check(rulesense.JUDGE.format(rule=r["text"], asked=text[:300]), 3), 12) or "").strip().upper()
+        except Exception:  # noqa: BLE001 - the normal answer, with the rule beside the question
+            return None
+        if said.startswith("NO"):
+            return _no(db, r, bool(rulesense.read(r["text"])["unless"]))
+        if said.startswith("YES") or re.match(r"^\W*(?:(?:hey|ok|roxxe)[,\s]+)*(?:(?:can|could|may)\s+(?:i|we)|am\s+i\s+allowed|are\s+we\s+allowed|is\s+it\s+(?:ok|okay|fine|allowed))\b", text, _I):
+            return f"Nothing against it that I know of. The closest company rule is: \u201c{r['text'].rstrip('.')}.\u201d" + (
+                "" if _owner(db) else " If you're not sure, ask your manager.")
+        _not_about[r["text"]] = text  # another subject: the answer that follows isn't told this rule (it said no because of it)
+    return None
+
+
+def note(db, text: str) -> str:
+    """Rules that touch the question, said right beside it (a small model forgets the ones far above)."""
+    if not team.info(db).get("role"):
+        return ""
+    rs = [r for r in rulesense.related(all_rules(db), text) if _not_about.get(r["text"]) != text]
+    if not rs:
+        return ""
+    return ("Company rules about this (they come first; if the answer is in one, say it, and never say something is fine when a rule forbids it):\n"
+            + "\n".join(f"- {r['text']}" for r in rs))
+
+
 def may_i(db, text: str) -> str | None:
     """"Can I give 20% off?" against a rule with a limit: worked out here, never by the AI (a small model once said yes
     to 25% when the rule was 10%). None when no rule has a limit about it."""
     info = team.info(db)
+    plain = _plain_verdict(db, info, text)
+    if plain:
+        return plain
     if not info.get("role") or not _MAY.search(text or "") or not _OFF.search(text or "") or len((text or "").split()) > 40 \
             or re.search(r"\b(?:write|draft|reply|email|post|caption)\b|\d\s*(?:%|percent)\s+of\b", text, _I):
         return None
@@ -198,7 +277,7 @@ def may_i(db, text: str) -> str | None:
         if info.get("role") == "owner":
             return f"That goes past your own rule: \u201c{rule}.\u201d You're a manager, so it's your call, but staff would need your OK."
         return f"**Not on your own.** The company rule is: \u201c{rule}.\u201d Ask your manager before you offer it."
-    limits = [r for r in rs if re.search(r"(?:no\s+more\s+than|not?\s+(?:over|above|more\s+than)|max|up\s+to|never\s+(?:give|offer)\s+(?:more\s+than|over))", r["text"], _I)]
+    limits = [r for r in rs if re.search(r"(?:no\s+more\s+than|no\s+(?:[a-z]+\s+){1,3}(?:over|above|more\s+than)|not?\s+(?:over|above|more\s+than)|max|up\s+to|never\s+(?:give|offer)\s+(?:more\s+than|over))", r["text"], _I)]
     return f"Yes, that fits the company rule: \u201c{limits[0]['text'].rstrip('.')}.\u201d" if limits else None
 
 
@@ -226,8 +305,8 @@ async def watch(orch, asked: str, wrote: str) -> list[dict]:
     if cands and not found:
         listing = "\n".join(f"{i}. {r['text']}" for i, r in enumerate(cands, 1))
         try:
-            raw = await orch._wait_model(orch._small_model(JUDGE.format(rules=listing, asked=asked[:1200],
-                                                                        wrote=wrote[:1800]), 90, "medium", fmt="json"), 25)
+            raw = await orch._wait_model(orch._side_check(JUDGE.format(rules=listing, asked=asked[:1200],
+                                                                       wrote=wrote[:1800]), 90, fmt="json"), 25)
             d = json.loads(raw or "{}")
             for n in d.get("broken") or []:
                 if isinstance(n, int) and 1 <= n <= len(cands):
@@ -582,6 +661,22 @@ async def handle(orch, text: str, conv, send=None) -> "object | None":
         return Reply(f"Added. You have {len(rs)} company rule{'s' if len(rs) != 1 else ''} now"
                      + ("" if len(rs) > before else " (that one was already there)")
                      + ". Every Roxxe on your team follows them and reminds people when something would break one.")
+
+    waiting = _new_rule.pop(conv, None)
+    if waiting and owner and re.match(r"^\W*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|do it|add it|save it)\b", t, _I) and time.time() - waiting["at"] < 900:
+        add_rules(db, waiting["rule"])
+        return Reply(f"Added: \u201c{rulesense.tidy(waiting['rule']).rstrip('.')}.\u201d Every Roxxe on your team follows it now.")
+    told = rulesense.looks_like_rule(t)
+    if told:
+        rule, sure = told
+        if not owner:
+            return Reply("Only your manager can add company rules. You can suggest it to them in the Team Hub.") if sure else None
+        if sure:
+            add_rules(db, rule)
+            return Reply(f"Added as a company rule: \u201c{rulesense.tidy(rule).rstrip('.')}.\u201d Every Roxxe on your team follows it now. "
+                         "You can change it in **Rules & Training**.")
+        _new_rule[conv] = {"rule": rule, "at": time.time()}
+        return Reply(f"Should I make this a company rule for everyone: \u201c{rulesense.tidy(rule).rstrip('.')}\u201d? Say yes and I'll add it.")
 
     if CHECK_RE.match(t):
         rs = rules(db)

@@ -49,6 +49,26 @@ class WinSkills(Skills):
         await self._point_at_front_window(f"{opened} is open")
         return f"opened {opened}"
 
+    async def app_search(self, step: dict) -> str:
+        q = str(step.get("query") or "").strip()[:80]
+        if step.get("app") != "App Store" or not q:
+            raise SkillError("I can only search the app store inside an app on this computer for now.")
+        if not await asyncio.to_thread(winsys.search_store, q):
+            raise SkillError("I couldn't find this computer's app store.")
+        await asyncio.sleep(1.2)
+        return describe(step).lower()
+
+    async def show_app(self, step: dict) -> str:
+        from .skills import best_app
+
+        path = best_app(step["app"], await asyncio.to_thread(winsys.installed_apps))
+        if not path:
+            raise SkillError(f"I couldn't find an app called {step['app']} on this computer.")
+        await asyncio.to_thread(winsys.reveal, path)
+        await asyncio.sleep(1.0)
+        await self._point_at_front_window(f"{step['app']} is picked out here")
+        return f"showed where {step['app']} is"
+
     async def quit_app(self, step: dict) -> str:
         name = winsys.app_name(step["app"])
         wins = winsys.windows_of(step["app"], await asyncio.to_thread(self.app.platform.list_windows))

@@ -1110,6 +1110,15 @@ async def ask(orch, text: str, conv) -> "object | None":
                          "team: \u201cremember for the company: ...\u201d." if owner else "Check with your manager before you "
                          "give anyone a number.") + " (If you didn't mean " + company + ", ask again with \u201cin general\u201d.)")
         if about_us and not _general(t) and not _WHAT_TO_DO.search(t):
+            from . import rulebook, rulesense
+
+            near = rulesense.related(rulebook.all_rules(db), t)
+            if near and rulesense.PERMISSION.search(t):  # (never "I know of no rule" with one right there)
+                return Reply(f"The closest company rule I know is: \u201c{near[0]['text'].rstrip('.')}.\u201d It doesn't say anything else about that."
+                             + ("" if owner else " If you're not sure, ask your manager first."))
+            if rulesense.PERMISSION.search(t) and re.search(r"\b(?:can|may|could|allowed|ok(?:ay)?)\b", t, _I) and not re.match(r"^\W*(?:what|who|where|when|how|which)\b", t, _I):
+                return Reply("I don't know of any company rule about that, for or against. " + (  # (never a made-up yes)
+                    "If you want one, say \u201cnew rule: ...\u201d and every Roxxe on your team will follow it." if owner else "If you're not sure, ask your manager first."))
             if owner:
                 log_gap(db, t, _me(db))
                 return Reply("I don't know that about " + company + " yet. Tell me and I'll remember it for the "

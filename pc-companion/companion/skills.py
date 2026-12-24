@@ -56,13 +56,21 @@ def installed_apps() -> dict[str, str]:
 
     out: dict[str, str] = {}
     for base in ("/Applications", "/System/Applications", "/System/Applications/Utilities",
-                 "/Applications/Utilities", str(Path.home() / "Applications")):
+                 "/Applications/Utilities", str(Path.home() / "Applications"),
+                 "/System/Library/CoreServices/Applications"):
         try:
             for p in Path(base).glob("*.app"):
                 out.setdefault(p.stem.lower(), str(p))
+            for p in Path(base).glob("*/*.app"):  # an app in its own folder ("Adobe .../Photoshop.app"), Chrome's web apps
+                if not p.parent.name.endswith(".app"):
+                    out.setdefault(p.stem.lower(), str(p))
         except OSError:
             continue
     return out
+
+
+def _store_name() -> str:
+    return "the Microsoft Store" if sys.platform == "win32" else "the Software app" if sys.platform != "darwin" else "the App Store"
 
 
 def best_app(name: str, apps: dict[str, str]) -> str | None:
@@ -106,7 +114,7 @@ def _window_words(step: dict) -> str:
             "full": f"Make {what} fill the screen", "center": f"Center {what}"}.get(w, f"Move {what} to the other screen")
 
 
-SKILL_NAMES = ("open_app", "play_music", "new_note", "type_text", "open_settings", "quit_app", "music_control",
+SKILL_NAMES = ("app_search", "show_app", "open_app", "play_music", "new_note", "type_text", "open_settings", "quit_app", "music_control",
                "open_url", "open_file", "append_note", "make_folder", "open_folder", "send_message", "email_draft", "reminder", "volume",
                "dark_mode", "wifi", "screenshot", "keys", "lock_screen", "empty_trash", "focus", "fill_form", "brightness",
                "night_shift", "undo", "routine", "sleep", "organize_files", "unmove", "quit_apps", "move_window", "make_file", "listen", "move_duplicates", "handwrite", "call_alerts", "save_drafts", "suggest_level", "reminder_cancel")
@@ -245,6 +253,12 @@ def describe(step: dict) -> str:
     if k == "music_control":
         return {"pause": "Pause the music", "play": "Play music", "next": "Next song",
                 "previous": "Previous song", "restart": "Start this song over"}.get(step.get("action"), "Control the music")
+    if k == "app_search":
+        return f"Search {_store_name() if step.get('app') == 'App Store' else step.get('app')} for “{step.get('query', '')[:60]}”"
+    if k == "show_app":
+        return f"Show where {step.get('app')} is"
+    if k == "open_url" and step.get("title"):
+        return f"Play “{step['title'][:60]}” on YouTube"
     if k == "open_url":
         u = step.get("url", "")
         return "Search Google" if "google.com/search" in u else f"Open {u.split('//')[-1].split('/')[0]}"
@@ -1029,6 +1043,44 @@ return out"""),
         await asyncio.to_thread(subprocess.run, ["open", url], capture_output=True)
         await asyncio.sleep(1.0)
         return describe(step).lower()
+
+    async def app_search(self, step: dict) -> str:
+        """Search inside an app: with the app's own search address, or its own Find shortcut."""
+        from urllib.parse import quote
+
+        app, q = step.get("app") or "", str(step.get("query") or "").strip()[:80]
+        if not q:
+            raise SkillError("I didn't catch what to search for.")
+        url = {"App Store": "macappstore://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/search?q=",
+               "Maps": "maps://?q=", "Music": "music://music.apple.com/search?term=", "Podcasts": "podcasts://podcasts.apple.com/search?term="}.get(app)
+        if url:
+            self.app.bridge.narrate.emit(describe(step))
+            r = await asyncio.to_thread(subprocess.run, ["open", url + quote(q)], capture_output=True, text=True)
+            if r.returncode != 0:
+                raise SkillError(f"{app} didn't open.")
+            await asyncio.sleep(1.2)
+            return f"searched {app} for {q}"
+        keys = {"Notes": "cmd+alt+f", "Mail": "cmd+alt+f"}.get(app, "cmd+f")
+        await self.open_app({"skill": "open_app", "app": app})
+        aw = await asyncio.to_thread(self.app.platform.active_window)
+        if not aw or app.lower() not in (aw.app or "").lower():
+            raise SkillError(f"{app} opened, but it isn't in front, so I didn't type anything.")
+        await self.keys({"skill": "keys", "keys": keys})
+        await asyncio.sleep(0.5)
+        from . import macinput
+
+        await asyncio.to_thread(macinput.type_unicode, q)
+        return f"searched {app} for {q}"
+
+    async def show_app(self, step: dict) -> str:
+        """Where an app lives, shown among all the others (Finder, with the app picked out). Doesn't open the app."""
+        path = best_app(step["app"], await asyncio.to_thread(installed_apps))
+        if not path:
+            raise SkillError(f"Couldn't find an app called {step['app']} on this Mac.")
+        await asyncio.to_thread(subprocess.run, ["open", "-R", path], capture_output=True)
+        await asyncio.sleep(1.0)
+        await self._point_at_front_window(f"{step['app']} is picked out here", "Finder")
+        return f"showed where {step['app']} is"
 
     # ---- files ------------------------------------------------------------------------------------------------
     def _find_file(self, query: str) -> str | None:

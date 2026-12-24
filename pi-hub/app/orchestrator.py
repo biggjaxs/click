@@ -26,6 +26,7 @@ from click_protocol import winfix
 from pathlib import Path
 
 from .extract import is_image
+from . import truth
 from . import quiet
 from . import assist, imagine, buddy, crossapp, formatrules, guides, language, quickmath, screenops, think
 from .intents import SCREENISH, is_summon, mentions_clicky, point_target, strip_clicky
@@ -874,7 +875,9 @@ class Orchestrator:
             # several things, and at least one needs more than a quick command: do them one after another
             from . import agent as _agent
 
-            if steps and _agent.rule_plan(text):
+            from . import inapp as _inapp
+
+            if steps and (_agent.rule_plan(text) or _inapp.steps(text)):
                 steps = None  # one job with a list ("find 20 ... and draft an email to each"): the task agent does it
             if steps:
                 from . import steps as _steps
@@ -981,7 +984,7 @@ class Orchestrator:
                             quick = Reply(done + ("\n\n*Give it a quick read before you send it.*" if "You polish" in own else ""))
                     except Exception:  # noqa: BLE001 - the normal chat answers it instead
                         log.info("own text", exc_info=True)
-                elif said:
+                elif said or (said := await _rb.judge(self, self._orig_text or text)):
                     quick = Reply(said)
                     quick.no_rules = True
                 else:
@@ -1133,6 +1136,11 @@ class Orchestrator:
                               "step in one to three short, friendly sentences. Don't call any tools.)")
         if point_note is None:
             point_note = self._live_answer(text, conversation_id)  # "how long is left on my timer?"
+        if point_note is None and backend.source == "pc" and not asking:
+            from . import inapp
+
+            if inapp.steps(text):  # "play the latest MrBeast video", "open the App Store and search YouTube": done, not looked up
+                point_note = await self._direct_task(text, send, conversation_id, preapproved=bool(getattr(state, "routine", False)))
         if point_note is None:
             point_note = await self._news(text)  # news alerts: topics to watch, checked in the background
         if point_note is None and re.match(r"^\s*(?:what'?s|whats|what\s+is|tell\s+me|give\s+me|show\s+me|any|read\s+me)?\s*"
@@ -1213,8 +1221,8 @@ class Orchestrator:
                 point_note = Reply(f"Want me to remind you to {_yours(todo['what'])} {todo['when']}? Just say yes.")
         if point_note is None and not incognito:  # "what's my favorite color?" straight from a saved fact (instant)
             try:
-                facts = [r["text"] for r in deps.db.query("SELECT text FROM facts WHERE superseded_by IS NULL")]
-                known = think.fact_answer(text, facts)
+                facts = self._my_facts()
+                known = truth.tell(facts) if truth.TELL_ME.match(text) else think.fact_answer(text, facts)
             except Exception:  # noqa: BLE001
                 known = None
             if not known:
@@ -1232,6 +1240,8 @@ class Orchestrator:
                 what = think.asks_about_me(text)
                 tip = f" (for example \u201c{what.replace('your ', 'my ', 1)} is \u2026\u201d)" if what.startswith("your ") else ""
                 point_note = Reply(f"I don't know {what} yet. Tell me{tip} and I'll remember it.")
+        if point_note is None and backend.source == "pc":
+            point_note = await self._where_app(text, send)  # "where is Photo Booth?" (not a file to look for)
         if point_note is None and backend.source == "pc" and not asking:
             point_note = await self._skills_talk(text, send)  # recording / saved skills
         if point_note is None and re.match(r"^\s*(?:suggest|recommend|any ideas for)\s+(?:a\s+|some\s+)?routines?\b", text, re.I):
@@ -3274,6 +3284,16 @@ class Orchestrator:
                     await show({"type": "token", "text": ev["text"]})
         return "".join(out).strip()
 
+    async def _side_check(self, prompt: str, n: int = 90, fmt=None) -> str:
+        """A short check by the AI that starts with the same standing instructions as an answer. The model remembers what it
+        has just read, so a check with other words made it read all of them again before the next answer (4 to 14 seconds)."""
+        out = []
+        async for ev in self.deps.pc_backend.chat_stream([{"role": "system", "content": self._lean_system()}, {"role": "user", "content": prompt}],
+                                                         None, role="medium", fmt=fmt, options={"num_predict": n, "temperature": 0.0}):
+            if ev["type"] == "token":
+                out.append(ev["text"])
+        return "".join(out).strip()
+
     async def _call_alerts(self, alert: dict, send) -> Reply:
         deps = self.deps
         if not deps.link.connected:
@@ -4309,9 +4329,17 @@ class Orchestrator:
         if getattr(self, "_own_text", False) or not (deps.link.connected and deps.permissions.enabled("input_actions")):
             return None
         st = self.dialog.setdefault(conversation_id or 0, language.DialogState())
-        if screenops.names_a_box(text) or screenops.prefer(text):  # "type hello in the search box", "search youtube for X"
+        from . import inapp
+
+        if not inapp.steps(text) and (screenops.names_a_box(text) or screenops.prefer(text)):  # "type hello in the search box", "search youtube for X"
             return await self._screen_task(text, send)
         task = language.plan(text, st)
+        for step in (task or {}).get("plan", []):
+            if step.get("video"):  # "play the first MrBeast video": the video itself, not a page of results
+                got = await inapp.first_video(step["video"])
+                if got:
+                    step.update({"url": f"https://www.youtube.com/watch?v={got['id']}", "title": got["title"][:90]})
+                    task["summary"] = language.summary_of(task["plan"])
         if task is None and st.nothing_running:  # "pause" / "stop it" with nothing going on: say so, never guess
             st.nothing_running = False
             return Reply("Nothing is playing or running right now, so there's nothing to stop.")
@@ -5773,12 +5801,45 @@ class Orchestrator:
             return None  # ran out of room before finishing: half a thought isn't an answer
         return Reply(answer) if answer else None
 
+    async def _where_app(self, text: str, send) -> "Reply | None":
+        """"Where is Photo Booth?": point at it in the Dock (or its open window); if it isn't there, show it with all the apps."""
+        from . import inapp
+
+        deps = self.deps
+        app = inapp.app_named(text, deps.db.get_setting("installed_apps", []) or [])
+        if not app or not deps.link.connected or not deps.permissions.enabled("cursor"):
+            return None
+        opened = f" Say \u201copen {app}\u201d and I'll open it."
+        try:
+            if deps.permissions.enabled("screen_reading"):
+                found = await deps.link.request("screen", "find_ui_element", {"query": app, "deep": False}, timeout=12)
+                best = (found.get("matches") or [None])[0]
+                key = re.sub(r"[^a-z0-9]", "", app.lower())
+                if best and key in re.sub(r"[^a-z0-9]", "", str(best.get("name") or "").lower()):
+                    where = f" in the {best['where']}" if best.get("where") in ("Dock", "Menu bar", "Desktop") else ""
+                    await deps.link.request("cursor", "move", {"element_id": best["id"], "label": f"Here's {app}{where}"}, timeout=20)
+                    return Reply(f"Here's {app}{where}. Roxxe is pointing at it.")
+        except PcError:
+            pass
+        place = "your Start menu" if winfix.WINDOWS else "your computer's list of apps" if winfix.LINUX else "your Applications folder"
+        if deps.permissions.enabled("input_actions"):
+            try:
+                await deps.link.request("skills", "run", {"plan": [{"skill": "show_app", "app": app}], "summary": f"Show where {app} is"},
+                                        timeout=60, requires_confirmation=True)
+                return Reply(f"{app} isn't on your screen right now, so I'm showing you where it lives: {place}.{opened}")
+            except PcError:
+                pass
+        return Reply(f"{app} is in {place}.{opened}")
+
     async def _direct_point(self, text: str, send) -> str | None:
         """'Show me where X is' / 'open X': find X ourselves and move Roxxe's cursor there (and for
         'open', click it after the user's OK). Reliable and fast; doesn't depend on a small model
         choosing tools. Returns a note for the model, or None if this isn't such a request."""
         deps = self.deps
         plain = strip_clicky(text.strip())
+        app = await self._where_app(text, send)
+        if app:
+            return app
         m_open = OPEN_RE.match(plain)
         target = m_open.group("t").strip(" ?.!'\"") if m_open else point_target(text)
         if not (target and deps.link.connected and deps.permissions.enabled("cursor")
@@ -6136,6 +6197,15 @@ class Orchestrator:
             out.append(base64.b64encode(data).decode())
         return out
 
+    def _my_facts(self) -> list[str]:
+        """What Roxxe knows about this person: saved memories, plus the name on their seat (asking \"what's my name\" said it didn't know)."""
+        db = self.deps.db
+        facts = [r["text"] for r in db.query("SELECT text FROM facts WHERE superseded_by IS NULL ORDER BY category = 'identity' DESC, confidence DESC, updated_at DESC")]
+        c = team.info(db)
+        if c.get("role") and c.get("your_name") and not any(think._FACT_NAME.match(f) for f in facts):
+            facts.insert(0, f"My name is {c['your_name']}")
+        return facts
+
     def _lean_system(self) -> str:
         """Roxxe's short standing instructions for everyday questions (the same all day, so the model keeps them)."""
         from . import macfacts
@@ -6181,9 +6251,18 @@ class Orchestrator:
         try:
             from . import companybrain
 
-            bnote = "" if incognito_key else companybrain.context_note(self.deps.db, self._orig_text or text)
+            from . import rulebook
+
+            bnote = "" if incognito_key else "\n".join(x for x in (companybrain.context_note(self.deps.db, self._orig_text or text),
+                                                                  rulebook.note(self.deps.db, self._orig_text or text)) if x)
         except Exception:  # noqa: BLE001
             bnote = ""
+        if not incognito_key:
+            mine = truth.note(text, self._my_facts())
+            if mine:
+                memory_note = (memory_note + "\n" if memory_note else "") + mine
+        guard = truth.Guard("\n".join([*(self._my_facts() if not incognito_key else []), memory_note or "", str((screen or {}).get("text") or ""),
+                                       *(str(m.get("content")) for m in self._history(conversation_id, incognito_key)[-12:] if m.get("role") == "user")]), text)
         if bnote:  # what Roxxe knows about this company that fits the question
             memory_note = (memory_note + "\n" if memory_note else "") + bnote
         if kind and not getattr(state, "brief", False):
@@ -6281,10 +6360,16 @@ class Orchestrator:
                     if ev["type"] == "token":
                         if "first_ms" not in tool_log:
                             tool_log["first_ms"] = int((time.perf_counter() - t_start) * 1000)
-                        out.append(ev["text"])
-                        await send({"type": "token", "text": ev["text"]})
+                        shown = guard.feed(ev["text"])
+                        if shown:
+                            out.append(shown)
+                            await send({"type": "token", "text": shown})
                     elif ev["type"] == "done":
                         model = ev.get("model", model)
+                rest = guard.end() or ("" if "".join(out).strip() or not guard.cut else truth.NOTHING_LEFT)
+                if rest:
+                    out.append(rest)
+                    await send({"type": "token", "text": rest})
                 return "".join(out).strip(), source, model, tool_log
             except (PcError, BackendUnavailable):
                 out, route_role = [], "medium"  # fall through to the normal way below
@@ -6320,12 +6405,18 @@ class Orchestrator:
                     if ev["type"] == "token":
                         if "first_ms" not in tool_log:
                             tool_log["first_ms"] = int((time.perf_counter() - t_start) * 1000)
-                        round_text.append(ev["text"])
-                        await send({"type": "token", "text": ev["text"]})
+                        shown = guard.feed(ev["text"])
+                        if shown:
+                            round_text.append(shown)
+                            await send({"type": "token", "text": shown})
                     elif ev["type"] == "tool_calls":
                         calls = ev["calls"]
                     elif ev["type"] == "done":
                         model = ev.get("model", model)
+                rest = guard.end() or ("" if "".join(round_text).strip() or calls or not guard.cut else truth.NOTHING_LEFT)
+                if rest:
+                    round_text.append(rest)
+                    await send({"type": "token", "text": rest})
             except (PcError, BackendUnavailable) as exc:
                 if source == "pc" and os.environ.get("CLICK_STANDALONE"):
                     # No Pi box: the computer IS Roxxe, so there's no backup to switch to.
