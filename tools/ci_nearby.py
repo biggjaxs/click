@@ -34,24 +34,19 @@ async def main() -> str:
     door = team.TeamServer(boss)
     await door.ensure()
     try:
-        found = []
-        for _ in range(3):
-            found = [x for x in await nearby.look() if x["name"] == "Test Co"]
-            if found:
-                break
-        if not found:
-            return "NOT FOUND: the new Roxxe didn't see the manager's on this network"
-        st = await nearby.ask(emp, found[0]["id"], "Sam Lee", "Sales")
-        [x] = nearby.asking()
-        assert x["number"] == st["number"]
-        await nearby.answer(boss, x["id"], True)
-        for _ in range(100):
-            if nearby.state()["state"] not in ("waiting", "joining"):
-                break
-            await asyncio.sleep(0.2)
-        assert nearby.state()["state"] == "joined" and team.info(emp)["joined"], nearby.state()
+        async def until(cond, secs):
+            for _ in range(int(secs / 0.5)):
+                nearby.here(emp)  # the setup screen is open
+                if cond():
+                    return True
+                await asyncio.sleep(0.5)
+            return False
+        if not await until(nearby.asking, 40):
+            return "NOT FOUND: the manager didn't see the new Roxxe on this network"
+        await nearby.answer(boss, nearby.asking()[0]["id"], True, number=nearby.state()["number"], name="Sam Lee")
+        assert await until(lambda: nearby.state()["state"] == "joined" and team.info(emp).get("joined"), 30), nearby.state()
         assert await startover.begin(emp, d) and [x["name"] for x in startover.left(boss)] == ["Sam Lee"]
-        return "OK: found, asked, joined, started over, manager told"
+        return "OK: showed up by itself, number matched, joined, started over, manager told"
     finally:
         await door.stop()
 

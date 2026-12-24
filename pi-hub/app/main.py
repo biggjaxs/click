@@ -118,7 +118,7 @@ class Services:
         def someone_asks(name: str) -> None:  # a new person nearby pressed Ask to join: tell the manager
             async def tell():
                 await self._broadcast({"type": "asking", "name": name})
-                await suggest({"kind": "team", "say": f"{name} is nearby and wants to join your team. Open the Control Center to answer.",
+                await suggest({"kind": "team", "say": f"{name} is nearby and ready to join a team. Open the Control Center to add them.",
                                "label": "", "question": "", "info": ""})
             self._asks = asyncio.get_running_loop().create_task(tell())
         from . import nearby
@@ -872,34 +872,13 @@ async def company_early(body: dict):
     return {**(await get_company()), "message": ""}
 
 
-@app.get("/api/nearby")
-async def nearby_state():
-    """A new person who pressed Ask to join: is there an answer yet?"""
-    from . import nearby
-    return nearby.state()
-
-
 @app.post("/api/nearby")
-async def nearby_do(body: dict):
-    """A new person: look for companies on this Wi-Fi, ask one of them to let you join, or stop asking."""
+async def nearby_here(body: dict):
+    """The setup screen says it's open: managers on this Wi-Fi see this computer, and the answer has the number to show."""
     from . import nearby
     s = S()
-    a = body.get("action")
-    if a == "cancel":
-        return await nearby.cancel()
-    if not team.needs_seat(s.db) or team.info(s.db).get("role"):
-        raise HTTPException(403, "This Roxxe is set up already.")
-    if a == "look":
-        try:
-            return {"companies": await nearby.look(), "roles": team.ROLES}
-        except Exception:  # noqa: BLE001
-            log.warning("looking for companies nearby", exc_info=True)
-            raise HTTPException(503, "I couldn't look on this Wi-Fi. Check that you're connected, then try again.")
-    try:
-        return await nearby.ask(s.db, str(body.get("where") or ""), str(body.get("name") or ""), str(body.get("job_role") or ""),
-                                after=s.team_server.ensure)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
+    out = nearby.here(s.db, str(body.get("name") or ""), after=s.team_server.ensure)
+    return {**out, "roles": team.ROLES}
 
 
 @app.get("/api/invites")
@@ -929,7 +908,8 @@ async def post_invites(body: dict):
         elif a in ("accept", "decline"):
             from . import nearby
             _owner_only(s.db, "answer someone who's asking to join")
-            out = await nearby.answer(s.db, str(body.get("ask") or ""), a == "accept", str(body.get("seat") or ""), str(body.get("early_code") or ""))
+            out = await nearby.answer(s.db, str(body.get("ask") or ""), a == "accept", str(body.get("seat") or ""), str(body.get("early_code") or ""),
+                                      number=str(body.get("number") or ""), name=str(body.get("name") or ""))
         elif a == "cancel":
             out = {"message": await team.cancel_invite(s.db, code)}
         elif a == "email":

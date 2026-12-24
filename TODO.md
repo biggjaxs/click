@@ -11,9 +11,10 @@ The test benches in `tools/evals/` (see the bottom) measure most of these with t
 - **Inviting.** Control Center > Invite people (also My Company and the getting-started card): name, Employee or Manager, then a link to
   copy or an email draft. The link is `<site>/join/#CODE`; its button opens Roxxe, which checks the code by itself; the person presses
   Join. Unused invites are listed and can be canceled. Companies from the old codes page type the early access code once.
-- Ask to join (nearby.py): a new Roxxe on the same Wi-Fi picks the company and asks; the manager sees them on top of the
-  Control Center, checks the 4-digit number, presses Invite and confirms, and they connect by themselves (the code travels
-  locked). Same Wi-Fi only, and both need this version. Checked with two pretend Roxxes on one Mac, not yet two computers.
+- Nearby (nearby.py): a new Roxxe on its setup screen shows up by itself for managers on the same Wi-Fi (Invite people and
+  the Control Center). The manager types the 4-digit number on that screen and a name, and the person is added with nothing
+  to press. Same Wi-Fi only, both need this version, and Windows has to allow Roxxe on the network. Not tried yet between
+  two real computers. Adding people to the bill waits until payments are on.
   tools/ci_nearby.py does the same on GitHub's Windows, Linux and Mac computers in every build (its answer is a note there).
 - Start over (startover.py, both sides): Settings > Account, employees only. The manager is told (later, if their Roxxe is
   off) and keeps or closes the seat. "Log out" is the old Sign out with a clearer name.

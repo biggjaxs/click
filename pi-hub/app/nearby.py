@@ -1,9 +1,13 @@
-"""Ask to join: a new Roxxe on the office Wi-Fi asks the manager's Roxxe for an invite, with no link or code to pass on.
+"""Join a team on the same Wi-Fi with nothing to send, copy or press on the new person's side.
 
-The new person picks the company and presses Ask to join. They show up on the manager's Control Center. The manager
-presses Invite and confirms; a seat is made the usual way and its code comes back over the Wi-Fi, locked so that only
-the Roxxe that asked can open it. Both screens show the same 4-digit number, so the manager knows it's really them.
-Nothing is saved until the person is on the team: requests live in memory and are gone after a while.
+A new Roxxe that's on its setup screen finds the managers' Roxxes on this Wi-Fi and tells them it's there (its computer's
+name, nothing else). It shows a 4-digit number. A manager sees the computer, types that number, and the person is added: a
+seat is made the usual way and its code comes back over the Wi-Fi, locked so only that Roxxe can open it.
+
+The number is only ever on the new person's screen, so nobody can add a computer they can't see. Both sides first promise
+(seal) what they know and only then show it, so someone in between learns nothing useful, and a number works for one try.
+All connections go from the new person's computer to the manager's, so it works the same on Mac, Windows and Linux.
+Nothing is saved until the person is on the team. (Build 97's "Ask to join" still works against this one: action "ask".)
 """
 from __future__ import annotations
 
@@ -12,14 +16,19 @@ import base64
 import hashlib
 import hmac
 import logging
+import json
 import os
+import re
 import secrets
+import socket
 import time
 
 from . import team
 
 log = logging.getLogger("click.nearby")
-KEEP_S, HERE_S, MOST, PER_COMPUTER = 1800, 25, 25, 3
+KEEP_S, HERE_S, MOST, PER_COMPUTER = 1800, 12, 25, 3
+PAGE_S = 12        # the setup screen says it's still open every 1.5 seconds; after this long without it, stop
+TRIES = 8          # wrong numbers from one company before this computer stops listening to it
 ON_ASK = None  # main sets this: tells the manager that someone is asking
 
 
@@ -63,8 +72,15 @@ def _number(a: str, b: str) -> str:
     return f"{int(hashlib.sha256(f'roxxe|{a}|{b}'.encode()).hexdigest(), 16) % 10000:04d}"
 
 
+def _proof(key: bytes, who: str, salt: str, number: str) -> str:
+    """Says "I know the number" without showing it, tied to this one locked line between the two computers."""
+    return hmac.new(key, f"{who}|{salt}|{number}".encode(), hashlib.sha256).hexdigest()
+
+
 # --------------------------------------------------------------------------------------- the manager's side
 _asks: dict[str, dict] = {}
+_spent: dict[str, float] = {}   # numbers that didn't match: never sent again for 10 minutes
+_told = 0.0
 
 
 def _tidy() -> None:
@@ -79,8 +95,8 @@ def door(db, ip: str, body: dict) -> tuple[int, dict]:
         return 404, {"detail": "No company here."}
     _tidy()
     a = body.get("action")
-    if a == "ask":
-        name = team._clean(body.get("name", ""), 60)
+    if a in ("ask", "here"):
+        name = team._clean(body.get("name") or (a == "here" and body.get("computer")) or "", 60)
         if not name:
             return 400, {"detail": "Type your name first."}
         if len(_asks) >= MOST or sum(x["ip"] == ip for x in _asks.values()) >= PER_COMPUTER:
@@ -91,7 +107,7 @@ def door(db, ip: str, body: dict) -> tuple[int, dict]:
         mine, pub = _pair()
         i, token = secrets.token_hex(8), secrets.token_hex(24)
         _asks[i] = {"id": i, "token": token, "ip": ip, "name": name, "at": time.time(), "seen": time.time(), "key": None,
-                    "mine": mine, "pub": pub, "seal": seal, "number": "", "state": "new", "box": "",
+                    "mine": mine, "pub": pub, "seal": seal, "number": "", "state": "new", "box": "", "here": a == "here", "proved": False, "try": None,
                     "job_role": body.get("job_role") if body.get("job_role") in team.ROLES else "Other"}
         return 200, {"id": i, "token": token, "pub": pub}
     x = _asks.get(str(body.get("id") or ""))
@@ -110,30 +126,82 @@ def door(db, ip: str, body: dict) -> tuple[int, dict]:
         except Exception:  # noqa: BLE001
             _asks.pop(x["id"])
             return 400, {"detail": "That didn't work. Try again."}
-        x.update(state="waiting", number=_number(pub, x["pub"]))
-        if ON_ASK:
+        x.update(state="waiting", number="" if x["here"] else _number(pub, x["pub"]))
+        global _told
+        if ON_ASK and (not x["here"] or time.time() - _told > 600):  # several new computers at once: one notice is enough
+            _told = time.time()
             try:
                 ON_ASK(x["name"])
             except Exception:  # noqa: BLE001
                 log.info("telling the manager", exc_info=True)
-    return 200, {"state": x["state"], "box": x["box"]}
+    t = x["try"]
+    if a == "look" and x["here"] and body.get("name"):
+        x["name"] = team._clean(body["name"], 60) or x["name"]
+    if a in ("seal", "open", "wrong") and not (t and x["state"] == "check"):
+        return 409, {"detail": "nothing to check"}
+    if a == "seal" and not t["theirs"]:  # they promised what they know: now ours may be shown
+        t["theirs"] = str(body.get("proof") or "")[:64]
+        return 200, {"salt": t["salt"]}
+    if a == "open" and t["theirs"]:
+        good = hmac.compare_digest(_proof(x["key"], "new", str(body.get("salt") or "")[:64], t["number"]).encode(), t["theirs"].encode())
+        _settle(x, good)
+        return 200, {"ok": good}
+    if a == "wrong":
+        _settle(x, False)
+    return 200, {"state": x["state"], "box": x["box"], "proof": t["mine"] if t and x["state"] == "check" else ""}
+
+
+def _settle(x: dict, good: bool) -> None:
+    if not good:
+        _spent[x["try"]["number"]] = time.time()
+    x["proved"], x["state"] = good, "making" if good else "waiting"
+    if not x["try"]["done"].done():
+        x["try"]["done"].set_result(good)
+
+
+async def _match(x: dict, number: str) -> None:
+    """The manager typed the number from the other screen: does it match? Raises ValueError in plain words when not."""
+    n = re.sub(r"\D", "", str(number or ""))
+    if len(n) != 4:
+        raise ValueError("Type the 4-digit number from their screen.")
+    if time.time() - _spent.get(n, 0) < 600:
+        raise ValueError("That number didn't work before. Type the new one on their screen.")
+    salt = secrets.token_hex(16)
+    x["try"] = {"number": n, "salt": salt, "mine": _proof(x["key"], "boss", salt, n), "theirs": "", "done": asyncio.get_running_loop().create_future()}
+    x["state"] = "check"
+    try:
+        good = await asyncio.wait_for(asyncio.shield(x["try"]["done"]), 15)
+    except asyncio.TimeoutError:
+        if x["try"]["theirs"]:
+            _spent[n] = time.time()
+        x["state"] = "waiting"
+        raise ValueError("Their computer didn't answer. Check that Roxxe is still open on their setup screen, then try again.") from None
+    if not good:
+        raise ValueError("That isn't the number on their screen. They have a new one now, so type that.")
 
 
 def asking() -> list[dict]:
     """Who's waiting for an answer (still there: their Roxxe looks every few seconds)."""
     _tidy()
     now = time.time()
-    return [{k: x[k] for k in ("id", "name", "job_role", "number", "at")} for x in sorted(_asks.values(), key=lambda x: x["at"])
+    return [{k: x[k] for k in ("id", "name", "job_role", "number", "at", "here")} for x in sorted(_asks.values(), key=lambda x: x["at"])
             if x["state"] == "waiting" and now - x["seen"] < HERE_S]
 
 
-async def answer(db, ask_id: str, yes: bool, seat: str = "employee", early_code: str = "") -> dict:
+async def answer(db, ask_id: str, yes: bool, seat: str = "employee", early_code: str = "", number: str = "", name: str = "") -> dict:
     x = _asks.get(ask_id)
     if not x or x["state"] != "waiting" or time.time() - x["seen"] > HERE_S:
-        raise ValueError("They're not asking anymore. Ask them to press Ask to join again.")
+        raise ValueError("They're not on the setup screen anymore. Ask them to open Roxxe again.")
     if not yes:
         x["state"] = "declined"
         return {"message": f"{x['name']} wasn't added."}
+    if x["here"]:
+        who = team._clean(name, 60)
+        if not who:
+            raise ValueError("Type their name first.")
+        if not x["proved"]:
+            await _match(x, number)
+        x["name"] = who
     x["state"] = "making"  # a second click can't make a second seat
     try:
         from . import startover
@@ -145,13 +213,14 @@ async def answer(db, ask_id: str, yes: bool, seat: str = "employee", early_code:
     if out.get("need_early"):
         x["state"] = "waiting"
         return out
-    x.update(state="invited", box=_lock(x["key"], out["invite"]["code"]))
+    code = out["invite"]["code"]
+    x.update(state="invited", box=_lock(x["key"], json.dumps({"code": code, "name": x["name"]}) if x["here"] else code))
     return {"message": f"{x['name']} is joining your team now."}
 
 
 # ------------------------------------------------------------------------------------- the new person's side
-_near: dict[str, dict] = {}   # the companies found by the last look: id -> {name, addr}
-_mine: dict = {"state": "none"}
+_me: dict = {"state": "none"}     # state, number, company, message; what the setup screen shows
+_lines: dict[str, dict] = {}      # the managers' Roxxes that know about this computer: company id -> the locked line
 _task: asyncio.Task | None = None
 
 
@@ -182,9 +251,7 @@ async def look(seconds: float = 4.0) -> list[dict]:
     finally:
         await browser.async_cancel()
         await azc.async_close()
-    _near.clear()
-    _near.update(found)
-    return [{"id": k, "name": v["name"], "by": v["by"]} for k, v in found.items()]
+    return [{"id": k, **v} for k, v in found.items()]
 
 
 async def _post(addr: str, body: dict) -> tuple[int, dict]:
@@ -199,95 +266,141 @@ async def _post(addr: str, body: dict) -> tuple[int, dict]:
     return r.status_code, got if isinstance(got, dict) else {}
 
 
-POST = _post  # tests swap this for a pretend Wi-Fi
+POST, LOOK = _post, look  # tests swap these for a pretend Wi-Fi
+EVERY = 1.5
 
 
-async def ask(db, where: str, name: str, job_role: str = "", after=None) -> dict:
-    global _task
-    if not team.needs_seat(db) or team.info(db).get("role"):
-        raise ValueError("This Roxxe is set up already.")
-    name, place = team._clean(name, 60), _near.get(where)
-    if not name:
-        raise ValueError("Type your name first.")
-    if not place:
-        raise ValueError("I can't find that company anymore. Look again.")
-    await cancel()
-    key, pub = _pair()
-    try:
-        status, got = await POST(place["addr"], {"action": "ask", "name": name, "job_role": job_role, "seal": _seal(pub)})
-        if status == 200 and got.get("id"):
-            st, shown = await POST(place["addr"], {"action": "show", "id": got["id"], "token": got.get("token"), "pub": pub})
-            if st != 200:
-                status, got = st, shown
-    except Exception as exc:  # noqa: BLE001
-        raise ValueError("I couldn't reach your manager's Roxxe. Make sure it's open and on the same Wi-Fi.") from exc
-    if status == 404:
-        raise ValueError("Your manager's Roxxe needs an update first. Ask them for an invite link instead.")
-    if status != 200 or not got.get("id") or not got.get("pub"):
-        raise ValueError(got.get("detail") or "That didn't work. Try again.")
-    _mine.clear()
-    _mine.update(state="waiting", company=place["name"], number=_number(pub, got["pub"]), message="", name=name, job_role=job_role,
-                 addr=place["addr"], id=got["id"], token=got["token"], key=_key(key, got["pub"]))
-    _task = asyncio.create_task(_wait(db, dict(_mine), after))
-    return state()
+def _computer() -> str:
+    return team._clean(socket.gethostname().split(".")[0].replace("-", " "), 40) or "New computer"
 
 
 def state() -> dict:
-    return {k: _mine.get(k, "") for k in ("state", "company", "number", "message")}
+    return {**{k: _me.get(k, "") for k in ("state", "number", "company", "message")},
+            "near": [{"name": x["name"], "by": x["by"]} for x in _lines.values()]}
 
 
-async def cancel() -> dict:
+def here(db, name: str = "", after=None) -> dict:
+    """The setup screen is open (it says so every second or two): be seen by the managers nearby while it is."""
     global _task
-    t, _task = _task, None
-    if t and not t.done():
-        if _mine.get("state") == "joining":  # the seat is being saved: let it finish
-            _task = t
-            return state()
-        t.cancel()
-        try:
-            await POST(_mine["addr"], {"action": "cancel", "id": _mine["id"], "token": _mine["token"]})
-        except Exception:  # noqa: BLE001
-            pass
-    _mine.clear()
-    _mine["state"] = "none"
+    if not team.needs_seat(db) or team.info(db).get("role"):
+        return state()
+    _me.update(seen=time.time(), name=team._clean(name, 60))
+    if not _task or _task.done():
+        _me.update(state="here", number=_new_number(), company="", message="")
+        _task = asyncio.get_running_loop().create_task(_stay(db, after))
     return state()
 
 
-async def _wait(db, me: dict, after, every: float = 2.0) -> None:
-    """Look for the manager's answer; with an invite, join right away (the person already chose this company)."""
-    missed = 0
-    while True:
-        await asyncio.sleep(every)
-        try:
-            status, got = await POST(me["addr"], {"action": "look", "id": me["id"], "token": me["token"]})
-            missed = 0
-        except Exception:  # noqa: BLE001
-            missed += 1
-            if missed > 45:
-                _mine.update(state="gone", message="I lost your manager's Roxxe. Make sure it's open, then ask again.")
-                return
-            continue
-        if status != 200:
-            _mine.update(state="gone", message="Your request ran out. Ask again.")
-            return
-        if got.get("state") == "declined":
-            _mine.update(state="declined", message="Your manager didn't add you. Check with them, then ask again.")
-            return
-        if got.get("state") == "invited":
-            break
-    _mine.update(state="joining")
+def _new_number() -> str:
+    return f"{secrets.randbelow(10000):04d}"
+
+
+async def _stay(db, after) -> None:
+    looking, last = None, 0.0
     try:
-        code = _open(me["key"], str(got.get("box") or ""))
-        seat = await team.check_seat(db, code)
+        while time.time() - _me["seen"] < PAGE_S and team.needs_seat(db):
+            if looking and looking.done():
+                try:
+                    for place in looking.result():
+                        if place["id"] not in _lines:
+                            await _meet(place)
+                except Exception:  # noqa: BLE001
+                    log.info("looking for managers nearby", exc_info=True)
+                looking, last = None, time.time()
+            if not looking and time.time() - last > (3 if not _lines else 15):
+                looking = asyncio.create_task(LOOK())
+            for i, x in list(_lines.items()):
+                got = await _check(x)
+                if got is None:
+                    _lines.pop(i, None)
+                elif got.get("state") == "invited":
+                    if await _join(db, x, str(got.get("box") or ""), after):
+                        return
+                    _lines.pop(i, None)
+            await asyncio.sleep(EVERY)
+        _me.update(state="none")
+    finally:
+        if looking:
+            looking.cancel()
+        gone = list(_lines.values())
+        _lines.clear()
+        for x in gone:
+            if not x.get("joined"):
+                try:
+                    await POST(x["addr"], {"action": "cancel", "id": x["id"], "token": x["token"]})
+                except Exception:  # noqa: BLE001
+                    pass
+
+
+async def _meet(place: dict) -> None:
+    """Tell one manager's Roxxe that this computer is here, over a line only the two of them can read."""
+    mine, pub = _pair()
+    try:
+        status, got = await POST(place["addr"], {"action": "here", "computer": _computer(), "name": _me.get("name") or "", "seal": _seal(pub)})
+        if status != 200:
+            return  # an older Roxxe, or it's busy: looked at again in a moment
+        ids = {"id": got["id"], "token": got["token"]}
+        key = _key(mine, got["pub"])
+        status, _ = await POST(place["addr"], {"action": "show", "pub": pub, **ids})
+    except Exception:  # noqa: BLE001
+        return
+    if status == 200:
+        _lines[place["id"]] = {**ids, "key": key, "name": place["name"], "by": place["by"], "addr": place["addr"], "missed": 0, "wrong": 0}
+
+
+async def _check(x: dict) -> dict | None:
+    """Has this manager answered? None when their Roxxe is gone (it's found again when it's back)."""
+    ids = {"id": x["id"], "token": x["token"]}
+    try:
+        status, got = await POST(x["addr"], {"action": "look", "name": _me.get("name") or "", **ids})
+        x["missed"] = 0
+        if status != 200:
+            return None
+        if got.get("state") == "check" and got.get("proof") and x["wrong"] < TRIES:
+            await _prove(x, ids, str(got["proof"]))
+        return got
+    except Exception:  # noqa: BLE001
+        x["missed"] += 1
+        return None if x["missed"] > 5 else {}
+
+
+async def _prove(x: dict, ids: dict, theirs: str) -> None:
+    """The manager typed a number. Check it's the one on this screen, and show we know it too. One try for each number."""
+    number, salt = _me["number"], secrets.token_hex(16)
+    good = False
+    try:
+        status, got = await POST(x["addr"], {"action": "seal", "proof": _proof(x["key"], "new", salt, number), **ids})
+        if status != 200:
+            return
+        good = hmac.compare_digest(_proof(x["key"], "boss", str(got.get("salt") or ""), number).encode(), theirs.encode())
+        status, got = await POST(x["addr"], {"action": "open", "salt": salt, **ids} if good else {"action": "wrong", **ids})
+        good = good and status == 200 and bool(got.get("ok"))
+    finally:
+        x["proved"] = good
+        if not good:
+            x["wrong"] += 1
+            _me["number"] = _new_number()
+
+
+async def _join(db, x: dict, box: str, after) -> bool:
+    if not x.get("proved"):  # never join a company that didn't type the number on this screen
+        return False
+    _me.update(state="joining", company=x["name"])
+    try:
+        got = json.loads(_open(x["key"], box))
+        seat = await team.check_seat(db, got["code"])
         if not seat["member"] and seat["seat"] == "manager":
             raise ValueError("That invite isn't for a team. Ask your manager to try again.")
-        team.activate_seat(db, code, seat, me["name"], me["job_role"])
-        _ok, msg = await team.join(db, me["addr"])
+        team.activate_seat(db, got["code"], seat, _me.get("name") or got["name"], "")
+        x["joined"] = True
+        _ok, msg = await team.join(db, x["addr"])
         if after:
             await after()
-        _mine.update(state="joined", message=msg)
+        _me.update(state="joined", message=msg)
+        return True
     except ValueError as exc:
-        _mine.update(state="gone", message=str(exc))
+        _me.update(state="here", message=str(exc), number=_new_number())
     except Exception:  # noqa: BLE001
-        log.warning("joining after an invite", exc_info=True)
-        _mine.update(state="gone", message="Joining didn't work. Ask again in a minute.")
+        log.warning("joining after a manager added this computer", exc_info=True)
+        _me.update(state="here", message="Joining didn't work. Ask your manager to try again.", number=_new_number())
+    return False
