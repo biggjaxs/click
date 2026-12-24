@@ -1,0 +1,322 @@
+Windows fatal exception: code 0x8001010d
+
+Thread 0x00001634 (most recent call first):
+  File "companion\winsys.py", line 402 in set_dark_mode
+  File "concurrent\futures\thread.py", line 59 in run
+  File "concurrent\futures\thread.py", line 93 in _worker
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00002504 (most recent call first):
+  File "threading.py", line 355 in wait
+  File "queue.py", line 171 in get
+  File "anyio\_backends\_asyncio.py", line 1113 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000027e8 (most recent call first):
+  File "threading.py", line 355 in wait
+  File "queue.py", line 171 in get
+  File "anyio\_backends\_asyncio.py", line 1113 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000025e4 (most recent call first):
+  File "threading.py", line 355 in wait
+  File "queue.py", line 171 in get
+  File "anyio\_backends\_asyncio.py", line 1113 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00000e0c (most recent call first):
+  File "concurrent\futures\thread.py", line 90 in _worker
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000010d4 (most recent call first):
+  File "companion\inference.py", line 262 in download_smart
+  File "companion\app.py", line 923 in work
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00002364 (most recent call first):
+  File "concurrent\futures\thread.py", line 90 in _worker
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00001cf4 (most recent call first):
+  File "threading.py", line 359 in wait
+  File "threading.py", line 655 in wait
+  File "companion\calls.py", line 85 in _loop
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00000438 (most recent call first):
+  File "threading.py", line 359 in wait
+  File "threading.py", line 655 in wait
+  File "companion\clipboard.py", line 73 in _loop_windows
+  File "companion\clipboard.py", line 50 in _loop
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000004cc (most recent call first):
+  File "threading.py", line 359 in wait
+  File "threading.py", line 655 in wait
+  File "companion\screenmem.py", line 69 in _loop
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00000e28 (most recent call first):
+  File "threading.py", line 359 in wait
+  File "threading.py", line 655 in wait
+  File "companion\brain.py", line 294 in _loop
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x0000025c (most recent call first):
+  File "threading.py", line 359 in wait
+  File "threading.py", line 655 in wait
+  File "companion\rescue.py", line 75 in _loop
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00001ef8 (most recent call first):
+  File "threading.py", line 1169 in _wait_for_tstate_lock
+  File "threading.py", line 1153 in join
+  File "websockets\sync\connection.py", line 815 in keepalive
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000021d4 (most recent call first):
+  File "selectors.py", line 314 in _select
+  File "selectors.py", line 323 in select
+  File "websockets\sync\connection.py", line 882 in recv_events
+  File "websockets\sync\client.py", line 154 in recv_events
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00001b70 (most recent call first):
+  File "websockets\sync\messages.py", line 90 in get_next_frame
+  File "websockets\sync\messages.py", line 172 in get
+  File "websockets\sync\connection.py", line 328 in recv
+  File "websockets\sync\connection.py", line 252 in __iter__
+  File "companion\quickask.py", line 42 in _run
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00001e90 (most recent call first):
+  File "asyncio\windows_events.py", line 774 in _poll
+  File "asyncio\windows_events.py", line 445 in select
+  File "asyncio\base_events.py", line 1961 in _run_once
+  File "asyncio\base_events.py", line 645 in run_forever
+  File "asyncio\windows_events.py", line 322 in run_forever
+  File "asyncio\base_events.py", line 678 in run_until_complete
+  File "asyncio\runners.py", line 118 in run
+  File "asyncio\runners.py", line 195 in run
+  File "uvicorn\server.py", line 87 in run
+  File "companion\standalone.py", line 127 in run
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00000364 (most recent call first):
+  File "asyncio\windows_events.py", line 774 in _poll
+  File "asyncio\windows_events.py", line 445 in select
+  File "asyncio\base_events.py", line 1961 in _run_once
+  File "asyncio\base_events.py", line 645 in run_forever
+  File "asyncio\windows_events.py", line 322 in run_forever
+  File "asyncio\base_events.py", line 678 in run_until_complete
+  File "companion\server.py", line 143 in _thread_main
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000022d0 (most recent call first):
+  File "pynput\_util\win32.py", line 189 in __iter__
+  File "pynput\_util\win32.py", line 356 in _run
+  File "pynput\_util\__init__.py", line 216 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Current thread 0x00001d14 (most recent call first):
+  Garbage-collecting
+  File "comtypes\_post_coinit\unknwn.py", line 411 in Release
+  File "comtypes\_post_coinit\unknwn.py", line 279 in __del__
+  File "enum.py", line 720 in __call__
+  File "companion\app.py", line 643 in _ask_buddy_once
+  File "companion\app.py", line 2467 in run
+  File "companion\app.py", line 2885 in main
+  File "click_app.py", line 7 in <module>
+Windows fatal exception: code 0x8001010d
+
+Thread 0x00001634 (most recent call first):
+  File "companion\winsys.py", line 402 in set_dark_mode
+  File "concurrent\futures\thread.py", line 59 in run
+  File "concurrent\futures\thread.py", line 93 in _worker
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00002504 (most recent call first):
+  File "threading.py", line 355 in wait
+  File "queue.py", line 171 in get
+  File "anyio\_backends\_asyncio.py", line 1113 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000027e8 (most recent call first):
+  File "threading.py", line 355 in wait
+  File "queue.py", line 171 in get
+  File "anyio\_backends\_asyncio.py", line 1113 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000025e4 (most recent call first):
+  File "threading.py", line 355 in wait
+  File "queue.py", line 171 in get
+  File "anyio\_backends\_asyncio.py", line 1113 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00000e0c (most recent call first):
+  File "concurrent\futures\thread.py", line 90 in _worker
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000010d4 (most recent call first):
+  File "companion\inference.py", line 262 in download_smart
+  File "companion\app.py", line 923 in work
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00002364 (most recent call first):
+  File "concurrent\futures\thread.py", line 90 in _worker
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00001cf4 (most recent call first):
+  File "threading.py", line 359 in wait
+  File "threading.py", line 655 in wait
+  File "companion\calls.py", line 85 in _loop
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00000438 (most recent call first):
+  File "threading.py", line 359 in wait
+  File "threading.py", line 655 in wait
+  File "companion\clipboard.py", line 73 in _loop_windows
+  File "companion\clipboard.py", line 50 in _loop
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000004cc (most recent call first):
+  File "threading.py", line 359 in wait
+  File "threading.py", line 655 in wait
+  File "companion\screenmem.py", line 69 in _loop
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00000e28 (most recent call first):
+  File "threading.py", line 359 in wait
+  File "threading.py", line 655 in wait
+  File "companion\brain.py", line 294 in _loop
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x0000025c (most recent call first):
+  File "threading.py", line 359 in wait
+  File "threading.py", line 655 in wait
+  File "companion\rescue.py", line 75 in _loop
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00001ef8 (most recent call first):
+  File "threading.py", line 1169 in _wait_for_tstate_lock
+  File "threading.py", line 1153 in join
+  File "websockets\sync\connection.py", line 815 in keepalive
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000021d4 (most recent call first):
+  File "selectors.py", line 314 in _select
+  File "selectors.py", line 323 in select
+  File "websockets\sync\connection.py", line 882 in recv_events
+  File "websockets\sync\client.py", line 154 in recv_events
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00001b70 (most recent call first):
+  File "websockets\sync\messages.py", line 90 in get_next_frame
+  File "websockets\sync\messages.py", line 172 in get
+  File "websockets\sync\connection.py", line 328 in recv
+  File "websockets\sync\connection.py", line 252 in __iter__
+  File "companion\quickask.py", line 42 in _run
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00001e90 (most recent call first):
+  File "asyncio\windows_events.py", line 774 in _poll
+  File "asyncio\windows_events.py", line 445 in select
+  File "asyncio\base_events.py", line 1961 in _run_once
+  File "asyncio\base_events.py", line 645 in run_forever
+  File "asyncio\windows_events.py", line 322 in run_forever
+  File "asyncio\base_events.py", line 678 in run_until_complete
+  File "asyncio\runners.py", line 118 in run
+  File "asyncio\runners.py", line 195 in run
+  File "uvicorn\server.py", line 87 in run
+  File "companion\standalone.py", line 127 in run
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x00000364 (most recent call first):
+  File "asyncio\windows_events.py", line 774 in _poll
+  File "asyncio\windows_events.py", line 445 in select
+  File "asyncio\base_events.py", line 1961 in _run_once
+  File "asyncio\base_events.py", line 645 in run_forever
+  File "asyncio\windows_events.py", line 322 in run_forever
+  File "asyncio\base_events.py", line 678 in run_until_complete
+  File "companion\server.py", line 143 in _thread_main
+  File "threading.py", line 1012 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Thread 0x000022d0 (most recent call first):
+  File "pynput\_util\win32.py", line 189 in __iter__
+  File "pynput\_util\win32.py", line 356 in _run
+  File "pynput\_util\__init__.py", line 216 in run
+  File "threading.py", line 1075 in _bootstrap_inner
+  File "threading.py", line 1032 in _bootstrap
+
+Current thread 0x00001d14 (most recent call first):
+  Garbage-collecting
+  File "comtypes\_post_coinit\unknwn.py", line 411 in Release
+  File "comtypes\_post_coinit\unknwn.py", line 279 in __del__
+  File "enum.py", line 720 in __call__
+  File "companion\app.py", line 643 in _ask_buddy_once
+  File "companion\app.py", line 2467 in run
+  File "companion\app.py", line 2885 in main
+  File "click_app.py", line 7 in <module>
