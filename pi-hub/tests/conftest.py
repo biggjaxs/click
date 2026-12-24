@@ -14,6 +14,14 @@ sys.path.insert(0, str(HUB))
 sys.path.insert(0, str(HUB.parent / "shared"))
 
 
+@pytest.fixture(autouse=True)
+def mac_lessons(monkeypatch):
+    """The lesson tests follow a pretend Mac's screens on every computer (the other words: test_other_computers.py)."""
+    from app import guides
+
+    monkeypatch.setattr(guides, "BUILT_IN", guides.MAC_LESSONS)
+
+
 @pytest.fixture
 def db(tmp_path):
     from app.db import Database

@@ -181,6 +181,7 @@ def _pc(text: str) -> str:
     return guides_pc.prompt(text, winfix.LINUX) if winfix.WINDOWS or winfix.LINUX else text
 
 
+MAC_LESSONS = BUILT_IN
 LESSON_PROMPT = _pc(LESSON_PROMPT)
 if winfix.WINDOWS or winfix.LINUX:
     BUILT_IN = guides_pc.swap(BUILT_IN, winfix.LINUX)

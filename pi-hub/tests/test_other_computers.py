@@ -10,8 +10,8 @@ MAC = re.compile(r"\b(?:Mac|Command|Dock|Finder|Safari|menu bar|Apple|Option \+|
 
 @pytest.mark.parametrize("linux", [False, True])
 def test_every_lesson_has_its_own_words(linux):
-    out = guides_pc.swap(guides.BUILT_IN, linux)
-    assert len(out) == len(guides.BUILT_IN) == 13
+    out = guides_pc.swap(guides.MAC_LESSONS, linux)
+    assert len(out) == len(guides.MAC_LESSONS) == 13
     for _, title, steps in out:
         assert steps and not any(MAC.search(s["say"]) for s in steps), title
     assert "Mac" not in guides_pc.prompt(guides.LESSON_PROMPT, linux)
