@@ -4,6 +4,19 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
+## Dec 24: neat pages and easier sign-in (on the MacBook only, not uploaded yet)
+
+- Side menu in groups (Company, Tools, More); one drop-down style on every page; Memory, Company Brain, Connected apps, AI tools,
+  My Company, Permissions, All features and Things to try rebuilt as tidy lists; pages fit narrow windows.
+- Seat codes: `roxxe://seat/CODE` (the codes page's "Set up on this computer" button) or a copied code fills the code in.
+  The person still presses Sign In. The website button is only in the site folder: NOT published.
+- Touch ID on the opening screen (Mac only, Settings > Sign-in). The password always works. Asks for the password again after
+  signing out, a password reset, or when the Mac's fingerprints change. It can't be used with the lid closed.
+- Connected apps: Google and Microsoft become one "Sign in" button once Roxxe is registered with them
+  (`bizconnect.GOOGLE_CLIENT`, `MS_CLIENT_ID`); until then the setup steps stay. Slack and QuickBooks need a private key that
+  can't ship inside an app.
+- Not checked: a real finger on Touch ID, the roxxe:// link on Windows and Linux, Windows Hello (not built).
+
 ## v1.38 (Dec 23): smarter about the company, about you and about apps
 - Company rules decide (rulesense.py): "can I cold call?" is answered from the rule itself, however the rule or question is worded,
   including rules in the Company Brain. Partly matching rules get one yes/no check by the AI; the answer is always the rule's own words.

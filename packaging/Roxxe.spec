@@ -103,6 +103,7 @@ app = BUNDLE(
         "CFBundleShortVersionString": _VERSION,
         "CFBundleVersion": f"{_VERSION}.{os.environ.get('GITHUB_RUN_NUMBER', '0')}",
         "RoxxeBuilt": int(__import__("time").time()),  # Software Update: a release published later is newer
+        "CFBundleURLTypes": [{"CFBundleURLName": "Roxxe seat code", "CFBundleURLSchemes": ["roxxe"]}],  # the site's "Set up my Roxxe"
         "LSAppNapIsDisabled": True,                # macOS never slows Roxxe down (dictation, calls, answers)
         "LSUIElement": True,                       # lives in the menu bar, no Dock icon
         "LSMinimumSystemVersion": "14.0",

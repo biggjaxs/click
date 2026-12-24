@@ -106,6 +106,32 @@ def pretty_seat(code: str) -> str:
     return "-".join([n[:3]] + [n[i:i + 4] for i in range(3, len(n), 4)])
 
 
+_offer = {"code": "", "how": "", "at": 0.0}  # only in memory
+
+
+def seat_in(text: str) -> str:
+    """The seat code when the text is exactly one (or a roxxe://seat/ link with one), else ""."""
+    t = str(text or "").strip()
+    if len(t) > 60:
+        return ""
+    m = re.fullmatch(r"(?:roxxe:(?://)?seat/)?(RX[ME](?:-?[A-Z0-9]{4}){3})/?", t, re.I)
+    return pretty_seat(m.group(1)) if m else ""
+
+
+def offer_seat(text: str, how: str) -> bool:
+    """how: "link" (the website's button) or "copied"."""
+    code = seat_in(text)
+    if not code or how == "copied" and _offer["how"] == "link" and offered()["code"]:
+        return False
+    _offer.update(code=code, how=how, at=time.time())
+    return True
+
+
+def offered() -> dict:
+    fresh = time.time() - _offer["at"] < 900
+    return {"code": _offer["code"] if fresh else "", "how": _offer["how"] if fresh else ""}
+
+
 def make_seat(kind: str, group: str | None = None) -> str:
     """A code with the right shape (for tests and examples). Real codes only come from the Roxxe website, which is the
     only place that can say a code was really bought."""

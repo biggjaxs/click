@@ -1581,7 +1581,7 @@ function renderSetup(content, c) {
   const stepCode = () => {
     const out = el("p", { class: "seat-err", text: c.seat_closed ? "Your manager closed this seat. Ask them for a new code to keep using Roxxe." : "" });
     const code = el("input", { class: "seat-code", placeholder: "RXM-XXXX-XXXX-XXXX", maxlength: "18", spellcheck: "false", autocomplete: "off", "aria-label": "Seat code" });
-    const go = el("button", { class: "btn primary seat-go", text: "Sign In", disabled: true });
+    const go = el("button", { class: "btn primary seat-go", text: "Sign In", disabled: true }), tip = el("div", { class: "seat-tip" });
     code.oninput = () => { const at = code.selectionStart === code.value.length; code.value = fmt(code.value); if (at) code.selectionStart = code.selectionEnd = code.value.length;
       go.disabled = code.value.replace(/-/g, "").length < 15; out.textContent = ""; };
     const check = async () => {
@@ -1596,9 +1596,22 @@ function renderSetup(content, c) {
       el("h2", { text: "Sign in to Roxxe" }),
       el("p", { class: "help", text: c.role ? `Type your seat code. Everything you've set up for ${c.company_name || "your company"} is still here.`
         : "Type the seat code from the Roxxe website, or the one your manager gave you. RXM is a manager seat, RXE an employee seat." }),
-      code, go, out,
+      code, tip, go, out,
       el("p", { class: "seat-fine", text: "Your code is checked with roxxe.online. Your chats and files never leave this computer." }));
     setTimeout(() => code.focus(), 60);
+    // the website's "Set up my Roxxe" button fills the code in; a copied code is one click. You still press Sign In.
+    let seen = "", up = false;
+    const look = async () => {
+      if (!code.isConnected) { if (up) clearInterval(timer); return; }  // (it's drawn a moment before it's on the page)
+      up = true;
+      const o = await api("/api/company/offered").catch(() => null);
+      if (!o || !o.code || o.code === seen || !code.isConnected) return;
+      seen = o.code;
+      const fill = () => { code.value = fmt(o.code); code.oninput(); go.focus(); };
+      if (o.how === "link") { fill(); tip.replaceChildren("Your code is filled in. If you got it from roxxe.online or your manager, press Sign In."); }
+      else if (!code.value) tip.replaceChildren(el("button", { class: "btn", type: "button", text: "Use the code you copied", onclick: () => { fill(); tip.replaceChildren(); } }));
+    };
+    const timer = setInterval(look, 1500); setTimeout(look, 200);
   };
 
   const stepName = async (seat) => {
@@ -1657,7 +1670,16 @@ function renderSetup(content, c) {
       el("p", { class: "seat-fine", text: "Your email and password stay on this Mac. Forgot it later? Your seat code sets a new one." }));
     run(go, out, [email, p1, p2], "Saving\u2026", async () => {
       if (p1.value !== p2.value) throw new Error("The two passwords don't match.");
-      await api("/api/signin", { method: "POST", body: { action: "create", email: email.value.trim(), password: p1.value } }); next(); });
+      await api("/api/signin", { method: "POST", body: { action: "create", email: email.value.trim(), password: p1.value } }).then(r => r.touch_name && !r.touch ? stepTouch(r.touch_name, next) : next()); });
+  };
+
+  const stepTouch = (what, next) => {
+    const out = el("p", { class: "seat-err" }), go = el("button", { class: "btn primary seat-go", text: `Turn on ${what}` });
+    shell(1, el("div", { class: "seat-mark brand" }, el("span", { class: "seat-orb" })),
+      el("h2", { text: `Open Roxxe with ${what}?` }),
+      el("p", { class: "help", text: "Touch the sensor instead of typing your password. Your password still works any time." }),
+      go, out, el("button", { class: "link-btn", text: "Not now", onclick: next }));
+    run(go, out, [go], "Touch the sensor\u2026", async () => { await api("/api/signin", { method: "POST", body: { action: "touch", on: true } }); next(); });
   };
 
   const stepSignIn = () => {
@@ -2262,7 +2284,8 @@ async function firstSteps() {
     if (["hello", "ask", "rules"].includes(st.key) && d.role !== "owner") mark(st.key);  // things only the click can tell
     if (kind === "panel") {
       openPanel(arg);
-      if (st.key === "website") setTimeout(() => document.querySelector('.panel input[placeholder="yourwebsite.com"]')?.focus(), 350);
+      if (st.key === "website") setTimeout(() => { const w = document.querySelector('.panel input[placeholder="yourwebsite.com"]'), d = w?.closest("details");
+        if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } w?.focus(); }, 700);
     } else if (kind === "say") sendNow(arg); else fillChat(arg);
   };
   const next = d.steps.find(s => !s.done);

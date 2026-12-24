@@ -802,6 +802,13 @@ async def company_setup(body: dict):
     return {**(await get_company()), "message": msg}
 
 
+@app.get("/api/company/offered")
+async def company_offered():
+    """A seat code from the website's "Set up my Roxxe" button, or just copied: the code screen fills it in. The person
+    still presses Sign In. Never offered once a seat is in."""
+    return team.offered() if team.needs_seat(S().db) else {"code": "", "how": ""}
+
+
 @app.post("/api/company/check")
 async def company_check(body: dict):
     """Step 1 of setup: check a seat code (on this Mac). Says whether it's a manager or employee seat, and whether this
@@ -1061,6 +1068,8 @@ async def signin(body: dict):
             _login.later(db)
         elif act == "ask":
             _login.ask_every_time(db, bool(body.get("on")))
+        elif act == "touch":
+            await asyncio.to_thread(_login.set_touch, db, bool(body.get("on")))
         else:
             raise ValueError("Unknown request.")
     except ValueError as exc:

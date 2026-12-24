@@ -2811,3 +2811,16 @@ html body .side-status b { white-space: nowrap; font-size: 13px; }
 html body .fold-body .stat { padding: 0; border: 0; background: none; }
 html body .main-nav .nav-btn { scroll-margin: 32px; }
 html body .foot-line { padding-right: 6px; } html body .foot-line .switch-row { gap: 8px; }
+html body .seat-tip:empty { display: none; } html body .seat-tip { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.45; }
+/* a narrow window: the side menu is tucked away, so pages get the whole width and rows stack */
+@media (max-width: 760px) {
+  html body:not(.tile) .panel, html body:not(.tile) .panel.wide { left: 0 !important; padding: 0 !important; }
+  html body:not(.tile) .panel .panel-body { width: 100% !important; max-width: none !important; }
+}
+@media (max-width: 620px) {
+  html body .panel .panel-content { padding-left: 16px !important; padding-right: 16px !important; }
+  html body .panel .panel-content > * { min-width: 0; max-width: 100%; }
+  html body .home-grid:not(.stats) { grid-template-columns: minmax(0, 1fr) !important; }
+  html body .home-grid.stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  html body .brain-hero .row, html body .brain-hero .grow { flex-wrap: wrap; width: 100%; min-width: 0; }
+}

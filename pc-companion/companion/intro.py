@@ -61,10 +61,11 @@ def part(t: float, a: float, b: float) -> float:
 class Intro(QWidget):
     finished = Signal()
     _checked = Signal(object)   # is there a sign-in? (from the background check)
+    _touched = Signal(str)      # Touch ID: "offered", "ok" or "no"
     _answered = Signal(str)     # "" = the password was right, else what to say
 
     def __init__(self, accent: str = "#7c3aed", title: str = "Roxxe", line: str = "", target: QPointF | None = None,
-                 locked=None, unlock=None):
+                 locked=None, unlock=None, touch=None):
         """locked() -> True/False, or None while the hub is still starting. unlock(password) -> "" or what went wrong.
         Both run in the background, so the animation never stutters."""
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -106,6 +107,9 @@ class Intro(QWidget):
         self.shaker.valueChanged.connect(self._shook)
         self._checked.connect(self._know)
         self._answered.connect(self._answer)
+        self._touch = touch          # (may it be offered?, the unlock) or None
+        self._finger = None
+        self._touched.connect(self._touch_said)
         self.form = None
         if locked:
             self._build_form()
@@ -212,6 +216,12 @@ class Intro(QWidget):
         self.field.returnPressed.connect(self._try)
         self.go.clicked.connect(self._try)
         self.forgot.clicked.connect(self._other_way)
+        self.finger = QPushButton("Use Touch ID", self.form)
+        self.finger.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.finger.setGeometry(28, 82, 130, 24)
+        self.finger.setStyleSheet(self.forgot.styleSheet())
+        self.finger.clicked.connect(self._ask_finger)
+        self.finger.hide()
         self._fade = QGraphicsOpacityEffect(self.form)
         self._fade.setOpacity(0.0)
         self.form.setGraphicsEffect(self._fade)
@@ -252,6 +262,49 @@ class Intro(QWidget):
         else:
             self.form.setGraphicsEffect(None)  # crisp text and no extra drawing while it waits
             self.field.setFocus()
+            self._ask_finger()
+
+    def _ask_finger(self) -> None:
+        """Touch ID, when it was turned on in Settings. The password field stays usable the whole time."""
+        if not self._touch or self._finger is not None or self._closed or self._state != "locked":
+            return
+        from .touchid import Ask
+
+        ask = self._finger = Ask("open Roxxe")
+
+        def go():
+            offered = ok = False
+            try:
+                offered = bool(self._touch[0]())
+                if offered:
+                    self._emit_touch("offered")
+                    ok = ask.wait() and bool(self._touch[1]())
+            except Exception:  # noqa: BLE001 - the password still works
+                ok = False
+            self._emit_touch("ok" if ok else "no")
+        threading.Thread(target=go, name="roxxe-touch-id", daemon=True).start()
+
+    def _emit_touch(self, what: str) -> None:
+        try:
+            self._touched.emit(what)
+        except RuntimeError:  # the window is gone
+            pass
+
+    def _touch_said(self, what: str) -> None:
+        if what == "offered":  # two small buttons side by side
+            w = self.form.width()
+            self.finger.setGeometry(0, 82, w // 3, 24)
+            self.forgot.setGeometry(w // 3, 82, w - w // 3, 24)
+            self.finger.show()
+            return
+        self._finger = None
+        if what == "ok" and self._state == "locked":
+            self.field.clear()
+            self._back_to_ending()
+
+    def _drop_finger(self) -> None:
+        if self._finger is not None:
+            self._finger.cancel()
 
     def _try(self) -> None:
         pw = self.field.text()
@@ -294,6 +347,7 @@ class Intro(QWidget):
         self._back_to_ending()
 
     def _back_to_ending(self) -> None:
+        self._drop_finger()
         self._fade = QGraphicsOpacityEffect(self.form)
         self.form.setGraphicsEffect(self._fade)
         self.morph.stop()
@@ -434,10 +488,10 @@ class Intro(QWidget):
         p.end()
 
 
-def show_intro(accent: str, line: str, target: QPointF | None, then, locked=None, unlock=None) -> Intro:
+def show_intro(accent: str, line: str, target: QPointF | None, then, locked=None, unlock=None, touch=None) -> Intro:
     """Play it, then call then() (always, even if something goes wrong)."""
     try:
-        w = Intro(accent, "Roxxe", line, target, locked, unlock)
+        w = Intro(accent, "Roxxe", line, target, locked, unlock, touch)
         w.finished.connect(then)
         w.play()
         return w

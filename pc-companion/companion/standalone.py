@@ -107,6 +107,12 @@ class EmbeddedHub:
             log.warning("SQLCipher not available; memory is stored unencrypted (development build)")
             os.environ["CLICK_ALLOW_UNENCRYPTED"] = "1"
         from app.main import app  # noqa: E402 - the hub package, found via sys.path above
+        if sys.platform == "darwin":  # Touch ID: only this app can use it, there's no web address for it
+            from app import login
+
+            from .touchid import Device
+
+            login.device = Device()
 
         self._app = app
         self._serve()

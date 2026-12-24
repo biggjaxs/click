@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 
 from . import config  # noqa: F401 - sets up the path to the shared protocol package
 from .config import Settings
@@ -47,6 +47,8 @@ class App:
             self.qt.setWindowIcon(orb_icon())
             pc_words()
         self.qt.setApplicationName("Roxxe")
+        self._links = _SeatLinks()  # roxxe://seat/... from the website (a Mac hands links over as an event)
+        self.qt.installEventFilter(self._links)
         if "--selftest" not in sys.argv and not os.environ.get("CLICK_CI_REALSTART"):
             _move_to_applications()   # opened from the download / disk image: offer to install properly
             _finish_install()         # stamp this version with this Mac's own signature (keeps permissions)
@@ -129,6 +131,7 @@ class App:
         self.busy = 0
         self._setup_thread = None
         _listen_for_reopen(self)
+        self._links.show = self._show_for_link
         self.qt.applicationStateChanged.connect(self._activated)
         QTimer.singleShot(0, self._start_click)
 
@@ -391,7 +394,8 @@ class App:
                 target = QPointF(g.center())
         except Exception:  # noqa: BLE001
             target = None
-        self._intro = show_intro(self.settings["cursor"]["color"], line, target, opened, self._sign_in_needed, self._sign_in)
+        self._intro = show_intro(self.settings["cursor"]["color"], line, target, opened, self._sign_in_needed, self._sign_in,
+                                  (self._touch_ready, self._touch_unlock))
 
     def _sign_in_needed(self) -> bool | None:
         """Is Roxxe waiting for a password? None while its hub is still starting. (Runs in the background.)"""
@@ -497,6 +501,45 @@ class App:
                 self.toggle_tile()
             if self.ask:
                 self.ask.set_status("Type your Roxxe seat code to start (RXM or RXE).")
+            self._offer_codes()
+
+    def _show_for_link(self) -> None:
+        if not self.opening and self.tile and self.tile.url and not self.tile.isVisible():
+            self.toggle_tile()
+
+    def _offer_codes(self) -> None:
+        """While the code screen waits: a code from the website's button, or one that was just copied. Only text that is
+        exactly a seat code is looked at, and it stops as soon as the seat is in."""
+        import sys as _s
+
+        team, hub = _hub_team(), _s.modules.get("app.main")
+        if team is None or not getattr(hub, "services", None) or not team.needs_seat(hub.services.db):
+            return
+        link = _early_link or _link_in(_s.argv)
+        if link and not team.offered()["code"]:
+            _offer_seat(link, "link")
+        try:
+            copied = self.qt.clipboard().text()
+            if team.seat_in(copied) and team.seat_in(copied) != team.offered()["code"]:
+                _offer_seat(copied, "copied")
+        except Exception:  # noqa: BLE001
+            pass
+        QTimer.singleShot(1500, self._offer_codes)
+
+    def _touch_ready(self) -> bool:
+        """May the opening screen offer Touch ID? (Runs in the background.)"""
+        hub = sys.modules.get("app.main")
+        if sys.platform != "darwin" or not getattr(hub, "services", None):
+            return False
+        from app import login
+
+        return login.touch_ready(hub.services.db)
+
+    def _touch_unlock(self) -> bool:
+        """macOS just said the finger is right."""
+        from app import login
+
+        return login.unlock_with_touch(sys.modules["app.main"].services.db)
 
     def _report_permissions(self) -> None:
         problems = self.platform.check_permissions()
@@ -2690,6 +2733,48 @@ def _move_to_applications() -> None:
     sys.exit(0)
 
 
+def _link_in(args: list[str]) -> str:
+    """The roxxe://seat/... link Roxxe was opened with (Windows and Linux put it after the program's name)."""
+    return next((a[:80] for a in args[1:] if a.lower().startswith("roxxe:")), "")
+
+
+def _hub_team():
+    """The box part, when it runs inside this app."""
+    if "app.main" not in sys.modules:
+        return None
+    from app import team
+
+    return team
+
+
+def _offer_seat(text: str, how: str) -> bool:
+    """Fill a seat code in on the code screen. Only that: the person still presses Sign In."""
+    global _early_link
+    if how == "link" and not text.lower().startswith("roxxe:"):
+        return False
+    team = _hub_team()
+    if team is None:
+        if how == "link":
+            _early_link = text[:80]  # Roxxe is still starting: kept until the code screen is ready
+        return False
+    return team.offer_seat(text, how)
+
+
+_early_link = ""
+
+
+class _SeatLinks(QObject):
+    show = None  # brings the chat window up once Roxxe has started
+
+    def eventFilter(self, _obj, e):  # noqa: N802
+        if e.type() == QEvent.Type.FileOpen and e.url().scheme().lower() == "roxxe":
+            _offer_seat(e.url().toString(), "link")
+            if self.show:
+                self.show()
+            return True
+        return False
+
+
 def _already_running() -> bool:
     """If Roxxe is already running, ask it to show its chat and return True."""
     from PySide6.QtNetwork import QLocalSocket
@@ -2697,7 +2782,7 @@ def _already_running() -> bool:
     sock = QLocalSocket()
     sock.connectToServer(_INSTANCE)
     if sock.waitForConnected(300):
-        sock.write(b"show")
+        sock.write(_link_in(sys.argv).encode() or b"show")
         sock.waitForBytesWritten(300)
         sock.disconnectFromServer()
         return True
@@ -2714,6 +2799,8 @@ def _listen_for_reopen(app) -> None:
     def on_conn():
         conn = server.nextPendingConnection()
         if conn:
+            said = bytes(conn.readAll()) if conn.bytesAvailable() or conn.waitForReadyRead(200) else b""
+            _offer_seat(said[:80].decode("utf-8", "replace"), "link")
             conn.close()
         if app.opening:
             if getattr(app, "_intro", None) is not None:

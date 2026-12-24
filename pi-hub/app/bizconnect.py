@@ -25,7 +25,7 @@ log = logging.getLogger("click.bizconnect")
 # the id of an app they register themselves (Plugins shows the steps).
 MS_CLIENT_ID = os.environ.get("ROXXE_MS_CLIENT_ID", "")
 # Roxxe's own registration with Google, the same way: while it's empty the page shows the setup steps, and with it customers only
-# press "Sign in with Google". (The secret of a desktop app is set when the installer is built, never written here.)
+# press "Sign in with Google". Filled in once the owner has registered Roxxe with Google.
 GOOGLE_CLIENT = (os.environ.get("ROXXE_GOOGLE_CLIENT_ID", ""), os.environ.get("ROXXE_GOOGLE_CLIENT_SECRET", ""))
 
 OAUTH = {

@@ -12,7 +12,8 @@ cat > "$R/usr/share/applications/roxxe.desktop" <<D
 Type=Application
 Name=Roxxe
 Comment=Your private AI work assistant
-Exec=/opt/roxxe/roxxe
+Exec=/opt/roxxe/roxxe %u
+MimeType=x-scheme-handler/roxxe;
 Icon=roxxe
 Categories=Office;Utility;
 StartupNotify=false

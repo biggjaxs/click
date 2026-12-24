@@ -16,6 +16,7 @@ from . import team
 KEY = "login"
 MIN = 8
 _misses: list[float] = []
+device = None  # Touch ID, set by the Mac app itself (companion/touchid.py); None everywhere else
 
 
 def _rec(db) -> dict:
@@ -48,7 +49,8 @@ def wanted(db) -> bool:
 
 
 def view(db) -> dict:
-    return {"login": exists(db), "locked": locked(db), "wants_login": wanted(db), "ask_every_time": asks(db)}
+    return {"login": exists(db), "locked": locked(db), "wants_login": wanted(db), "ask_every_time": asks(db),
+            "touch_name": device.name if device and device.available() else "", "touch": bool(_rec(db).get("touch"))}
 
 
 def _check_new(password: str) -> str:
@@ -142,7 +144,39 @@ def reset(db, code: str, new: str) -> None:
         _misses.append(time.time())
         raise ValueError("That isn't the seat code for this Roxxe.")
     _set(db, _check_new(new))
+    db.set_setting(KEY, {k: v for k, v in _rec(db).items() if k != "touch"})  # a new start: turn Touch ID on again yourself
     _misses.clear()
+
+
+def set_touch(db, on: bool) -> None:
+    """Touch ID on the opening screen. Turning it on asks for the finger, and remembers which fingerprints this Mac has."""
+    if not on:
+        db.set_setting(KEY, {k: v for k, v in _rec(db).items() if k != "touch"})
+        return
+    if not exists(db):
+        raise ValueError("Create your password first. Touch ID is a quicker way in, and the password is the backup.")
+    if not device or not device.available():
+        raise ValueError("Touch ID isn't set up on this computer.")
+    mark = device.state()
+    if not mark:
+        raise ValueError("Touch ID can't be used right now. Open the lid of your Mac, then try again.")
+    if not device.prove():
+        raise ValueError("Touch ID wasn't confirmed, so it's still off.")
+    db.set_setting(KEY, {**_rec(db), "touch": mark})
+
+
+def touch_ready(db) -> bool:
+    """May the opening screen offer Touch ID? Not after signing out, and not if the Mac's fingerprints changed since."""
+    r = _rec(db)
+    return bool(device and r.get("hash") and r.get("touch") and not r.get("locked") and hmac.compare_digest(str(r["touch"]), device.state()))
+
+
+def unlock_with_touch(db) -> bool:
+    """Called by the Mac app right after macOS said yes. There is no web address for this on purpose: no page can ask."""
+    if not touch_ready(db):
+        return False
+    db.signed_in = True
+    return True
 
 
 def ask_every_time(db, on: bool) -> None:

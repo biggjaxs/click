@@ -115,7 +115,8 @@ function signInRows(s, acct) {
   return [group(
       row("Password", el("button", { class: "as-btn", text: L.login ? "Change\u2026" : "Create\u2026", onclick: () => { if (!L.login && !acct.email) return toast("Add your email under Profile first, then Save.", 4500); form(); } }),
         L.login ? "You sign in with your email and this password" : "Keeps other people who use this Mac out"),
-      L.login ? row("Ask every time Roxxe opens", toggle(!!L.ask_every_time, async on => { try { await post({ action: "ask", on }); } catch (e) { toast(e.message, 5000); } }), "Off: you stay signed in until you sign out") : null),
+      L.login ? row("Ask every time Roxxe opens", toggle(!!L.ask_every_time, async on => { try { await post({ action: "ask", on }); } catch (e) { toast(e.message, 5000); } }), "Off: you stay signed in until you sign out") : null,
+      L.login && (L.touch_name || L.touch) ? row(`Open with ${L.touch_name || "Touch ID"}`, toggle(!!L.touch, async on => { try { await post({ action: "touch", on }); toast(on ? "Touch ID is on." : "Touch ID is off.", 2600, "check"); } catch (e) { toast(e.message, 5000); openPanel("settings"); } }), "Your password still works any time") : null),
     box,
     group(row("Sign out of this Mac", el("button", { class: "as-btn danger", text: "Sign Out\u2026", onclick: async () => {
       if (!confirm(`Sign out of Roxxe on this Mac?\n\nEverything stays here (your memory, chats and company). ${L.login ? "Use your email and password" : "Type your seat code"} to sign back in.`)) return;

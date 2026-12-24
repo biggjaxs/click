@@ -41,6 +41,12 @@ Type: filesandordirs; Name: "{app}\ai"
 Name: "{userprograms}\Roxxe"; Filename: "{app}\Roxxe.exe"
 Name: "{userdesktop}\Roxxe"; Filename: "{app}\Roxxe.exe"; Tasks: desktop
 
+[Registry]
+; the website's "Set up my Roxxe" button (roxxe://seat/...)
+Root: HKCU; Subkey: "Software\Classes\roxxe"; ValueType: string; ValueData: "URL:Roxxe"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\roxxe"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\roxxe\shell\open\command"; ValueType: string; ValueData: """{app}\Roxxe.exe"" ""%1"""
+
 [Tasks]
 Name: "desktop"; Description: "Put Roxxe on the desktop"
 
