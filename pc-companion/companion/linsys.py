@@ -105,7 +105,10 @@ def search_store(q: str) -> bool:
         if shutil.which(prog):
             _start([prog, *([flag + q] if prog != "plasma-discover" else ["--search", q])])
             return True
-    return False
+    from urllib.parse import quote
+
+    open_url("https://flathub.org/apps/search?q=" + quote(q))  # no software app here: the Linux app site
+    return True
 
 
 def open_mail(url: str) -> None:

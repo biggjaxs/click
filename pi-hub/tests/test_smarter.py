@@ -63,7 +63,8 @@ def test_videos(t, q, new):
 
 
 def test_not_videos():
-    for t in ("play Drake", "play some music", "play this video", "open youtube", "play my video", "watch tv"):
+    for t in ("play Drake", "play some music", "play this video", "open youtube", "open youtube.com", "go to youtube.com", "open youtube in chrome", "show me youtube", "open up youtube please",
+              "open netflix.com and youtube.com", "play my video", "watch tv", "play the training video", "watch our safety video"):
         assert inapp.steps(t) is None, t
 
 
@@ -81,6 +82,7 @@ def test_which_app():
     apps = ["Photo Booth", "Calculator", "Google Chrome", "App Store"]
     for t in ("where is photo booth", "where's photobooth?", "Where can I find the Photo Booth app", "find photo booth", "i can't find photo booth on my mac", "show me where photo booth is"):
         assert inapp.app_named(t, apps) == "Photo Booth", t
+    assert inapp.app_named("show me calculator", apps) is None and inapp.app_named("can you show me the calculator", apps) is None  # that opens it
     assert inapp.app_named("where is my budget", apps) is None and inapp.app_named("where is paris", apps) is None
 
 

@@ -81,6 +81,13 @@ def open_url(url: str) -> None:
 def search_store(q: str) -> bool:
     from urllib.parse import quote
 
+    try:
+        import winreg
+
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, "ms-windows-store"))
+    except OSError:  # no Store on this computer (some work computers): asking for it opens a box that waits for an answer
+        open_url("https://apps.microsoft.com/search?query=" + quote(q))
+        return True
     os.startfile("ms-windows-store://search/?query=" + quote(q))  # type: ignore[attr-defined]  # noqa: S606
     return True
 

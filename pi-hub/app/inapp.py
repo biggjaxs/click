@@ -28,7 +28,7 @@ APPS = {"maps": "Maps", "apple maps": "Maps", "apple music": "Music", "music": "
         "photos": "Photos", "contacts": "Contacts", "reminders": "Reminders", "calendar": "Calendar", "mail": "Mail", "podcasts": "Podcasts"}
 _APP = r"(?P<app>" + "|".join(sorted(APPS, key=len, reverse=True)) + r")(?:\s+app)?"
 
-_VIDEO = re.compile(_LEAD + r"(?:" + _OPEN + r"(?:you\s?tube|yt)(?:\.com)?(?:\s+app)?" + _AND + r")?(?:play|watch|put\s+on|start|show\s+me|click(?:\s+on)?|open)\s+(?:me\s+)?(?P<q>.+?)" + _END, _I)
+_VIDEO = re.compile(_LEAD + r"(?:" + _OPEN + r"(?:you\s?tube|yt)(?:\.com)?(?:\s+app)?" + _AND + r")?(?P<verb>play|watch|put\s+on|start|show\s+me|click(?:\s+on)?|open)\s+(?:me\s+)?(?P<q>.+?)" + _END, _I)
 _YT = re.compile(r"\b(?:on|from|in)\s+(?:you\s?tube|yt)\b|^\W*(?:\w+\s+){0,6}(?:open|go\s+to|go\s+on|launch|pull\s+up|bring\s+up|get\s+on|hop\s+on)(?:\s+up)?\s+(?:you\s?tube|yt)\b", _I)
 _PICK = re.compile(r"^(?:the\s+|a\s+|an\s+|his\s+|her\s+|their\s+|some\s+)?(?:(?P<new>latest|newest|most\s+recent|new|last)|(?P<nth>first|1st|top|second|2nd|third|3rd)|(?:any|random))\b\s*", _I)
 _NTH = {"second": 1, "2nd": 1, "third": 2, "3rd": 2}
@@ -47,9 +47,13 @@ def video(text: str) -> dict | None:
         return None
     q = _clean(m.group("q"))
     on_yt = bool(_YT.search(t))
+    if re.match(r"^(?:the\s+)?(?:you\s?tube|yt)\b", q, _I) or re.search(r"\.(?:com|org|net|io|tv)\b", q, _I):
+        return None  # "open youtube.com", "open YouTube in Chrome": the site itself, never a video
+    if not re.match(r"play|watch|put", m.group("verb"), _I) and not re.search(r"\bvid(?:eo)?s?\b", q, _I):
+        return None  # "open settings on YouTube"
     if not on_yt and not re.search(r"\bvid(?:eo)?s?\b", q, _I):
         return None  # "play Drake": music
-    if re.search(r"\b(?:this|that|the|my)\s+video\b|\bvideo\s+(?:i|we|from\s+my|in\s+my|file)\b|\b(?:it|this|that)$|\bmy\b|\bhow\s+to\b", q, _I) and not on_yt \
+    if re.search(r"\b(?:this|that|the|my)\s+video\b|\bvideo\s+(?:i|we|from\s+my|in\s+my|file)\b|\b(?:it|this|that)$|\bmy\b|\bhow\s+to\b|\b(?:the|our)\s+(?:\w+\s+)?(?:training|safety|onboarding|welcome|company)\b", q, _I) and not on_yt \
             or re.fullmatch(r"(?:it|this|that|something|(?:a|the|some)?\s*videos?|you\s?tube|yt)", q, _I):
         return None
     p = _PICK.match(q)
@@ -124,9 +128,14 @@ async def first_video(v: dict) -> dict | None:
 
 
 # ---- which app ---------------------------------------------------------------------------------------------------------
-_WHERE = re.compile(r"^\W*(?:(?:hey|ok|okay|roxxe|please)[,\s]+)*(?:where(?:'?s|\s+is|\s+are|\s+can\s+i\s+find|\s+do\s+i\s+find|\s+did)|(?:show|tell)\s+me\s+where|(?:can|could)\s+you\s+(?:find|show\s+me|locate)|"
-                    r"find|locate|show\s+me|how\s+do\s+i\s+(?:find|get\s+to)|i\s+can'?t\s+find|do\s+i\s+have)\s+(?:the\s+|my\s+|a\s+|an\s+)?(?P<x>[\w .&+'-]{2,40}?)"
+_WHERE = re.compile(r"^\W*(?:(?:hey|ok|okay|roxxe|please)[,\s]+)*(?:where(?:'?s|\s+is|\s+are|\s+can\s+i\s+find|\s+do\s+i\s+find|\s+did)|(?:show|tell)\s+me\s+where|(?:can|could)\s+you\s+(?:find|locate|show\s+me\s+where)|"
+                    r"find|locate|how\s+do\s+i\s+(?:find|get\s+to)|i\s+can'?t\s+find|do\s+i\s+have)\s+(?:the\s+|my\s+|a\s+|an\s+)?(?P<x>[\w .&+'-]{2,40}?)"
                     r"(?:\s+(?:is|at|located|go))?(?:\s+(?:on|in)\s+(?:my|this|the)\s+(?:mac|computer|pc|laptop|dock|screen))?(?:\s+(?P<app>app|application|program))?(?:\s+(?:is|at|located))?\s*[?.!]*$", _I)
+
+
+# apps that come with the computer but aren't always in its list (Notepad is a "Store app" on Windows 11)
+_BUILT_IN = {"win": ["Notepad", "Calculator", "Paint", "Photos", "Camera", "Settings", "File Explorer", "Snipping Tool", "Microsoft Store", "Microsoft Edge", "Clock", "Task Manager"],
+             "linux": ["Text Editor", "Files", "Calculator", "Terminal", "Settings", "Software"]}
 
 
 def app_named(text: str, installed: list[str]) -> str | None:
@@ -138,7 +147,8 @@ def app_named(text: str, installed: list[str]) -> str | None:
     want = key(re.sub(r"\s+(?:app|application|program)$", "", m.group("x").strip(), flags=_I))
     if len(want) < 3:
         return None
-    for a in installed or []:
+    more = _BUILT_IN["win"] if winfix.WINDOWS else _BUILT_IN["linux"] if winfix.LINUX else []
+    for a in [*(installed or []), *more]:
         if key(a) == want:
             return a
     return None

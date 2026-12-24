@@ -28,7 +28,7 @@ ASK = [("hi", r"\w"), ("hi roxxe how are you", r"\w"), ("what is the capital of 
        ("write a short email to a customer saying their order is two days late", r"order|late|delay|draft"),
        ("remember that my dog is called Biscuit", r"Biscuit|remember"), ("what is my dog's name?", "Biscuit"),
        ("set the volume to 30", r"30|volume|sound"), ("what are my reminders", r"Sam"), ("what is on my screen?", r"\w"), ("make a note that says buy milk", r"note|milk"),
-       ("take a screenshot", r"screen|saved|picture"), ("open youtube.com", r"open|YouTube"),
+       ("take a screenshot", r"screen|saved|picture"), ("open youtube.com", r"(?i)open (?:www\.)?youtube"),
        ("open youtube and play the first mrbeast video", r"(?i)play .+ on YouTube"), ("where is notepad" if WIN else "where is the text editor", r"(?i)start menu|list of apps|pointing"),
        ("open the app store and search for youtube", r"(?i)search (?:the )?(?:Microsoft|Software).+youtube|couldn't find this computer's app store"),
        ("how old am i", r"don't know"), ("tell me about myself", r"Biscuit"), ("turn on dark mode", r"dark"),

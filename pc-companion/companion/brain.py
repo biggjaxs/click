@@ -356,9 +356,16 @@ class Brain:
 
     def _send_inventory(self) -> None:
         try:
-            from .skills import installed_apps
+            if sys.platform == "darwin":
+                from .skills import installed_apps
 
-            apps = sorted({p.rsplit("/", 1)[-1].removesuffix(".app") for p in installed_apps().values()})
+                apps = sorted({p.rsplit("/", 1)[-1].removesuffix(".app") for p in installed_apps().values()})
+            else:  # the Start menu, or Linux's list of apps
+                if sys.platform == "win32":
+                    from .winsys import installed_apps
+                else:
+                    from .linsys import installed_apps
+                apps = sorted({" ".join(w[:1].upper() + w[1:] for w in n.split()) for n in installed_apps()})
             self.app.server.send_event_threadsafe("system", "inventory", {"apps": apps[:400], "mac": this_mac()})
         except Exception:  # noqa: BLE001
             pass
