@@ -1,7 +1,7 @@
 """First-launch welcome: a short, calm setup, one thing per screen.
 
 1. Welcome           (animated orb)
-2. Your seat code    (Roxxe for Business: the code from the Roxxe website decides manager or employee; required)
+2. How you start     (a manager types an early access code; everyone else opens their manager's invite; required)
 3. Permissions       (Mac only; buttons open the right settings)
 4. Getting ready     (downloads with progress; runs in the background from the first page)
 5. You're ready      (how to use it) -> the orb and chat appear
@@ -183,10 +183,10 @@ class Onboarding(QWidget):
     show_cursor = Signal()  # kept for older callers; the welcome no longer flies the cursor around the screen
     _seat_result = Signal(object)  # from the checking thread back to the window
 
-    CODE = 1  # the seat code page
+    CODE = 1  # the page with the early access code, or the invite
 
     def __init__(self, accent: str, setup_view, permission_rows_fn, hub_url_fn=None,
-                 quit_fn=None, remove_fn=None, removes_data: bool = True):
+                 quit_fn=None, remove_fn=None, removes_data: bool = True, invite_fn=None):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Window)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowTitle("Welcome to Roxxe")
@@ -196,6 +196,8 @@ class Onboarding(QWidget):
         self.setup_done = False
         self.seat_done = hub_url_fn is None  # no hub to ask (older callers, tests): no code step
         self.seat: dict | None = None
+        self.invited = False  # False: a manager with an early access code; True: someone with an invite
+        self.invite_fn, self._invite_seen = invite_fn, ""
         self.who: dict = {}
         self._seat_result.connect(self._on_seat_result)
         self.setFixedSize(580, 620)
@@ -244,9 +246,15 @@ class Onboarding(QWidget):
                     ("\u2302", "#0a84ff", "Private by design", winfix.say("Its AI runs on this Mac. Nothing you type is sent to an AI company."))):
             feats.addWidget(feature_row(*row))
         p1.layout().insertLayout(p1.layout().count() - 1, feats)
-        # 2 seat code
-        self.p2 = self._page("Enter your seat code", "From the Roxxe website, or from your manager. It starts with RXM "
-                             "(manager) or RXE (employee).", center=True, icon=("\u2318", "#ff9f0a"))
+        # 2 how you start
+        self.p2 = self._page("Set up your company", " ", center=True, icon=("\u2318", "#ff9f0a"))
+        self.early = QLineEdit()
+        self.early.setPlaceholderText("Early access code")
+        self.early.setMaxLength(60)
+        self.early.setMinimumHeight(46)
+        self.early.setStyleSheet(FIELD % (accent, accent))
+        self.early.textEdited.connect(lambda _t: self._update_buttons())
+        self.early.returnPressed.connect(self._next)
         self.code = QLineEdit()
         self.code.setPlaceholderText("RXM-XXXX-XXXX-XXXX")
         self.code.setMinimumHeight(56)
@@ -272,16 +280,24 @@ class Onboarding(QWidget):
         self.role.setMinimumHeight(46)
         self.role.setStyleSheet(FIELD % (accent, accent))
         self.role.hide()
-        self.code_msg = QLabel("Roxxe checks your code right here on this computer.")
+        self.code_msg = QLabel("")
         self.code_msg.setWordWrap(True)
         self.code_msg.setAlignment(Qt.AlignHCenter)
         self.pill.setAlignment(Qt.AlignHCenter)
         self.code_msg.setStyleSheet("color: rgba(244,244,245,0.45); font-size: 12.5px;")
         lay2 = self.p2.layout()
         at = lay2.count() - 1  # before the stretch
-        for w in (self.code, self.pill, self.company, self.name, self.role, self.code_msg):
+        for w in (self.early, self.code, self.pill, self.company, self.name, self.role, self.code_msg):
             lay2.insertWidget(at, w)
             at += 1
+        self.other = _button("", False, accent)
+        self.other.clicked.connect(lambda: self._start_as(not self.invited))
+        lay2.insertWidget(at, self.other, 0, Qt.AlignHCenter)
+        self._start_as(False)
+        if invite_fn is not None:
+            self._invite_timer = QTimer(self)
+            self._invite_timer.timeout.connect(self._look_for_invite)
+            self._invite_timer.start(1200)
         # 3 permissions
         self.p3 = self._page("A few permissions", "So Roxxe can see your screen when you ask and point things out. "
                              "Turn Roxxe on in each list, then come back here.", center=True, icon=("\u25C9", "#0a84ff"))
@@ -363,7 +379,7 @@ class Onboarding(QWidget):
         return w
 
     def _fill_tips(self):
-        mgr = (self.seat or {}).get("seat") == "manager"
+        mgr = self._leads()
         first = (self.who.get("your_name") or "").split(" ")[0]
         if first:
             self.p5.title.setText(f"You're all set, {first}")
@@ -375,7 +391,10 @@ class Onboarding(QWidget):
             rows = []
         elif mgr:
             rows = [("1", "#5e5ce6", "Teach Roxxe your company", "The full chat opens on a short checklist: your website, your rules, your team."),
-                    ("2", "#34c759", "Give your team their codes", "One employee code per person. They type it when Roxxe starts.")]
+                    ("2", "#34c759", "Invite your team", "Press Invite people in the Control Center and send each person their link.")]
+        elif (self.seat or {}).get("seat") == "manager":
+            rows = [("1", "#5e5ce6", "Ask about your company", "Roxxe knows what your company taught it, and says where each answer came from."),
+                    ("2", "#34c759", "Invite people", "Open Training and press Invite people to add someone to the team.")]
         else:
             rows = [("1", "#34c759", "Start your training", "Say \u201cstart my training\u201d. A few minutes a part, with two quick questions."),
                     ("2", "#5e5ce6", "Ask about your company", "Roxxe knows what your manager taught it, and says where each answer came from.")]
@@ -424,6 +443,64 @@ class Onboarding(QWidget):
         except Exception:  # noqa: BLE001
             return r.status_code, {}
 
+    def _leads(self) -> bool:
+        """The manager who starts the company (an invited manager joins the team instead)."""
+        return (self.seat or {}).get("seat") == "manager" and not (self.seat or {}).get("member")
+
+    def _start_as(self, invited: bool):
+        self.invited, self.seat = invited, None
+        self.p2.title.setText("Join your team" if invited else "Set up your company")
+        self.p2.body.setText("Open the invite link from your manager and this fills itself in. Or paste the code from it here."
+                             if invited else "Type the early access code you got from Roxxe. You'll invite your team next.")
+        self.other.setText("I run the team" if invited else "I was invited")
+        self.code.setVisible(invited)
+        self.early.setVisible(not invited)
+        self.company.setVisible(not invited)
+        self.name.setVisible(not invited)
+        self.pill.hide()
+        self.role.hide()
+        self.code_msg.setStyleSheet("color: rgba(244,244,245,0.45); font-size: 12.5px;")
+        self.code_msg.setText("Your chats and files never leave this computer.")
+        if self.stack.currentIndex() == self.CODE:
+            (self.code if invited else self.early).setFocus()
+            self._update_buttons()
+
+    def _look_for_invite(self):
+        """The invite link was opened: go to its page with the code filled in and check it. Joining is still a press."""
+        if self.seat_done:
+            self._invite_timer.stop()
+            return
+        code = self.invite_fn() or ""
+        busy = self.stack.currentIndex() == self.CODE and self.next.text().endswith("\u2026")
+        if not code or code == self._invite_seen or busy or self.stack.currentWidget() is self.p_leave:
+            return
+        self._invite_seen = code
+        if self.stack.currentIndex() != self.CODE:
+            self._go(self.CODE)
+        self._start_as(True)
+        self.code.setText(format_seat(code))
+        self._check_code()
+
+    def _start_early(self):
+        for box, what in ((self.early, "Type your early access code first."), (self.company, "Type your company's name first."),
+                          (self.name, "Type your name first.")):
+            if not box.text().strip():
+                self._say(what, error=True)
+                box.setFocus()
+                return
+        self.next.setEnabled(False)
+        self.next.setText("Setting up\u2026")
+        body = {"early_code": self.early.text().strip(), "company_name": self.company.text().strip(), "your_name": self.name.text().strip()}
+
+        def work():
+            try:
+                status, data = self._post("/api/company/early", body)
+                self._seat_result.emit({"done": data, "early": True} if status == 200 else
+                                       {"error": data.get("detail") or "That didn't work. Try again."})
+            except Exception:  # noqa: BLE001
+                self._seat_result.emit({"error": "Roxxe is still starting. Try again in a few seconds."})
+        threading.Thread(target=work, daemon=True, name="roxxe-early").start()
+
     def _already_seated(self):
         """Set up before (Roxxe reinstalled, or the company was set up in the chat): no code step."""
         import httpx
@@ -442,7 +519,8 @@ class Onboarding(QWidget):
             time.sleep(1)
 
     def _code_typed(self, text: str):
-        f = format_seat(text)
+        m = re.search(r"RX[ME](?:-?[A-Z0-9]{4}){3}", text, re.I)  # a whole invite link was pasted
+        f = format_seat(m.group(0) if m else text)
         if f != text:
             self.code.setText(f)
         if self.seat and f != self.seat.get("code"):  # changed the code after it was checked: check again
@@ -450,7 +528,7 @@ class Onboarding(QWidget):
             for w in (self.pill, self.company, self.name, self.role):
                 w.hide()
         self.code_msg.setStyleSheet("color: rgba(244,244,245,0.45); font-size: 12.5px;")
-        self.code_msg.setText("Roxxe checks your code right here on this computer.")
+        self.code_msg.setText("Your chats and files never leave this computer.")
         self._update_buttons()
 
     def _check_code(self):
@@ -500,7 +578,8 @@ class Onboarding(QWidget):
             self.seat_done = True
             self.who = r["already"]
             role = self.who.get("role")
-            self.seat = {"seat": "manager" if role == "owner" else "employee"} if role else None
+            self.seat = {"seat": "manager" if role == "owner" or self.who.get("seat") == "manager" else "employee",
+                         "member": role != "owner"} if role else None
             self._fill_tips()
             if self.stack.currentIndex() == self.CODE:
                 self._go(self.CODE + 1)
@@ -509,28 +588,35 @@ class Onboarding(QWidget):
             self._shake()
         elif "check" in r:
             self.seat = r["check"]
-            mgr = self.seat["seat"] == "manager"
+            mgr, lead = self._leads(), self.seat["seat"] == "manager"
             if self.seat.get("known_name"):  # this Roxxe was set up before: keep everything, ask nothing
                 self.name.setText(self.seat["known_name"])
                 self._activate()
                 return
-            color = self.accent if mgr else "#4ade80"
-            self.pill.setText(f"<span style='color:{color}; font-weight:600'>\u25cf  {'Manager' if mgr else 'Employee'} seat</span>")
+            color = self.accent if lead else "#4ade80"
+            if not mgr and self.seat.get("company"):
+                self.p2.title.setText(f"Join {self.seat['company']}")
+            self.p2.body.setText("")
+            self.other.hide()
+            self.name.setText(self.seat.get("name") or self.name.text())
+            self.pill.setText(f"<span style='color:{color}; font-weight:600'>\u25cf  {'Manager' if lead else 'Employee'}</span>")
             self.pill.setStyleSheet("font-size: 13.5px;")
             self.pill.show()
             self.company.setVisible(mgr)
             self.name.show()
             self.role.clear()
-            if not mgr:
+            if not lead:
                 self.role.addItems([x for x in self.seat.get("roles", []) if x != "Owner or manager"])
                 self.role.show()
             self._say("You'll run Roxxe for your company: the team, the Company Brain and the Control Center." if mgr
-                      else "Your manager sees your training progress, never your chats or files.")
+                      else "You'll be on the team as a manager, and you can invite people too. Nobody sees your chats or files." if lead else "Your manager sees your training progress, never your chats or files.")
             self._fade_in(self.pill)
             self._fade_in(self.name)
             (self.company if mgr else self.name).setFocus()
         elif "done" in r:
             self.who = r["done"]
+            if r.get("early"):
+                self.seat = {"seat": "manager", "member": False}
             self.seat_done = True
             self._fill_tips()
             self._go(self.CODE + 1)
@@ -590,7 +676,7 @@ class Onboarding(QWidget):
             slide.start()
             self._anims = (fade, slide)
         if i == self.CODE:
-            QTimer.singleShot(80, self.code.setFocus)
+            QTimer.singleShot(80, (self.code if self.invited else self.early).setFocus)
         if i == 2:
             self._fill_permissions()
         self.bar.set_value((i + 1) / self.pages)
@@ -602,10 +688,13 @@ class Onboarding(QWidget):
         self.skip.setVisible(i not in (self.CODE, self.pages - 1))
         if i == self.CODE:
             if self.seat:
-                mgr = self.seat.get("seat") == "manager"
-                self.next.setText("Set up Roxxe" if mgr else "Join my team")
+                self.next.setText("Set up Roxxe" if self._leads() else "Join my team")
                 self.next.setEnabled(True)
+            elif not self.invited:
+                self.next.setText("Set up my company")
+                self.next.setEnabled(bool(self.early.text().strip()))
             else:
+                self.other.show()
                 self.next.setText("Continue")
                 self.next.setEnabled(len(re.sub(r"[^A-Z0-9]", "", self.code.text())) == 15)
             return
@@ -627,7 +716,7 @@ class Onboarding(QWidget):
         if i == self.CODE and not self.seat_done:
             if not self.next.isEnabled():
                 return
-            self._activate() if self.seat else self._check_code()
+            self._activate() if self.seat else self._check_code() if self.invited else self._start_early()
             return
         if i == self.pages - 1:
             self.close()

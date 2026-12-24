@@ -4,6 +4,26 @@ Written after v1.26 (build-53), updated for v1.35. Each item says what's wrong, 
 The test benches in `tools/evals/` (see the bottom) measure most of these with the real AI models.
 
 
+## Dec 24, later: managers invite people, and Roxxe knows each computer's screen (on the MacBook only, not uploaded yet)
+
+- **Starting.** First screen (setup window and chat): "I run the team" (early access code + company + name) or "I was invited".
+  `team.start_early` -> website `/api/invite` action "start", which makes the company and its manager code.
+- **Inviting.** Control Center > Invite people (also My Company and the getting-started card): name, Employee or Manager, then a link to
+  copy or an email draft. The link is `<site>/join/#CODE`; its button opens Roxxe, which checks the code by itself; the person presses
+  Join. Unused invites are listed and can be canceled. Companies from the old codes page type the early access code once.
+- Invited managers join the first manager's team as members who can invite. Rules, training and the Control Center stay on the first
+  manager's Roxxe: two Roxxes running one team would clash.
+- Joining needs the first manager's Roxxe to be open, on the same Wi-Fi or with Remote employees on.
+- **Payments: not connected.** Seats made this way are marked `invited` on the website for monthly billing later.
+- **Website:** seat picker and buying form removed. Only on the free preview; roxxe.online still has the old pages. Until it's published,
+  Roxxe asks the preview's address when roxxe.online doesn't know invites (`team.PREVIEW`; remove it after publishing).
+  The downloads there are still older builds that ask for a seat code: publish the site together with the next four builds.
+- **Each computer's own screen** (`computer.py`, `places.py`, `whereis.py`, `pcmap.py`, `atspi.py`): where Start, the trash, Wi-Fi, settings
+  pages and browser buttons are on Windows 10/11, six Linux desktops and Mac, for Safari, Chrome, Edge, Firefox and Brave; shortcuts are
+  translated per system.
+- Not checked: any of the screen work on a real Windows or Linux screen; an invite made with the real early access code; the invite link
+  opening Roxxe on Windows and Linux. On Linux with Wayland, apps can't press keys or list windows.
+
 ## Dec 24: neat pages and easier sign-in (on the MacBook only, not uploaded yet)
 
 - Side menu in groups (Company, Tools, More); one drop-down style on every page; Memory, Company Brain, Connected apps, AI tools,

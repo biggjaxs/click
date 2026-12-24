@@ -1512,6 +1512,7 @@ async function renderAcademy(content) {
       el("span", { class: "tick", text: st.done ? "\u2713" : "" }), el("div", {}, el("b", { text: st.title }),
         st.note ? el("div", { class: "help", text: st.note }) : null,
         st.key === "owner" && !st.done && action ? el("button", { class: "btn", text: action[0], onclick: () => sendNow(action[1]) }) : null,
+        st.key === "invite" && c.can_invite ? el("button", { class: "btn", text: "Invite people", onclick: () => invitePerson(() => openPanel("academy")) }) : null,
         st.key === "invite" && !c.seat ? el("div", { class: "code-box small", text: c.join_code }) : null))));
     const road = el("div", { class: "home-card journey-card" + (j.certified ? " certified" : "") },
       el("h3", { text: j.certified ? `${c.company_name} is an AI-Certified Business` : `${c.company_name}: your road to AI-Certified Business` }),
@@ -1533,7 +1534,8 @@ async function renderAcademy(content) {
     c.last_error ? el("p", { class: "help warn", text: c.last_error }) : null,
     c.joined ? el("div", { class: "row" },
       el("button", { class: "btn", text: "Message my manager", onclick: () => { hubSel = "dm:owner"; openPanel("team"); } }),
-      el("button", { class: "btn", text: "Ask the team (#help)", onclick: () => { hubSel = "ch:help"; openPanel("team"); } })) : joinRetry());
+      el("button", { class: "btn", text: "Ask the team (#help)", onclick: () => { hubSel = "ch:help"; openPanel("team"); } }),
+      c.can_invite ? el("button", { class: "btn primary", text: "Invite people", onclick: () => invitePerson(() => openPanel("academy")) }) : null) : joinRetry());
   if (kit) { const k = kitCards(kit); content.replaceChildren(el("div", { class: "home-grid" }, licenseCard, team), k.toolkit, folds("You and Roxxe", k.weekCard, k.learnedCard, coachCard(co))); }
   else content.replaceChildren(el("div", { class: "home-grid" }, licenseCard, toolkit, team));
 }
@@ -1545,6 +1547,65 @@ function joinRetry() {
     out.textContent = "Looking for your company's Roxxe\u2026";
     const r = await api("/api/company/join", { method: "POST", body: { address: addr.value.trim() } });
     out.textContent = r.message; if (r.ok) openPanel("academy"); } })), out);
+}
+
+const copyBtn = (text, label = "Copy", said = "Copied") => el("button", { class: "btn", type: "button", text: label, onclick: async (ev) => {
+  const b = ev.currentTarget; try { await navigator.clipboard.writeText(text); b.textContent = said; setTimeout(() => { b.textContent = label; }, 1800); } catch { toast("Select it and copy it.", 3000); } } });
+
+// Invite one person: their name, employee or manager, then a link that opens Roxxe and connects them.
+function invitePerson(done = () => {}) {
+  const box = el("dialog", { class: "ask-box invite-box", "aria-label": "Invite someone" });
+  const close = () => { box.close(); box.remove(); done(); };
+  const name = el("input", { class: "input", placeholder: "Their name", maxlength: "60", autocomplete: "off", "aria-label": "Their name" });
+  const early = el("input", { class: "input", placeholder: "Early access code", maxlength: "60", autocomplete: "off", spellcheck: "false", "aria-label": "Early access code" });
+  const out = el("p", { class: "seat-err" }), go = el("button", { class: "btn primary", type: "button", text: "Make the invite" });
+  const askEarly = el("div", { class: "hidden" }, el("p", { class: "help", text: "Type your early access code once to start inviting people." }), early);
+  let seat = "employee";
+  const kinds = [["employee", "Employee", "Their own Roxxe and your training."], ["manager", "Manager", "Their own Roxxe, and they can invite people too."]].map(([k, t, sub]) =>
+    el("button", { class: "ask-choice", type: "button", role: "radio", "data-k": k, onclick: () => { seat = k; mark(); } }, el("b", { text: t }), el("span", { text: sub })));
+  const mark = () => kinds.forEach(b => { b.classList.toggle("on", b.dataset.k === seat); b.setAttribute("aria-checked", String(b.dataset.k === seat)); });
+  const form = () => {
+    mark(); name.value = ""; out.textContent = ""; go.disabled = false; go.textContent = "Make the invite";
+    box.replaceChildren(el("h3", { text: "Invite someone" }), name, el("div", { class: "invite-kinds", role: "radiogroup", "aria-label": "What they are" }, ...kinds), askEarly, out,
+      el("div", { class: "ask-row" }, el("button", { class: "btn", type: "button", text: "Cancel", onclick: close }), go));
+    setTimeout(() => name.focus(), 40);
+  };
+  const make = async () => {
+    if (go.disabled) return;
+    if (!name.value.trim()) { out.textContent = "Type their name first."; name.focus(); return; }
+    go.disabled = true; go.textContent = "Making it\u2026"; out.textContent = "";
+    try {
+      const r = await api("/api/invites", { method: "POST", body: { action: "invite", seat, name: name.value.trim(), early_code: early.value.trim() } });
+      if (r.need_early) { askEarly.classList.remove("hidden"); out.textContent = r.message || ""; early.focus(); go.disabled = false; go.textContent = "Make the invite"; return; }
+      ready(r.invite, r.owner);
+    } catch (e) { out.textContent = e.message; go.disabled = false; go.textContent = "Make the invite"; }
+  };
+  const ready = async (x, owner) => {
+    const rem = owner ? await api("/api/team/remote").catch(() => null) : null, first = x.name.split(/\s+/)[0];
+    const away = rem && !rem.on ? el("div", { class: "invite-away" }, el("p", { class: "help", text: `Does ${first} work outside your office? Turn on Remote employees so their Roxxe can reach yours.` }),
+      el("button", { class: "btn", type: "button", text: "Turn on", onclick: async () => { try { await api("/api/team/remote", { method: "POST", body: { on: true } }); away.replaceChildren(el("p", { class: "help", text: "Remote employees is on." })); } catch (e) { toast(e.message, 5000); } } })) : null;
+    box.replaceChildren(el("h3", { text: `${first}'s invite is ready` }), el("p", { text: `Send ${first} this link. It shows them how to get Roxxe, then opens it and connects them to your team.` }),
+      el("div", { class: "invite-link", text: x.link }),
+      el("div", { class: "row" }, copyBtn(x.link, "Copy the link"), el("button", { class: "btn", type: "button", text: "Write the email", onclick: async (ev) => {
+        const b = ev.currentTarget; b.disabled = true;
+        try { toast((await api("/api/invites", { method: "POST", body: { action: "email", code: x.code } })).message, 5000, "check"); } catch (e) { toast(e.message, 6000); } b.disabled = false; } })),
+      el("p", { class: "help", text: "It works for one person on one computer. Keep your Roxxe open while they join." }), away,
+      el("div", { class: "ask-row" }, el("button", { class: "btn", type: "button", text: "Invite another", onclick: form }), el("button", { class: "btn primary", type: "button", text: "Done", onclick: close })));
+  };
+  go.onclick = make;
+  [name, early].forEach(i => { i.onkeydown = (e) => { if (e.key === "Enter") make(); }; });
+  box.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  form(); document.body.append(box); box.showModal();
+}
+
+// The invites nobody has used yet, each with Copy and Cancel
+function inviteList(list, done) {
+  return el("div", { class: "invite-list" }, ...list.map(x => el("div", { class: "new-seat" },
+    el("div", { class: "grow" }, el("b", { text: x.name }), el("div", { class: "help", text: `${x.seat === "manager" ? "Manager" : "Employee"} \u00b7 invited ${ago(x.at)}` })),
+    copyBtn(x.link, "Copy the link"),
+    el("button", { class: "link-btn", type: "button", text: "Cancel", onclick: async () => {
+      if (!confirm(`Cancel ${x.name}'s invite? The link stops working.`)) return;
+      try { toast((await api("/api/invites", { method: "POST", body: { action: "cancel", code: x.code } })).message, 4000, "check"); done(); } catch (e) { toast(e.message, 6000); } } }))));
 }
 
 // Someone left: remove them, and delete their seat or keep it for the next person.
@@ -1573,58 +1634,98 @@ function removePerson(p, done) {
 }
 
 function renderSetup(content, c) {
-  // Roxxe for Business starts with the seat code from the Roxxe website. The code decides manager or employee.
+  // A new manager starts with an early access code; everyone else opens their manager's invite, which fills the code in.
   const fmt = (v) => { const n = v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15); return [n.slice(0, 3), ...(n.slice(3).match(/.{1,4}/g) || [])].filter(Boolean).join("-"); };
   const dots = (i) => i < 0 ? null : el("div", { class: "seat-dots" }, ...[0, 1, 2].map(k => el("i", { class: k === i ? "on" : k < i ? "done" : "" })));
   const shell = (i, ...kids) => { const card = el("div", { class: "seat-card" }, dots(i), ...kids); content.replaceChildren(el("div", { class: "seat-wrap" }, card)); return card; };
 
-  const stepCode = () => {
-    const out = el("p", { class: "seat-err", text: c.seat_closed ? "Your manager closed this seat. Ask them for a new code to keep using Roxxe." : "" });
-    const code = el("input", { class: "seat-code", placeholder: "RXM-XXXX-XXXX-XXXX", maxlength: "18", spellcheck: "false", autocomplete: "off", "aria-label": "Seat code" });
-    const go = el("button", { class: "btn primary seat-go", text: "Sign In", disabled: true }), tip = el("div", { class: "seat-tip" });
-    code.oninput = () => { const at = code.selectionStart === code.value.length; code.value = fmt(code.value); if (at) code.selectionStart = code.selectionEnd = code.value.length;
-      go.disabled = code.value.replace(/-/g, "").length < 15; out.textContent = ""; };
-    const check = async () => {
-      if (go.disabled) return;
-      go.disabled = true; go.textContent = "Checking\u2026"; out.textContent = "";
-      try { const seat = await api("/api/company/check", { method: "POST", body: { code: code.value } }); stepName(seat); }
-      catch (e) { out.textContent = e.message; go.disabled = false; go.textContent = "Sign In"; code.classList.remove("shake"); void code.offsetWidth; code.classList.add("shake"); }
-    };
-    code.onkeydown = (e) => { if (e.key === "Enter") check(); };
-    go.onclick = check;
-    shell(0, el("div", { class: "seat-mark brand" }, el("span", { class: "seat-orb" })),
-      el("h2", { text: "Sign in to Roxxe" }),
-      el("p", { class: "help", text: c.role ? `Type your seat code. Everything you've set up for ${c.company_name || "your company"} is still here.`
-        : "Type the seat code from the Roxxe website, or the one your manager gave you. RXM is a manager seat, RXE an employee seat." }),
-      code, tip, go, out,
-      el("p", { class: "seat-fine", text: "Your code is checked with roxxe.online. Your chats and files never leave this computer." }));
-    setTimeout(() => code.focus(), 60);
-    // the website's "Set up my Roxxe" button fills the code in; a copied code is one click. You still press Sign In.
+  const pasted = (text) => (/RX[ME](?:-?[A-Z0-9]{4}){3}/i.exec(text || "") || [""])[0];  // a code, or a whole invite link
+  const watchLink = (node, use) => {  // an invite that was opened (or a code that was just copied) while this screen shows
     let seen = "", up = false;
     const look = async () => {
-      if (!code.isConnected) { if (up) clearInterval(timer); return; }  // (it's drawn a moment before it's on the page)
+      if (!node.isConnected) { if (up) clearInterval(timer); return; }  // (it's drawn a moment before it's on the page)
       up = true;
       const o = await api("/api/company/offered").catch(() => null);
-      if (!o || !o.code || o.code === seen || !code.isConnected) return;
-      seen = o.code;
-      const fill = () => { code.value = fmt(o.code); code.oninput(); go.focus(); };
-      if (o.how === "link") { fill(); tip.replaceChildren("Your code is filled in. If you got it from roxxe.online or your manager, press Sign In."); }
-      else if (!code.value) tip.replaceChildren(el("button", { class: "btn", type: "button", text: "Use the code you copied", onclick: () => { fill(); tip.replaceChildren(); } }));
+      if (!o || !o.code || o.code === seen || !node.isConnected) return;
+      seen = o.code; use(o);
     };
     const timer = setInterval(look, 1500); setTimeout(look, 200);
   };
 
+  const stepStart = () => {
+    const pick = (title, sub, go) => el("button", { class: "ask-choice", type: "button", onclick: go }, el("b", { text: title }), el("span", { text: sub }));
+    const card = shell(0, el("div", { class: "seat-mark brand" }, el("span", { class: "seat-orb" })),
+      el("h2", { text: "Welcome to Roxxe" }), el("p", { class: "help", text: "How are you starting?" }),
+      pick("I run the team", "Set up your company with your early access code.", stepEarly),
+      pick("I was invited", "Join your team with the invite from your manager.", () => stepCode()),
+      c.seat_closed ? el("p", { class: "seat-err", text: "Your manager closed your seat. Ask them for a new invite to keep using Roxxe." }) : null,
+      el("p", { class: "seat-fine", text: "Your chats and files never leave this computer." }));
+    watchLink(card, (o) => { if (o.how === "link") stepCode(o.code); });
+  };
+
+  const stepEarly = () => {
+    const out = el("p", { class: "seat-err" });
+    const early = el("input", { class: "input", placeholder: "Early access code", maxlength: "60", autocomplete: "off", spellcheck: "false", "aria-label": "Early access code" });
+    const company = el("input", { class: "input", placeholder: "Your company's name", maxlength: "60", autocomplete: "organization", "aria-label": "Your company's name" });
+    const name = el("input", { class: "input", placeholder: "Your name", maxlength: "60", autocomplete: "name", "aria-label": "Your name" });
+    const go = el("button", { class: "btn primary seat-go", text: "Set up my company" });
+    const card = shell(0, el("div", { class: "seat-pill mgr" }, icon("team"), el("span", { text: "Manager" })),
+      el("h2", { text: "Set up your company" }),
+      el("p", { class: "help", text: "Type the early access code you got from Roxxe. You'll invite your team next." }),
+      early, company, name, go, out, el("button", { class: "link-btn", text: "Back", onclick: stepStart }));
+    watchLink(card, (o) => { if (o.how === "link") stepCode(o.code); });
+    run(go, out, [early, company, name], "Setting up\u2026", async () => {
+      if (!early.value.trim()) { early.focus(); throw new Error("Type your early access code first."); }
+      if (!company.value.trim()) { company.focus(); throw new Error("Type your company's name first."); }
+      if (!name.value.trim()) { name.focus(); throw new Error("Type your name first."); }
+      const r = await api("/api/company/early", { method: "POST", body: { early_code: early.value.trim(), company_name: company.value.trim(), your_name: name.value.trim() } });
+      stepLogin(() => stepDone(r, true), false); });
+  };
+
+  const stepCode = (from = "") => {
+    const out = el("p", { class: "seat-err", text: c.seat_closed ? "Your manager closed this seat. Ask them for a new code to keep using Roxxe." : "" });
+    const code = el("input", { class: "seat-code", placeholder: "RXM-XXXX-XXXX-XXXX", maxlength: "18", spellcheck: "false", autocomplete: "off", "aria-label": "Invite code" });
+    const word = c.role ? "Sign In" : "Continue";
+    const go = el("button", { class: "btn primary seat-go", text: word, disabled: true }), tip = el("div", { class: "seat-tip" });
+    code.oninput = () => { const at = code.selectionStart === code.value.length; code.value = fmt(code.value); if (at) code.selectionStart = code.selectionEnd = code.value.length;
+      go.disabled = code.value.replace(/-/g, "").length < 15; out.textContent = ""; };
+    code.onpaste = (e) => { const t = pasted(e.clipboardData?.getData("text")); if (t) { e.preventDefault(); code.value = fmt(t); code.oninput(); } };
+    const check = async () => {
+      if (go.disabled) return;
+      go.disabled = true; go.textContent = "Checking\u2026"; out.textContent = "";
+      try { const seat = await api("/api/company/check", { method: "POST", body: { code: code.value } }); stepName(seat); }
+      catch (e) { out.textContent = e.message; go.disabled = false; go.textContent = word; code.classList.remove("shake"); void code.offsetWidth; code.classList.add("shake"); }
+    };
+    code.onkeydown = (e) => { if (e.key === "Enter") check(); };
+    go.onclick = check;
+    shell(0, el("div", { class: "seat-mark brand" }, el("span", { class: "seat-orb" })),
+      el("h2", { text: c.role ? "Sign in to Roxxe" : "Join your team" }),
+      el("p", { class: "help", text: c.role ? `Type your seat code. Everything you've set up for ${c.company_name || "your company"} is still here.`
+        : "Open the invite link from your manager and this fills itself in. Or paste the link or code here." }),
+      code, tip, go, out, c.role ? null : el("button", { class: "link-btn", text: "Back", onclick: stepStart }),
+      el("p", { class: "seat-fine", text: "Your code is checked with roxxe.online. Your chats and files never leave this computer." }));
+    setTimeout(() => code.focus(), 60);
+    const fill = (v) => { code.value = fmt(v); code.oninput(); go.focus(); };
+    // An opened invite is checked by itself on a new Roxxe (you still press Join). One that's already set up waits for Sign In.
+    const link = (v) => { fill(v); if (c.role) tip.replaceChildren("Your code is filled in. If it came from your manager, press Sign In."); else check(); };
+    if (from) link(from);
+    watchLink(code, (o) => {
+      if (o.how === "link") { if (o.code !== from) link(o.code); }
+      else if (!code.value) tip.replaceChildren(el("button", { class: "btn", type: "button", text: "Use the code you copied", onclick: () => { fill(o.code); tip.replaceChildren(); } }));
+    });
+  };
+
   const stepName = async (seat) => {
     if (seat.known_name) {  // set up before: keep everything, nothing to ask
-      try { const r = await api("/api/company/activate", { method: "POST", body: { code: seat.code } }), next = () => stepDone(r, seat.seat === "manager", true);
+      try { const r = await api("/api/company/activate", { method: "POST", body: { code: seat.code } }), next = () => stepDone(r, r.role === "owner", true);
         if (r.wants_login) stepLogin(next, true); else next(); }
       catch (e) { toast(e.message, 6000); stepCode(); }
       return;
     }
-    const mgr = seat.seat === "manager", out = el("p", { class: "seat-err" });
+    const mgr = seat.seat === "manager" && !seat.member, lead = seat.seat === "manager", out = el("p", { class: "seat-err" });
     const company = mgr ? el("input", { class: "input", placeholder: "Your company's name", maxlength: "60", autocomplete: "organization" }) : null;
-    const name = el("input", { class: "input", placeholder: "Your name", maxlength: "60", autocomplete: "name" });
-    const role = mgr ? null : el("select", { class: "input" }, el("option", { value: "", text: "What do you do?", disabled: true, selected: true }),
+    const name = el("input", { class: "input", placeholder: "Your name", maxlength: "60", autocomplete: "name", value: seat.name || "" });
+    const role = lead ? null : el("select", { class: "input" }, el("option", { value: "", text: "What do you do?", disabled: true, selected: true }),
       ...seat.roles.filter(r => r !== "Owner or manager").map(r => el("option", { value: r, text: r })));
     const go = el("button", { class: "btn primary seat-go", text: mgr ? "Set up Roxxe" : "Join my team" });
     const done = async () => {
@@ -1638,12 +1739,13 @@ function renderSetup(content, c) {
     };
     name.onkeydown = (e) => { if (e.key === "Enter") done(); };
     go.onclick = done;
-    shell(1, el("div", { class: "seat-pill " + (mgr ? "mgr" : "emp") }, icon(mgr ? "team" : "badge"), el("span", { text: `${mgr ? "Manager" : "Employee"} seat` })),
-      el("h2", { text: mgr ? "Create your account" : "Create your account" }),
+    shell(1, el("div", { class: "seat-pill " + (lead ? "mgr" : "emp") }, icon(lead ? "team" : "badge"), el("span", { text: lead ? "Manager" : "Employee" })),
+      el("h2", { text: mgr || !seat.company ? "Create your account" : `Join ${seat.company}` }),
       el("p", { class: "help", text: mgr ? "You'll run Roxxe for your company: your team, the Company Brain and the Control Center."
+        : lead ? "You'll be on the team as a manager, and you can invite people too. Nobody sees your chats or files."
         : "Your manager sees your training progress, never your chats or files." }),
       company, name, role, go, out,
-      el("button", { class: "link-btn", text: "Use a different code", onclick: stepCode }));
+      el("button", { class: "link-btn", text: "Use a different code", onclick: () => stepCode() }));
     setTimeout(() => (company || name).focus(), 60);
   };
 
@@ -1660,14 +1762,17 @@ function renderSetup(content, c) {
 
   const stepLogin = async (next, canSkip) => {
     const out = el("p", { class: "seat-err" }), email = mail(), p1 = pass("Password (8 characters or more)", "new-password"), p2 = pass("Type it again", "new-password");
-    try { email.value = (await api("/api/account")).email || ""; } catch {}
+    let mine = "";
+    try { const a = await api("/api/account"); email.value = a.email || ""; mine = a.seat_code || ""; } catch {}
     const go = el("button", { class: "btn primary seat-go", text: "Create sign-in" });
     shell(1, el("div", { class: "seat-mark brand" }, el("span", { class: "seat-orb" })),
       el("h2", { text: "Create your sign-in" }),
       el("p", { class: "help", text: "Keeps other people who use this Mac out of your Roxxe." }),
       email, p1, p2, go, out,
       canSkip ? el("button", { class: "link-btn", text: "Not now", onclick: async () => { await api("/api/signin", { method: "POST", body: { action: "later" } }).catch(() => {}); next(); } }) : null,
-      el("p", { class: "seat-fine", text: "Your email and password stay on this Mac. Forgot it later? Your seat code sets a new one." }));
+      el("p", { class: "seat-fine", text: "Your email and password stay on this computer." }),
+      mine ? el("div", { class: "keep-code" }, el("p", { class: "seat-fine", text: "Keep this code somewhere safe. If you forget your password, it sets a new one." }),
+        el("div", { class: "new-seat" }, el("b", { text: mine }), copyBtn(mine))) : null);
     run(go, out, [email, p1, p2], "Saving\u2026", async () => {
       if (p1.value !== p2.value) throw new Error("The two passwords don't match.");
       await api("/api/signin", { method: "POST", body: { action: "create", email: email.value.trim(), password: p1.value } }).then(r => r.touch_name && !r.touch ? stepTouch(r.touch_name, next) : next()); });
@@ -1697,7 +1802,7 @@ function renderSetup(content, c) {
     code.oninput = () => { code.value = fmt(code.value); };
     const go = el("button", { class: "btn primary seat-go", text: "Set new password" });
     shell(-1, el("h2", { text: "Set a new password" }),
-      el("p", { class: "help", text: "Type the seat code for this Roxxe. It's on the page from the Roxxe website, or your manager has it." }),
+      el("p", { class: "help", text: "Type this Roxxe's code. It's in your invite, or the one you kept when you set up your company." }),
       code, p, go, out, el("button", { class: "link-btn", text: "Back", onclick: stepSignIn }));
     run(go, out, [code, p], "Saving\u2026", async () => { await api("/api/signin/reset", { method: "POST", body: { code: code.value, password: p.value } }); location.reload(); });
   };
@@ -1706,14 +1811,15 @@ function renderSetup(content, c) {
     const first = (r.your_name || "").split(/\s+/)[0];
     shell(2, el("div", { class: "seat-mark ok" }, icon("check")),
       el("h2", { text: before ? `Welcome back, ${first}.` : `You're in, ${first}.` }),
-      el("p", { class: "help", text: before ? `Your ${mgr ? "manager" : "employee"} seat is on. Everything you had for ${r.company_name || "your company"} is still here.` : mgr ? `Roxxe is ready for ${r.company_name}. Next: get to know your company, then hand out your team's codes.`
+      el("p", { class: "help", text: before ? `Your ${mgr ? "manager" : "employee"} seat is on. Everything you had for ${r.company_name || "your company"} is still here.` : mgr ? `Roxxe is ready for ${r.company_name}. Next: get to know your company, then invite your team.`
         : r.joined ? `You're on the ${r.company_name} team. Start with your AI License: about 15 minutes.` : (r.message || "Roxxe will connect to your team when you're on the office Wi-Fi.") }),
-      el("button", { class: "btn primary seat-go", text: before ? "Continue" : mgr ? "Show me my company" : "Start my AI License", onclick: async () => {
-        await businessStart(); if (before) closePanel(); else if (mgr) openPanel("academy"); else { closePanel(); sendNow("start my AI license"); } } }));
+      el("button", { class: "btn primary seat-go", text: before ? "Continue" : mgr ? "Show me my company" : r.seat === "manager" ? "Open Roxxe" : "Start my AI License", onclick: async () => {
+        await businessStart(); if (before) closePanel(); else if (mgr) openPanel("academy"); else { closePanel(); if (r.seat !== "manager") sendNow("start my AI license"); } } }));
   };
   if (c.locked) stepSignIn();
   else if (c.role && !c.needs_seat && c.wants_login) stepLogin(async () => { await businessStart(); closePanel(); }, true);
-  else stepCode();
+  else if (c.role) stepCode();
+  else stepStart();
 }
 
 // ---------- The Company Brain: what Roxxe knows about how this company runs ----------
@@ -1947,18 +2053,20 @@ async function renderControl(content) {
         el("div", { class: "home-card stat" + (k === "Safety alerts" && T.flags_30d ? " warn" : "") }, el("b", { text: val }), el("span", { text: k + (sub ? ` · ${sub}` : "") })))),
       section("Your team", `${t.people.length} ${t.people.length === 1 ? "person" : "people"} at ${t.company_name}. Live: who's online, what kind of work Roxxe is doing for them, time saved and training. Never anyone's chats or files.`,
         el("div", { class: "home-actions" },
-          el("button", { class: "btn primary", text: "Announce to everyone", onclick: () => { hubSel = "announcements"; openPanel("team"); } }),
+          el("button", { class: "btn primary", text: "Invite people", onclick: () => invitePerson(draw) }),
+          el("button", { class: "btn", text: "Announce to everyone", onclick: () => { hubSel = "announcements"; openPanel("team"); } }),
           el("button", { class: "btn", text: "Give a task", onclick: () => { hubSel = "tasks"; openPanel("team"); } }),
           n("licensed") < t.people.length ? el("button", { class: "btn", text: "Remind everyone who isn't licensed", onclick: async () => {
             const r = await hubCall({ action: "nudge" }); toast(r.nudged ? `Reminded ${r.nudged}. They got a message and a training task.` : "Everyone is licensed!", 5000, "check"); } }) : null),
         el("div", { class: "people-grid" }, ...t.people.map(card))),
+      (t.invites || []).length ? folds("Invites", fold("ctl-invites", { ic: "mail", title: "Waiting to join", right: String(t.invites.length) }, inviteList(t.invites, draw))) : null,
       folds("This week", usage, safety),
       folds("Set up", fold("ctl-rules", { ic: "rules", title: "Company AI rules", sub: "How every Roxxe on your team writes and answers", tone: "rules-box" },
         el("p", { class: "help", text: "Every Roxxe on your team follows these when it writes or answers: how to sign emails, what never to promise, your tone." }),
         rulesIn, el("div", { class: "row" }, el("button", { class: "btn primary", text: "Save rules", onclick: async () => {
           try { await hubCall({ action: "rules", text: rulesIn.value }); rulesText = rulesIn.value; toast("Saved. Everyone's Roxxe follows them now.", 4000, "check"); } catch (e) { toast(e.message, 5000); } } }))),
       savingsBox,
-      fold("ctl-add", { ic: "team", title: "Add people", right: t.join_code }, el("p", { class: "help", text: "Share the join code. On the office Wi-Fi their Roxxe finds yours by itself; if it can't, they type the address." }),
+      fold("ctl-add", { ic: "team", title: "Connect by hand", right: t.join_code }, el("p", { class: "help", text: "Invites connect people by themselves. If one can't find your Roxxe, use these. On the office Wi-Fi their Roxxe finds yours by itself; if it can't, they type the address." }),
         el("div", { class: "code-box", text: t.join_code }), el("p", { class: "help", text: `Address: ${t.address}` })),
       fold("ctl-remote", { ic: "globe", title: "Remote employees", right: rem.on ? "On" : "Off" }, el("p", { class: "help", text: "People working from home or another place connect to your team through a private, locked mailbox on roxxe.online. Everything is scrambled with your team code before it leaves a Mac, so the website can't read names, messages or results." }),
         remoteRow,
@@ -2282,7 +2390,8 @@ async function firstSteps() {
   const run = (st) => {
     const [kind, arg] = [st.do[1].split(":")[0], st.do[1].slice(st.do[1].indexOf(":") + 1)];
     if (["hello", "ask", "rules"].includes(st.key) && d.role !== "owner") mark(st.key);  // things only the click can tell
-    if (kind === "panel") {
+    if (kind === "panel" && arg === "invite") invitePerson(firstSteps);
+    else if (kind === "panel") {
       openPanel(arg);
       if (st.key === "website") setTimeout(() => { const w = document.querySelector('.panel input[placeholder="yourwebsite.com"]'), d = w?.closest("details");
         if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } w?.focus(); }, 700);

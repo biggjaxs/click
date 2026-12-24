@@ -109,4 +109,6 @@ Still open:
   customizing, calmer and quicker app, wake after rest. See TODO.md.
 - Dec 22 evening: dictation pill (click, talk, clean text typed in any app; dictate.py + pi-hub dictation.py), calmer
   AI helpers page, spacing pass, chat memory check. See TODO.md.
+- Dec 24: managers start with an early access code and invite people from inside Roxxe (no buying on the site for now);
+  Roxxe knows where things are on each kind of computer. See TODO.md.
 - Latest installer: https://github.com/biggjaxs/click/releases (newest `build-N`, file `Roxxe-Intel.dmg`).

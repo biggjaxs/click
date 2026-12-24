@@ -153,3 +153,67 @@ def test_the_mac_removal_waits_then_uses_the_trash(tmp_path):
     d.mkdir()
     subprocess.run(removal.mac_script(p.pid, a, None, t), timeout=10)
     assert not a.exists() and d.exists()  # finished setup before: chats and memory stay
+
+
+def _until(ok):
+    for _ in range(100):
+        QApplication.processEvents()
+        if ok():
+            return
+        time.sleep(0.02)
+    raise AssertionError("still waiting")
+
+
+def _answers(monkeypatch, replies):
+    from companion.onboarding import Onboarding
+
+    sent = []
+    monkeypatch.setattr(Onboarding, "_already_seated", lambda self: None)
+    monkeypatch.setattr(Onboarding, "_post", lambda self, path, body: (sent.append((path, body)), replies[path])[1])
+    return sent
+
+
+def test_a_manager_starts_with_the_early_access_code(monkeypatch):
+    sent = _answers(monkeypatch, {"/api/company/early": (400, {"detail": "That early access code isn't right."})})
+    w = _window(hub_url_fn=lambda: "http://x")
+    w._go(w.CODE, animate=False)
+    assert w.early.isVisible() and not w.code.isVisible() and not w.next.isEnabled()
+    w.early.setText("pretend-code")
+    w._update_buttons()
+    w.next.click()
+    assert "company's name" in w.code_msg.text() and not sent
+    w.company.setText("Sweet Crumbs")
+    w.name.setText("Maya")
+    w.next.click()
+    _until(lambda: "isn't right" in w.code_msg.text())
+    assert w.next.isEnabled() and not w.seat_done
+    monkeypatch.setattr(type(w), "_post", lambda self, p, b: (200, {"role": "owner", "your_name": "Maya", "seat": "manager"}))
+    w.next.click()
+    _until(lambda: w.seat_done)
+    assert sent[0][1] == {"early_code": "pretend-code", "company_name": "Sweet Crumbs", "your_name": "Maya"} and w.stack.currentIndex() != w.CODE
+    w.close()
+
+
+@pytest.mark.parametrize("seat", ["employee", "manager"])
+def test_an_opened_invite_fills_itself_in(monkeypatch, seat):
+    code = f"RX{'M' if seat == 'manager' else 'E'}-AAAA-BBBB-CCCC"
+    sent = _answers(monkeypatch, {"/api/company/check": (200, {"seat": seat, "member": True, "name": "Sam Lee", "company": "Sweet Crumbs", "known_name": "", "code": code, "roles": ["Sales", "Owner or manager"]}),
+                                  "/api/company/activate": (200, {"role": "employee", "your_name": "Sam Lee"})})
+    w = _window(hub_url_fn=lambda: "http://x", invite_fn=lambda: code)
+    w._look_for_invite()
+    _until(lambda: w.seat)
+    assert w.stack.currentIndex() == w.CODE and w.name.text() == "Sam Lee" and "Sweet Crumbs" in w.p2.title.text()
+    assert not w.company.isVisible() and w.role.isVisible() == (seat == "employee") and w.next.text() == "Join my team"
+    assert [p for p, _ in sent] == ["/api/company/check"]  # joining waits for the person
+    w.next.click()
+    _until(lambda: w.seat_done)
+    assert sent[-1][1]["your_name"] == "Sam Lee"
+    w.close()
+
+
+def test_a_whole_invite_link_can_be_pasted():
+    w = _window(hub_url_fn=lambda: "")
+    w._start_as(True)
+    w._code_typed("https://roxxe.online/join/#RXE-AAAA-BBBB-CCCC")
+    assert w.code.text() == "RXE-AAAA-BBBB-CCCC"
+    w.close()

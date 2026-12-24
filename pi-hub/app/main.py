@@ -818,7 +818,7 @@ async def company_check(body: dict):
         seat = await team.check_seat(s.db, str(body.get("code", "")))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
-    return {"seat": seat["seat"], "company": seat["company"], "known_name": seat["known_name"],
+    return {"seat": seat["seat"], "member": seat["member"], "name": seat["name"], "company": seat["company"], "known_name": seat["known_name"],
             "code": team.pretty_seat(str(body.get("code", ""))), "roles": team.ROLES}
 
 
@@ -836,10 +836,61 @@ async def company_activate(body: dict):
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     msg = ""
-    if seat["seat"] == "employee" and not was_joined:
+    if seat["member"] and not was_joined:
         ok, msg = await team.join(s.db, body.get("address"))
     await s.team_server.ensure()
     return {**(await get_company()), "message": msg}
+
+
+@app.post("/api/company/early")
+async def company_early(body: dict):
+    """A new manager starts: early access code, company and name. Their manager seat is made and saved in one go."""
+    s = S()
+    try:
+        await team.start_early(s.db, str(body.get("early_code") or ""), str(body.get("company_name") or ""), str(body.get("your_name") or ""))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    await s.team_server.ensure()
+    return {**(await get_company()), "message": ""}
+
+
+@app.get("/api/invites")
+async def get_invites():
+    s = S()
+    return {"can_invite": team.can_invite(s.db), "invites": team.invites(s.db) if team.can_invite(s.db) else [],
+            "owner": team.info(s.db).get("role") == "owner"}
+
+
+@app.post("/api/invites")
+async def post_invites(body: dict):
+    """Invite someone to the team, cancel an invite, or write the invite email (a draft: nothing is sent)."""
+    s = S()
+    if not team.can_invite(s.db):
+        raise HTTPException(403, "Only managers can invite people.")
+    a, code = str(body.get("action") or "invite"), str(body.get("code") or "")
+    try:
+        if a == "invite":
+            out = await team.invite(s.db, str(body.get("seat") or ""), str(body.get("name") or ""), str(body.get("early_code") or ""))
+        elif a == "cancel":
+            out = {"message": await team.cancel_invite(s.db, code)}
+        elif a == "email":
+            x = next((x for x in team.invites(s.db) if x["code"] == code), None)
+            if not x:
+                raise ValueError("That invite isn't on your list.")
+            try:
+                res = await s.link.request("skills", "run", {"plan": [team.invite_email(s.db, x)], "summary": "Write the invite email",
+                                                             "preapproved": True}, timeout=45)
+                ok = bool(res.get("steps"))
+            except Exception:  # noqa: BLE001
+                ok = False
+            if not ok:
+                raise ValueError("I couldn't open an email here. Copy the invite and paste it into your email instead.")
+            out = {"message": "The email is ready to check. Add their address, then send it yourself."}
+        else:
+            raise ValueError("Unknown action.")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {**(await get_invites()), **out}
 
 
 async def _rule_watch(s, send, question: str, answer: str) -> None:
@@ -2367,7 +2418,7 @@ async def chat_ws(ws: WebSocket):
                     await send({"type": "done", "source": "", "model": ""})
                     continue
                 if kind == "send" and _needs_seat(s.db):  # nothing works until a seat code is typed in
-                    await send({"type": "token", "text": "Type your Roxxe seat code first: open the full chat and type it in. It starts with RXM or RXE, and it's on the page you got after buying on the Roxxe website (or ask your manager)."})
+                    await send({"type": "token", "text": "Set up Roxxe first: open the full chat. Managers type their early access code. If you were invited, open the invite link from your manager."})
                     await send({"type": "done", "source": "", "model": ""})
                     continue
                 state = TurnState()

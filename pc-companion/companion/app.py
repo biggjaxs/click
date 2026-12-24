@@ -498,7 +498,7 @@ class App:
             if not self.tile.isVisible():
                 self.toggle_tile()
             if self.ask:
-                self.ask.set_status("Type your Roxxe seat code to start (RXM or RXE).")
+                self.ask.set_status("Open the full chat to set up Roxxe.")
             self._offer_codes()
 
     def _show_for_link(self) -> None:
@@ -1005,7 +1005,7 @@ class App:
                                      lambda: mac_permission_rows(self.platform),
                                      hub_url_fn=lambda: self.tile.url if self.tile else None, quit_fn=self.quit,
                                      remove_fn=self._remove_me if removal.can_remove() else None,
-                                     removes_data=not self.settings.get("onboarded"))
+                                     removes_data=not self.settings.get("onboarded"), invite_fn=_opened_invite)
         self.onboarding.show_cursor.connect(self.ghost.demo)
 
         def setup_done(ok: bool, message: str):
@@ -2746,7 +2746,7 @@ def _hub_team():
 
 
 def _offer_seat(text: str, how: str) -> bool:
-    """Fill a seat code in on the code screen. Only that: the person still presses Sign In."""
+    """Hand an invite's code to the screen that's waiting for one. The person still presses Join."""
     global _early_link
     if how == "link" and not text.lower().startswith("roxxe:"):
         return False
@@ -2759,6 +2759,18 @@ def _offer_seat(text: str, how: str) -> bool:
 
 
 _early_link = ""
+
+
+def _opened_invite() -> str:
+    """The code from an invite link the person opened (the setup window fills it in), or ""."""
+    team = _hub_team()
+    if team is None:
+        return ""
+    link = _early_link or _link_in(sys.argv)
+    if link and not team.offered()["code"]:
+        _offer_seat(link, "link")
+    o = team.offered()
+    return o["code"] if o["how"] == "link" else ""
 
 
 def _qt_app():

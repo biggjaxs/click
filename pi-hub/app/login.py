@@ -142,7 +142,7 @@ def reset(db, code: str, new: str) -> None:
     have = team.normalize_seat(str(team.info(db).get("seat_code") or ""))
     if not have or not hmac.compare_digest(team.normalize_seat(str(code or "")).encode(), have.encode()):
         _misses.append(time.time())
-        raise ValueError("That isn't the seat code for this Roxxe.")
+        raise ValueError("That isn't the code for this Roxxe.")
     _set(db, _check_new(new))
     db.set_setting(KEY, {k: v for k, v in _rec(db).items() if k != "touch"})  # a new start: turn Touch ID on again yourself
     _misses.clear()

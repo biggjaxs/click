@@ -134,7 +134,7 @@ const PANE_DRAW = {
     body.append(
       el("div", { class: "as-hero" }, el("span", { class: "as-avatar huge", text: sInitials(acct.name) }),
         el("h3", { text: acct.name || "Not signed in" }),
-        el("p", { text: acct.seat ? `${acct.seat === "manager" ? "Manager" : "Employee"} seat${acct.company ? " at " + acct.company : ""}` : "Sign in with the seat code from the Roxxe website." })),
+        el("p", { text: acct.seat ? `${acct.seat === "manager" ? "Manager" : "Employee"} seat${acct.company ? " at " + acct.company : ""}` : "Set up Roxxe to see your account." })),
       heading("Profile"),
       group(row("Name", name), row("Email", email, "Only kept on this Mac"), acct.role === "employee" ? row("Job", job) : null),
       el("div", { class: "as-actions" }, saveBtn),
@@ -143,7 +143,7 @@ const PANE_DRAW = {
         row("Seat code", el("span", { class: "as-value mono", text: acct.seat_code || "\u2014" })),
         acct.company ? row("Company", el("span", { class: "as-value", text: acct.company })) : null,
         acct.since ? row("Member since", el("span", { class: "as-value", text: sDate(acct.since) })) : null),
-      note(acct.seat === "manager" ? "Your seat code decides what you can do: managers run the company, the team and the training. Billing lives on the Roxxe website." :
+      note(acct.seat === "manager" ? "Your seat code decides what you can do: managers run the team and invite people. Keep the code safe: it also resets your password." :
         "Your seat code decides what you can do. Your manager sees your training and counts of your work, never your chats or files."),
       heading("Sign-in"),
       ...signInRows(s, acct));

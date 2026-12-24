@@ -71,7 +71,8 @@ const HELP = [
   ["Getting started", [
     ["How do I talk to Roxxe?", "Click the orb in the top-right corner of your screen, or press Cmd+Shift+Space. Type or say what you need. Say \u201cHey Roxxe\u201d if you turned on the wake word."],
     ["What can Roxxe do on my Mac?", "Open apps, write and fix documents, read what's on your screen, answer questions about your company, teach you step by step by pointing, take notes and more. Ask \u201cwhat can you do?\u201d any time."],
-    ["What's a seat code?", "The code you got when your company bought Roxxe. It decides whether this Mac is a manager seat or an employee seat. Find it in Settings > Account."],
+    ["How do I add someone to my team?", "Managers: open the Control Center and press Invite people. Send them the link. It shows them how to get Roxxe, then opens it and connects them."],
+    ["What's my Roxxe code?", "Every Roxxe has its own code. It says whether you're a manager or an employee, and it resets your password. Find it in Settings > Account."],
   ]],
   ["For managers", [
     ["How do I teach Roxxe about my company?", "Open Company Brain, type your website and press Research. Roxxe reads only your website. Then press Start the talk to answer a few questions, or add documents."],
@@ -153,14 +154,14 @@ EXTRA_PANELS.privacy = { title: "Privacy", wide: false, render: docPage("lock", 
   ["What stays on your Mac", "Chats and memories (in an encrypted database), what Roxxe reads on your screen, documents you add, the Company Brain, training progress, recordings of tasks you show Roxxe, and settings.",
    "Plugin sign-ins and keys are kept only in your Mac's Keychain."],
   ["When Roxxe uses the internet", "Only when you ask for something that needs it: looking something up, reading your company's website, connecting a plugin you turned on, or checking for a Roxxe update (it asks the Roxxe releases page which version is newest and sends nothing about you).",
-   "Your seat code is checked with roxxe.online when you type it in: only the code and a random number for this Mac are sent. If your manager's Roxxe can't be reached for a week, an employee's Roxxe asks once a day whether its seat is still open. When a manager removes someone, their Roxxe tells roxxe.online to close that seat."],
+   "Your seat code is checked with roxxe.online when you set up Roxxe: only the code and a random number for this computer are sent. A manager starting a company also sends its name and their early access code. Inviting someone sends their name and whether they're a manager or an employee, so the invite can greet them. If your manager's Roxxe can't be reached for a week, an employee's Roxxe asks once a day whether its seat is still open. When a manager removes someone, their Roxxe tells roxxe.online to close that seat."],
   ["Your team", "Roxxes in the same company talk to each other over your office network, not through us. Managers see counts only (lessons finished, tasks done, answers rated helpful), never what an employee typed, asked or saw."],
   ["Things Roxxe never does", "It never records your typing, never reads password managers or banking apps, never keeps passwords in the clipboard history, never saves call audio and never sends a message or email without your OK."],
   ["Deleting your data", "Delete any chat from the Chats page, any memory from Memory, and everything Roxxe learned about the company with Company Brain > Erase company memory. Removing Roxxe and its folder in ~/Library/Application Support/Roxxe removes everything."],
   ["Questions", "Use the Contact page in Roxxe (Help > Contact us)."],
 ]) };
 EXTRA_PANELS.terms = { title: "Terms", wide: false, render: docPage("doc", "Terms of use", "December 22, 2026", [
-  ["Using Roxxe", "Roxxe is sold to companies per seat. A manager seat runs the company's setup, rules and training; an employee seat is for one person. Each seat code is for one Mac at a time."],
+  ["Using Roxxe", "Managers run the company's setup, rules and training, and invite people. Each invite is for one person on one computer."],
   ["Your content", "What you and your team put into Roxxe is yours. It stays on your Macs and we don't get a copy."],
   ["AI can be wrong", "Roxxe's answers come from an AI model running on your Mac and from what your company taught it. Check important answers, numbers and anything you send to customers. Roxxe shows where company answers came from to help with that."],
   ["Fair use", "Don't use Roxxe to break the law, to watch people without their knowledge, or to get around the safety limits built into it (like asking before sending messages)."],

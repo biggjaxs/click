@@ -95,6 +95,9 @@ def setup_employee(db, code: str, your_name: str, job_role: str) -> dict:
 # (Later the Roxxe website will hand out codes after payment; website/payments aren't part of this yet.)
 SEAT_RE = re.compile(r"^RX([ME])([A-Z0-9]{12})$")
 SITE = os.environ.get("ROXXE_SITE", "https://roxxe.online").rstrip("/")
+# The website's test copy (same code list). Only asked when roxxe.online doesn't know invites yet, because the new
+# version of the site hasn't been published there.
+PREVIEW = "" if os.environ.get("ROXXE_SITE") else "https://windows--roxxe-ai.netlify.app"
 
 
 def normalize_seat(code: str) -> str:
@@ -110,11 +113,11 @@ _offer = {"code": "", "how": "", "at": 0.0}  # only in memory
 
 
 def seat_in(text: str) -> str:
-    """The seat code when the text is exactly one (or a roxxe://seat/ link with one), else ""."""
+    """The seat code when the text is exactly one (or an invite link with one), else ""."""
     t = str(text or "").strip()
-    if len(t) > 60:
+    if len(t) > 90:
         return ""
-    m = re.fullmatch(r"(?:roxxe:(?://)?seat/)?(RX[ME](?:-?[A-Z0-9]{4}){3})/?", t, re.I)
+    m = re.fullmatch(r"(?:roxxe:(?://)?seat/|https://(?:roxxe\.online|windows--roxxe-ai\.netlify\.app)/join/?#)?(RX[ME](?:-?[A-Z0-9]{4}){3})/?", t, re.I)
     return pretty_seat(m.group(1)) if m else ""
 
 
@@ -183,20 +186,37 @@ def device_id(db) -> str:
     return d
 
 
+async def _post_site(path: str, body: dict, old=lambda status, data: status == 404) -> tuple[int, dict]:
+    """Ask the website. When its answer shows the live site is still the version without invites, ask its test copy."""
+    import httpx
+
+    status, data = 0, {}
+    async with httpx.AsyncClient(timeout=20) as c:
+        for site in filter(None, (SITE, PREVIEW)):
+            r = await c.post(site + path, json=body)
+            try:
+                got = r.json()
+            except ValueError:
+                got = {}
+            got = got if isinstance(got, dict) else {}
+            if status and r.status_code == 404:  # the copy doesn't know it either: the first answer stands
+                break
+            status, data = r.status_code, got
+            if not old(status, data):
+                break
+    return status, data
+
+
 async def _ask_website(code: str, device: str) -> dict:
-    """Ask the Roxxe website whether this code was really bought. Only the code and the scrambled computer id are sent."""
+    """Ask the Roxxe website whether this code is real. Only the code and the scrambled computer id are sent."""
     import httpx
 
     try:
-        async with httpx.AsyncClient(timeout=20) as c:
-            r = await c.post(SITE + "/api/activate", json={"code": pretty_seat(code), "device": device})
+        status, data = await _post_site("/api/activate", {"code": pretty_seat(code), "device": device},
+                                        lambda st, d: st == 200 and "member" not in d)
     except httpx.HTTPError as exc:
         raise ValueError("Roxxe needs the internet once to check your code. Connect to Wi-Fi and try again.") from exc
-    try:
-        data = r.json()
-    except ValueError:
-        data = {}
-    if r.status_code != 200 or not data.get("ok"):
+    if status != 200 or not data.get("ok"):
         raise ValueError(data.get("error") or "Roxxe couldn't check your code just now. Try again in a minute.")
     return data
 
@@ -206,17 +226,101 @@ _checked: dict[str, tuple[float, dict]] = {}   # setup checks the code, then act
 
 
 async def _seat_website(body: dict) -> tuple[int, dict]:
-    import httpx
-
-    async with httpx.AsyncClient(timeout=25) as c:
-        r = await c.post(SITE + "/api/seat", json=body)
-    try:
-        return r.status_code, r.json()
-    except ValueError:
-        return r.status_code, {}
+    invited_manager = seat_kind(str(body.get("code") or "")) == "manager"
+    return await _post_site("/api/seat", body, lambda st, d: st == 404 or invited_manager and st == 400)
 
 
 SEAT_WEBSITE = _seat_website   # tests swap this for a pretend website
+
+
+async def _invite_website(body: dict) -> tuple[int, dict]:
+    return await _post_site("/api/invite", body)
+
+
+INVITE_WEBSITE = _invite_website   # tests swap this for a pretend website
+
+
+async def _ask_invites(body: dict) -> tuple[int, dict]:
+    import httpx
+
+    try:
+        return await INVITE_WEBSITE(body)
+    except httpx.HTTPError as exc:
+        raise ValueError("Roxxe needs the internet for this. Connect to Wi-Fi and try again.") from exc
+
+
+async def start_early(db, early_code: str, company: str, your_name: str) -> dict:
+    """A new manager's first step: the early access code makes their company and their own manager seat."""
+    if info(db).get("role"):
+        raise ValueError("This Roxxe is set up already.")
+    company, your_name = _clean(company, 60), _clean(your_name, 60)
+    if not str(early_code or "").strip():
+        raise ValueError("Type your early access code first.")
+    if not company or not your_name:
+        raise ValueError("Please type your company's name and your name.")
+    status, got = await _ask_invites({"action": "start", "early_code": str(early_code).strip()[:60], "company": company,
+                                      "name": your_name, "device": device_id(db)})
+    code = str(got.get("code") or "")
+    if status != 200 or not got.get("ok") or seat_kind(code) != "manager":
+        raise ValueError(got.get("error") or "Roxxe couldn't check your code just now. Try again in a minute.")
+    group = normalize_seat(code)[3:7]
+    return activate_seat(db, code, {"seat": "manager", "member": False, "group": group,
+                                    "team_code": str(got.get("team_code") or "") or f"ROXXE-{group}"}, your_name, "", company)
+
+
+def can_invite(db) -> bool:
+    c = info(db)
+    return c.get("seat") == "manager" and bool(c.get("seat_code"))
+
+
+def invites(db) -> list[dict]:
+    """The invites nobody has used yet (as far as this Roxxe knows)."""
+    c = info(db)
+    joined = {m.get("seat_code") for m in (c.get("members") or {}).values()}
+    return [x for x in c.get("invites") or [] if x["code"] not in joined]
+
+
+async def invite(db, seat: str, name: str = "", early_code: str = "") -> dict:
+    """A manager invites one person: the website makes a seat and a link that opens Roxxe with the code filled in."""
+    if not can_invite(db):
+        raise ValueError("Only managers can invite people.")
+    seat, name = "manager" if seat == "manager" else "employee", _clean(name, 60)
+    if not name:
+        raise ValueError("Type their name first.")
+    status, got = await _ask_invites({"action": "invite", "manager_code": info(db)["seat_code"], "device": device_id(db),
+                                      "seat": seat, "name": name, "early_code": str(early_code or "").strip()[:60]})
+    if status == 403 and got.get("need_early"):
+        return {"need_early": True, "message": got.get("error") if early_code else ""}
+    link = str(got.get("link") or "")
+    if status != 200 or not got.get("ok") or not seat_in(got.get("code")) or not link.startswith(("https://", "http://127.0.0.1")):
+        raise ValueError(got.get("error") or "Roxxe couldn't make the invite just now. Try again in a minute.")
+    new = {"name": name, "seat": seat, "code": pretty_seat(got["code"]), "link": link, "at": time.time()}
+    c = info(db)
+    c["invites"] = [new] + invites(db)[:199]
+    _save(db, c)
+    return {"invite": new}
+
+
+async def cancel_invite(db, code: str) -> str:
+    c, code = info(db), pretty_seat(code)
+    if not can_invite(db) or not any(x["code"] == code for x in c.get("invites") or []):
+        raise ValueError("That invite isn't on your list.")
+    status, got = await _ask_invites({"action": "cancel", "manager_code": c["seat_code"], "device": device_id(db), "code": code})
+    if status not in (200, 409):
+        raise ValueError(got.get("error") or "Roxxe couldn't cancel the invite just now. Try again in a minute.")
+    c = info(db)
+    c["invites"] = [x for x in c.get("invites") or [] if x["code"] != code]
+    _save(db, c)
+    return "Invite canceled. The link doesn't work anymore." if status == 200 else str(got.get("error") or "They've already joined.")
+
+
+def invite_email(db, x: dict) -> dict:
+    c = info(db)
+    first = (x.get("name") or "").split(" ")[0]
+    text = (f"Hi {first},\n\nYou're invited to join {c.get('company_name') or 'our team'} on Roxxe, a private AI assistant that runs on your "
+            f"own computer.\n\nOpen this link on your work computer:\n{x['link']}\n\nIt shows you how to download Roxxe and join the team. "
+            f"The link is only for you, so please don't pass it on.\n\n{c.get('your_name') or ''}").strip()
+    return {"skill": "email_draft", "to": "", "subject": f"Join {c.get('company_name') or 'our team'} on Roxxe", "text": text}
 
 
 def needs_seat(db) -> bool:
@@ -232,10 +336,10 @@ async def check_seat(db, code: str) -> dict:
         raise ValueError("That doesn't look like a Roxxe seat code. It starts with RXM or RXE, like RXM-AB12-CD34-EF56.")
     c = info(db)
     if c.get("role"):  # this Roxxe is set up already: the code has to match what it is
-        mine = "manager" if c["role"] == "owner" else "employee"
+        mine = "manager" if c["role"] == "owner" or c.get("seat") == "manager" else "employee"
         if kind != mine:
             raise ValueError(f"That's {'a manager' if kind == 'manager' else 'an employee'} code, but this Roxxe "
-                             f"is set up as {'the manager' if mine == 'manager' else 'an employee'} of "
+                             f"is set up as {'a manager' if mine == 'manager' else 'an employee'} of "
                              f"{c.get('company_name') or 'your company'}. Type {'a manager (RXM)' if mine == 'manager' else 'an employee (RXE)'} code.")
     n = normalize_seat(code)
     hit = _checked.get(n)
@@ -245,8 +349,12 @@ async def check_seat(db, code: str) -> dict:
         got = await ASK_WEBSITE(n, device_id(db))
         _checked[n] = (time.time(), got)
     seat = got.get("seat") if got.get("seat") in ("manager", "employee") else kind
+    member = seat == "employee" or bool(got.get("member"))  # an invited manager joins the first manager's team
+    if c.get("role") and member != (c["role"] != "owner"):
+        raise ValueError("That code is an invite to join a team, but this Roxxe already runs one. Type this Roxxe's own manager code."
+                         if member else "That code is for the manager who started a company. Use the invite your manager sent you.")
     team_code = str(got.get("team_code") or "") or f"ROXXE-{n[3:7]}"
-    return {"seat": seat, "group": n[3:7], "team_code": team_code, "company_id": str(got.get("company_id") or ""),
+    return {"seat": seat, "member": member, "name": _clean(str(got.get("name") or ""), 60), "group": n[3:7], "team_code": team_code, "company_id": str(got.get("company_id") or ""),
             "company": c.get("company_name") or str(got.get("company") or ""), "known_name": c.get("your_name") or ""}
 
 
@@ -255,9 +363,9 @@ def activate_seat(db, code: str, seat: dict, your_name: str = "", job_role: str 
     its seat. A new manager seat sets up the company; a new employee seat joins the manager's."""
     c = info(db)
     if c.get("role"):
-        if seat["seat"] == "manager":
+        if c["role"] == "owner":
             c["join_code"] = seat["team_code"]  # employees with codes from this batch find this Roxxe
-    elif seat["seat"] == "manager":
+    elif not seat.get("member", seat["seat"] == "employee"):
         if not _clean(your_name, 60) or not _clean(company, 60):
             raise ValueError("Please type your company's name and your name.")
         c = setup_owner(db, company, your_name)
@@ -265,7 +373,7 @@ def activate_seat(db, code: str, seat: dict, your_name: str = "", job_role: str 
     else:
         if not _clean(your_name, 60):
             raise ValueError("Please type your name.")
-        c = setup_employee(db, seat["team_code"], your_name, job_role)
+        c = setup_employee(db, seat["team_code"], your_name, "Owner or manager" if seat["seat"] == "manager" else job_role)
     db.set_setting("seat_closed", None)
     c.update({"seat": seat["seat"], "seat_code": pretty_seat(code), "seat_group": seat["group"], "seat_at": time.time()})
     _save(db, c)
@@ -291,6 +399,7 @@ def public(db) -> dict:
     if c.get("role") == "owner":
         out["join_code"] = c.get("join_code")
         out["address"] = f"{local_ip()}:{TEAM_PORT}"
+    out["can_invite"] = can_invite(db)
     out["roles"] = ROLES
     return out
 
@@ -473,7 +582,7 @@ def owner_report(db, auth: str, body: dict) -> tuple[int, dict]:
         if hmac.compare_digest(sign(token, lf.get("payload", {})), str(lf.get("sig", ""))):
             member["verified_license"] = lf["payload"].get("number")
     member["name"] = _clean(body.get("name") or member["name"], 60)
-    if seat_kind(str(body.get("seat_code") or "")) == "employee":
+    if seat_kind(str(body.get("seat_code") or "")):
         member["seat_code"] = pretty_seat(body["seat_code"])
     member["last_seen"] = time.time()
     _save(db, c)
@@ -500,7 +609,7 @@ def team_view(db) -> dict:
     people.sort(key=lambda p: (order.get(p["status"], 9), p["name"].lower()))
     return {"company_name": c.get("company_name"), "join_code": c.get("join_code"),
             "address": f"{local_ip()}:{TEAM_PORT}", "people": people, "counts": counts,
-            "totals": workkit.totals(db, people), "new_codes": c.get("new_codes") or [],
+            "totals": workkit.totals(db, people), "new_codes": c.get("new_codes") or [], "invites": invites(db),
             "closing": [x["name"] for x in c.get("seats_to_close") or []]}
 
 
@@ -526,7 +635,7 @@ async def close_seat(db, device_id: str, keep: bool = False) -> dict:
     name, code = m.get("name") or "They", m.get("seat_code") or ""
     remove_member(db, device_id)
     if not code:
-        return {"message": f"{name} is off the team. I don't know their seat code yet, so close the seat on your codes page at roxxe.online."}
+        return {"message": f"{name} is off the team. I don't know their seat code yet, so their seat is still open."}
     return await _finish_close(db, name, code, keep)
 
 
@@ -546,7 +655,7 @@ async def _finish_close(db, name: str, code: str, keep: bool) -> dict:
     _save(db, c)
     if not done:
         return {"message": f"{name} is off the team. " + ("I couldn't reach roxxe.online, so I'll close the seat as soon as I can." if status == 0 or status >= 500 else
-                "I couldn't close the seat from here: please delete it on your codes page at roxxe.online.")}
+                (data.get("error") or "The website couldn't close their seat."))}
     if keep:
         return {"message": f"{name} is off the team. Here's the new code for the next person.", "new_code": data.get("new_code") or ""}
     return {"message": f"{name} is off the team and their seat is deleted." + (" Your bill is one seat smaller from the next charge." if data.get("billed") else "")}
@@ -960,7 +1069,7 @@ def journey(db) -> dict:
     steps = [
         {"key": "setup", "title": "Set up your company", "done": True},
         {"key": "invite", "title": "Invite your team", "done": bool(staff),
-         "note": f"{len(staff)} joined" if staff else ("Give each person their RXE seat code from your codes page"
+         "note": f"{len(staff)} joined" if staff else ("Send each person an invite"
                                                        if c.get("seat") else "Share your join code")},
         {"key": "team", "title": "Everyone licensed", "done": bool(staff) and len(licensed) == len(staff),
          "note": f"{len(licensed)} of {len(staff)} licensed"},
@@ -1059,8 +1168,8 @@ def first_steps(db) -> dict:
              else "Paste your handbook or notes; Roxxe turns them into short lessons.",
              "do": ["Build training", "panel:rules"]},
             {"key": "invite", "title": "Bring in your team", "done": bool(staff),
-             "note": f"{len(staff)} joined" if staff else "Give each person one employee code (RXE-…).",
-             "do": ["See my team", "panel:academy"]},
+             "note": f"{len(staff)} joined" if staff else "Send each person an invite. It opens Roxxe and connects them.",
+             "do": ["Invite people", "panel:invite"]},
         ]
     else:
         steps = [
