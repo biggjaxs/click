@@ -1,0 +1,277 @@
+2026-12-24 15:18:57,227 INFO click: Hardware: {'os': 'Linux', 'os_version': '6.8.0-1077-azure', 'cpu': 'x86_64', 'ram_gb': 15.6, 'gpu': None, 'vram_gb': 0.0, 'device': 'cpu', 'tier': 'intel_mac'} -> models {'chat': 'qwen2.5:1.5b', 'medium': 'qwen2.5:3b', 'smart': 'qwen2.5:7b', 'vision': 'qwen3-vl:2b-instruct', 'image_enabled': False, 'image_draft': 'stabilityai/sd-turbo', 'image_quality': 'stabilityai/sd-turbo', 'image_device': 'cpu'}
+Sandboxing disabled by user.
+2026-12-24 15:18:58,170 WARNING click.standalone: Chat part using port 47392
+2026-12-24 15:18:58,191 INFO uvicorn.error: Started server process [16053]
+2026-12-24 15:18:58,191 INFO uvicorn.error: Waiting for application startup.
+2026-12-24 15:18:58,755 INFO click.server: Announced runnervmqxpcs-1e1f16._click._tcp.local. at 10.1.0.185:47321
+2026-12-24 15:18:58,805 INFO websockets.server: server listening on 127.0.0.1:47321
+2026-12-24 15:18:58,818 INFO click.server: Companion listening on port 47321 (paired: False)
+2026-12-24 15:18:59,420 INFO click: Roxxe Pi Hub started (encrypted memory: True)
+2026-12-24 15:18:59,431 INFO uvicorn.error: Application startup complete.
+2026-12-24 15:18:59,433 INFO uvicorn.error: Uvicorn running on http://127.0.0.1:47392 (Press CTRL+C to quit)
+2026-12-24 15:18:59,473 INFO click.standalone: Embedded Roxxe hub running at http://127.0.0.1:47392
+2026-12-24 15:18:59,524 INFO uvicorn.access: 127.0.0.1:44422 - "GET /api/status HTTP/1.1" 200
+2026-12-24 15:18:59,525 INFO httpx: HTTP Request: GET http://127.0.0.1:47392/api/status "HTTP/1.1 200 OK"
+2026-12-24 15:18:59,549 INFO uvicorn.access: 127.0.0.1:44424 - "POST /api/pair/start HTTP/1.1" 200
+2026-12-24 15:18:59,550 INFO httpx: HTTP Request: POST http://127.0.0.1:47392/api/pair/start "HTTP/1.1 200 OK"
+2026-12-24 15:18:59,583 INFO uvicorn.access: 127.0.0.1:44432 - "POST /api/pair/complete HTTP/1.1" 200
+2026-12-24 15:18:59,584 INFO httpx: HTTP Request: POST http://127.0.0.1:47392/api/pair/complete "HTTP/1.1 200 OK"
+2026-12-24 15:18:59,586 INFO websockets.server: server closing
+2026-12-24 15:18:59,590 INFO websockets.server: server closed
+2026-12-24 15:18:59,591 INFO click.pclink: PC link down: did not receive a valid HTTP response
+2026-12-24 15:18:59,605 INFO uvicorn.error: 127.0.0.1:44438 - "WebSocket /ws" [accepted]
+2026-12-24 15:18:59,605 INFO uvicorn.error: connection open
+2026-12-24 15:18:59,608 INFO websockets.server: server listening on 127.0.0.1:47321
+2026-12-24 15:18:59,608 INFO click.server: Companion listening on port 47321 (paired: True)
+2026-12-24 15:18:59,688 INFO uvicorn.access: 127.0.0.1:44440 - "GET /api/company HTTP/1.1" 200
+2026-12-24 15:18:59,689 INFO httpx: HTTP Request: GET http://127.0.0.1:47392/api/company "HTTP/1.1 200 OK"
+2026-12-24 15:18:59,799 INFO uvicorn.access: 127.0.0.1:44450 - "GET /api/status HTTP/1.1" 200
+2026-12-24 15:19:00,326 INFO uvicorn.access: 127.0.0.1:44460 - "GET /api/status HTTP/1.1" 200
+2026-12-24 15:19:00,855 INFO uvicorn.access: 127.0.0.1:44468 - "GET /api/status HTTP/1.1" 200
+2026-12-24 15:19:01,379 INFO uvicorn.access: 127.0.0.1:44476 - "GET /api/status HTTP/1.1" 200
+2026-12-24 15:19:01,906 INFO uvicorn.access: 127.0.0.1:44486 - "GET /api/status HTTP/1.1" 200
+2026-12-24 15:19:02,432 INFO uvicorn.access: 127.0.0.1:44496 - "GET /api/status HTTP/1.1" 200
+2026-12-24 15:19:02,959 INFO uvicorn.access: 127.0.0.1:44500 - "GET /api/status HTTP/1.1" 200
+2026-12-24 15:19:03,485 INFO uvicorn.access: 127.0.0.1:44516 - "GET /api/status HTTP/1.1" 200
+2026-12-24 15:19:03,601 INFO websockets.server: connection open
+2026-12-24 15:19:03,896 INFO click.aiengine: starting the AI engine: /opt/roxxe/ai/bin/roxxe-brain
+2026-12-24 15:19:04,016 INFO uvicorn.access: 127.0.0.1:44520 - "GET /api/status HTTP/1.1" 200
+2026-12-24 15:19:04,043 INFO uvicorn.error: 127.0.0.1:44530 - "WebSocket /ws" [accepted]
+2026-12-24 15:19:04,043 INFO uvicorn.error: connection open
+2026-12-24 15:19:04,101 INFO httpx: HTTP Request: GET http://127.0.0.1:11436/api/tags "HTTP/1.1 200 OK"
+2026-12-24 15:19:04,345 INFO httpx: HTTP Request: GET http://127.0.0.1:11436/api/version "HTTP/1.1 200 OK"
+2026-12-24 15:19:04,371 INFO httpx: HTTP Request: GET http://127.0.0.1:11436/api/tags "HTTP/1.1 200 OK"
+2026-12-24 15:19:04,426 INFO uvicorn.access: 127.0.0.1:44536 - "GET /?tile=1 HTTP/1.1" 200
+2026-12-24 15:19:04,449 INFO uvicorn.access: 127.0.0.1:44536 - "GET /static/style.css?v=1798125251 HTTP/1.1" 200
+2026-12-24 15:19:04,451 INFO uvicorn.access: 127.0.0.1:44556 - "GET /static/vendor/hljs-dark.css?v=1798125251 HTTP/1.1" 200
+2026-12-24 15:19:04,451 INFO uvicorn.access: 127.0.0.1:44544 - "GET /static/vendor/hljs-light.css?v=1798125251 HTTP/1.1" 200
+2026-12-24 15:19:04,487 INFO uvicorn.access: 127.0.0.1:44536 - "GET /static/vendor/marked.min.js?v=1798125251 HTTP/1.1" 200
+2026-12-24 15:19:04,565 INFO uvicorn.access: 127.0.0.1:44544 - "GET /static/vendor/purify.min.js?v=1798125251 HTTP/1.1" 200
+2026-12-24 15:19:04,566 INFO uvicorn.access: 127.0.0.1:44556 - "GET /static/vendor/highlight.min.js?v=1798125251 HTTP/1.1" 200
+2026-12-24 15:19:04,583 INFO uvicorn.access: 127.0.0.1:44556 - "GET /static/icons.js?v=1798125251 HTTP/1.1" 200
+2026-12-24 15:19:04,755 INFO uvicorn.access: 127.0.0.1:44544 - "GET /static/app.js?v=1798125251 HTTP/1.1" 200
+2026-12-24 15:19:04,791 INFO uvicorn.access: 127.0.0.1:44536 - "GET /static/settings.js?v=1798125251 HTTP/1.1" 200
+2026-12-24 15:19:04,858 INFO uvicorn.access: 127.0.0.1:44544 - "GET /static/pages.js?v=1798125251 HTTP/1.1" 200
+2026-12-24 15:19:04,865 INFO uvicorn.access: 127.0.0.1:44536 - "GET /api/business HTTP/1.1" 200
+2026-12-24 15:19:04,866 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company HTTP/1.1" 200
+2026-12-24 15:19:04,867 INFO uvicorn.error: 127.0.0.1:50904 - "WebSocket /ws" [accepted]
+2026-12-24 15:19:04,867 INFO uvicorn.error: connection open
+2026-12-24 15:19:04,868 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/settings HTTP/1.1" 200
+2026-12-24 15:19:04,869 INFO uvicorn.access: 127.0.0.1:50890 - "GET /api/conversations?limit=6 HTTP/1.1" 200
+2026-12-24 15:19:04,876 INFO uvicorn.access: 127.0.0.1:50890 - "GET /api/account HTTP/1.1" 200
+2026-12-24 15:19:04,881 INFO uvicorn.access: 127.0.0.1:50890 - "GET /api/account HTTP/1.1" 200
+2026-12-24 15:19:04,884 INFO uvicorn.access: 127.0.0.1:50890 - "GET /api/first-steps HTTP/1.1" 200
+2026-12-24 15:19:04,909 INFO uvicorn.access: 127.0.0.1:50890 - "GET /api/company HTTP/1.1" 200
+2026-12-24 15:19:04,927 INFO uvicorn.access: 127.0.0.1:50890 - "GET /api/kit HTTP/1.1" 200
+2026-12-24 15:19:04,927 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/coach HTTP/1.1" 200
+2026-12-24 15:19:04,930 INFO uvicorn.access: 127.0.0.1:44556 - "GET /favicon.svg HTTP/1.1" 200
+2026-12-24 15:19:05,637 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:05,638 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:05,789 INFO click.gui: Roxxe points at (1107, 201): Hi, I'm Roxxe! Ask me where things are.
+2026-12-24 15:19:06,869 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:06,870 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:07,449 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/generate "HTTP/1.1 200 OK"
+2026-12-24 15:19:07,586 INFO uvicorn.access: 127.0.0.1:50914 - "GET /api/company HTTP/1.1" 200
+2026-12-24 15:19:07,587 INFO httpx: HTTP Request: GET http://127.0.0.1:47392/api/company "HTTP/1.1 200 OK"
+2026-12-24 15:19:07,942 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:07,943 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:08,089 INFO click.gui: Roxxe points at (1327, 41): 
+2026-12-24 15:19:08,866 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/app HTTP/1.1" 200
+2026-12-24 15:19:09,445 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:09,445 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:10,524 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/chat "HTTP/1.1 200 OK"
+2026-12-24 15:19:10,852 INFO click.inference: AI qwen2.5:1.5b read 201 new pieces in 3.07s, wrote 8 in 0.33s
+2026-12-24 15:19:10,944 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:10,945 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:11,989 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/generate "HTTP/1.1 200 OK"
+2026-12-24 15:19:12,446 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:12,447 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:13,944 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:13,945 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:15,443 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:15,444 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:16,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:16,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:18,443 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:18,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:19,589 INFO click: Mac permissions on start: all on
+2026-12-24 15:19:19,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:19,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:20,883 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/generate "HTTP/1.1 200 OK"
+2026-12-24 15:19:20,885 INFO click.inference: this computer reads 86 pieces a second
+2026-12-24 15:19:20,926 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/generate "HTTP/1.1 200 OK"
+2026-12-24 15:19:21,428 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/chat "HTTP/1.1 200 OK"
+2026-12-24 15:19:21,471 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:21,472 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:22,944 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:22,945 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:24,444 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:24,445 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:25,561 INFO click.inference: AI qwen2.5:1.5b read 205 new pieces in 0.54s, wrote 92 in 4.13s
+2026-12-24 15:19:25,943 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:25,944 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:27,442 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:27,443 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:27,846 INFO click.gui: Roxxe points at (220, 14): Text Editor is open
+2026-12-24 15:19:28,942 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:28,943 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:29,589 INFO click.gui: Roxxe points at (1327, 41): 
+2026-12-24 15:19:30,443 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:30,444 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:31,945 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:31,945 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:32,524 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/chat "HTTP/1.1 200 OK"
+2026-12-24 15:19:32,525 INFO click.inference: AI qwen2.5:1.5b read 183 new pieces in 0.14s, wrote 1 in 0.00s
+2026-12-24 15:19:32,606 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/chat "HTTP/1.1 200 OK"
+2026-12-24 15:19:32,607 INFO click.inference: AI qwen2.5:1.5b read 183 new pieces in 0.05s, wrote 1 in 0.00s
+2026-12-24 15:19:33,442 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:33,442 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:34,942 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:34,943 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:36,446 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:36,447 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:37,943 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:37,943 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+[0;93m2026-12-24 15:19:38.991375755 [W:onnxruntime:Default, device_discovery.cc:95 GetPciBusId] Skipping pci_bus_id for PCI path at "/sys/devices/LNXSYSTM:00/LNXSYBUS:00/ACPI0004:00/MSFT1000:00/5620e0c7-8062-4dce-aeb7-520c7ef76171" because filename "5620e0c7-8062-4dce-aeb7-520c7ef76171" did not match expected pattern of [0-9a-f]+:[0-9a-f]+:[0-9a-f]+[.][0-9a-f]+[m
+2026-12-24 15:19:39,452 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:39,461 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:40,769 INFO click.atspi: no accessibility service here: ('The name org.a11y.Bus was not provided by any .service files',)
+2026-12-24 15:19:40,943 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:40,943 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:42,445 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:42,447 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:43,023 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/chat "HTTP/1.1 200 OK"
+2026-12-24 15:19:43,945 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:43,946 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:44,966 INFO click.inference: AI qwen2.5:1.5b read 130 new pieces in 1.68s, wrote 43 in 1.94s
+2026-12-24 15:19:45,442 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:45,443 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:46,942 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:46,943 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:48,442 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:48,443 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:49,942 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:49,943 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:51,442 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:51,443 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:51,663 INFO httpx: HTTP Request: GET https://www.youtube.com/results?search_query=mrbeast "HTTP/1.1 200 OK"
+2026-12-24 15:19:52,942 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:52,943 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:54,442 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:54,443 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:55,896 INFO click.gui: Roxxe points at (640, 210): Text Editor is picked out here
+2026-12-24 15:19:55,942 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:55,943 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:57,442 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:57,443 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:19:57,602 INFO click.gui: Roxxe points at (1327, 41): 
+2026-12-24 15:19:57,609 INFO click.gui: Roxxe points at (1327, 41): 
+2026-12-24 15:19:58,942 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:19:58,943 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:00,443 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:00,444 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:01,776 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/chat "HTTP/1.1 200 OK"
+2026-12-24 15:20:01,948 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:01,948 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:02,305 INFO click.inference: AI qwen2.5:1.5b read 327 new pieces in 0.07s, wrote 12 in 0.53s
+2026-12-24 15:20:03,443 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:03,444 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:04,946 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:04,951 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:05,920 INFO click.gui: Roxxe points at (240, 16): 
+2026-12-24 15:20:06,444 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:06,444 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:06,676 INFO click.gui: Roxxe points at (240, 16): Step 1: Click the network icon near the clock (at the top or the bottom of your 
+2026-12-24 15:20:07,089 INFO click.gui: Roxxe points at (1327, 41): 
+2026-12-24 15:20:07,089 INFO click.gui: Roxxe points at (1327, 41): 
+2026-12-24 15:20:07,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:07,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:09,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:09,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:10,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:10,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:12,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:12,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:13,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:13,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:15,443 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:15,444 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:16,725 INFO click.gui: Roxxe points at (240, 16): 
+2026-12-24 15:20:16,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:16,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:17,276 INFO click.gui: Roxxe points at (240, 16): Step 2: Turn Wi-Fi on if it's off, and open the list of networks.
+2026-12-24 15:20:18,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:18,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:19,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:19,942 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:21,443 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:21,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:22,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:22,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:24,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:24,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:25,763 INFO click.gui: Roxxe points at (240, 16): 
+2026-12-24 15:20:25,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:25,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:26,163 INFO click.gui: Roxxe points at (240, 16): Step 3: Pick your network, then type its password if it asks.
+2026-12-24 15:20:27,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:27,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:28,943 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:28,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:30,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:30,442 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:31,396 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/chat "HTTP/1.1 200 OK"
+2026-12-24 15:20:31,944 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:31,945 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:32,237 INFO click.inference: AI qwen2.5:1.5b read 201 new pieces in 0.46s, wrote 19 in 0.84s
+2026-12-24 15:20:33,089 INFO click.gui: Roxxe points at (1327, 41): 
+2026-12-24 15:20:33,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:33,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:33,589 INFO click.gui: Roxxe points at (1327, 41): 
+2026-12-24 15:20:34,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:34,942 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:36,442 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:36,445 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:37,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:37,942 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:39,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:39,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:40,943 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:40,944 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:42,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:42,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:43,945 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:43,946 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:45,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:45,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:46,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:46,942 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:48,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:48,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:49,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:49,942 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:51,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:51,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:52,945 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:52,946 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:54,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:54,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:55,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:55,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:57,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:57,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:20:58,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:20:58,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:21:00,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:21:00,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:21:01,942 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:21:01,943 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:21:03,442 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:21:03,443 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:21:03,762 INFO httpx: HTTP Request: POST http://127.0.0.1:11436/api/pull "HTTP/1.1 200 OK"
+2026-12-24 15:21:04,959 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:21:04,961 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:21:06,446 INFO uvicorn.access: 127.0.0.1:50874 - "POST /api/nearby HTTP/1.1" 200
+2026-12-24 15:21:06,453 INFO uvicorn.access: 127.0.0.1:44556 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:21:07,942 INFO uvicorn.access: 127.0.0.1:50874 - "GET /api/company/offered HTTP/1.1" 200
+2026-12-24 15:21:07,943 INFO uvicorn.access: 127.0.0.1:44556 - "POST /api/nearby HTTP/1.1" 200

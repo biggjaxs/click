@@ -1,0 +1,259 @@
+[
+ {
+  "asked": "(start)",
+  "ok": true,
+  "all": 7.3,
+  "said": "http://127.0.0.1:47392"
+ },
+ {
+  "at": 8,
+  "asked": "hi",
+  "ok": true,
+  "first": 0.2,
+  "all": 0.2,
+  "said": "Hey! What do you need?",
+  "error": ""
+ },
+ {
+  "at": 9,
+  "asked": "hi roxxe how are you",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.1,
+  "said": "I'm good, thanks! What can I help with?",
+  "error": ""
+ },
+ {
+  "at": 14,
+  "asked": "what is the capital of france",
+  "ok": true,
+  "first": 4.2,
+  "all": 4.5,
+  "said": "The capital of France is Paris.",
+  "error": ""
+ },
+ {
+  "at": 15,
+  "asked": "what's 15% of 240",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "15% of 240 = 36",
+  "error": ""
+ },
+ {
+  "at": 29,
+  "asked": "why is the sky blue?",
+  "ok": true,
+  "first": 8.4,
+  "all": 12.5,
+  "said": "The sky appears blue because blue light from sunlight is scattered more by the Earth's atmosphere, making blue the color we see first when looking at the sky. Just like how you might see more cars on the road when there are fewer cars around you, the air gets thinner as you go higher up, so more light gets scattered when you are in the air. That's why the sky looks blue when you're on the ground near the Earth's surface.",
+  "error": ""
+ },
+ {
+  "at": 32,
+  "asked": "open the text editor",
+  "ok": true,
+  "first": 2.4,
+  "all": 2.4,
+  "said": "Opened Text Editor.",
+  "error": ""
+ },
+ {
+  "at": 34,
+  "asked": "set a timer for 1 minute",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Set a timer that goes off in 1 minute.",
+  "error": ""
+ },
+ {
+  "at": 35,
+  "asked": "remind me tomorrow at 9am to call Sam",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Remind you to call Sam tomorrow at 9am.",
+  "error": ""
+ },
+ {
+  "at": 37,
+  "asked": "write a short email to a customer saying their order is two days late",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Opened an email draft (not sent). I don't have a customer's address, so type it in the To: box. It's open in your email app: check it and press Send when you're happy (I never send email myself).",
+  "error": ""
+ },
+ {
+  "at": 38,
+  "asked": "remember that my dog is called Biscuit",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Got it. I'll remember: my dog is called Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 39,
+  "asked": "what is my dog's name?",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Your dog's name is Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 40,
+  "asked": "set the volume to 30",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Done: Set the volume to 30%.",
+  "error": ""
+ },
+ {
+  "at": 41,
+  "asked": "what are my reminders",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "**Your reminders:**\n\n- Timer done (today at 3:20 PM)\n- call Sam (tomorrow at 9:00 AM)",
+  "error": ""
+ },
+ {
+  "at": 48,
+  "asked": "what is on my screen?",
+  "ok": true,
+  "first": 2.0,
+  "all": 6.2,
+  "said": "You're in **Gedit**, in the window “Untitled Document 1 - gedit”.\n\nThe window is showing a plain text document named \"Untitled Document 1\" in Gedit, with the cursor positioned at line 1, column 1. The tab width is set to 8 characters.",
+  "error": ""
+ },
+ {
+  "at": 50,
+  "asked": "make a note that says buy milk",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Made a note and opened it (it's in Documents/Roxxe)",
+  "error": ""
+ },
+ {
+  "at": 51,
+  "asked": "take a screenshot",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Saved a screenshot to /home/runner/work/_temp/try-home/Desktop/Screenshot 2026-12-24 at 15.19.47.png.",
+  "error": ""
+ },
+ {
+  "at": 54,
+  "asked": "open youtube.com",
+  "ok": true,
+  "first": 1.4,
+  "all": 1.4,
+  "said": "Done: Open youtube.com.",
+  "error": ""
+ },
+ {
+  "at": 57,
+  "asked": "open youtube and play the first mrbeast video",
+  "ok": true,
+  "first": 2.3,
+  "all": 2.3,
+  "said": "Done: Play “$100 Every Second You Survive 6 Stars” on YouTube.",
+  "error": ""
+ },
+ {
+  "at": 60,
+  "asked": "where is the text editor",
+  "ok": true,
+  "first": 2.2,
+  "all": 2.2,
+  "said": "Text Editor isn't on your screen right now, so I'm showing you where it lives: your computer's list of apps. Say “open Text Editor” and I'll open it.",
+  "error": ""
+ },
+ {
+  "at": 63,
+  "asked": "open the app store and search for youtube",
+  "ok": true,
+  "first": 1.6,
+  "all": 1.6,
+  "said": "Done: Search the Software app for “youtube”.",
+  "error": ""
+ },
+ {
+  "at": 64,
+  "asked": "how old am i",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I don't know how old you are yet. Tell me and I'll remember it.",
+  "error": ""
+ },
+ {
+  "at": 65,
+  "asked": "tell me about myself",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Here's what I know about you:\n- Your dog is called Biscuit\n\nIf something is wrong, say “forget that …” and I'll delete it.",
+  "error": ""
+ },
+ {
+  "at": 66,
+  "asked": "turn on dark mode",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Done: Turn on dark mode.",
+  "error": ""
+ },
+ {
+  "at": 93,
+  "asked": "show me how to connect to wifi",
+  "ok": true,
+  "first": 0.0,
+  "all": null,
+  "stop_s": 0.3,
+  "said": "**How to connect to Wi-Fi**\n\n1. Click the network icon near the clock (at the top or the bottom of your screen).\n2. Turn Wi-Fi on if it's off, and open the list of networks.\n3. Pick your network, then type its password if it asks.\n",
+  "error": ""
+ },
+ {
+  "at": 96,
+  "asked": "give me three ideas for a team lunch",
+  "ok": true,
+  "first": 0.6,
+  "all": 1.5,
+  "said": "Sure! How about sushi, a picnic in the park, or a craft beer tasting?",
+  "error": ""
+ },
+ {
+  "at": 97,
+  "asked": "thanks",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Anytime!",
+  "error": ""
+ },
+ {
+  "asked": "(resting: % of a core, MB)",
+  "ok": true,
+  "all": 6.8,
+  "said": "[(6.4, 931, 'roxxe'), (0.2, 134, 'QtWebEngineProcess'), (0.1, 324, 'msedge'), (0.1, 193, 'msedge'), (0.0, 1278, 'llama-server'), (0.0, 165, 'msedge'), (0.0, 162, 'chrome'), (0.0, 141, 'chrome')]"
+ },
+ {
+  "asked": "(the timer went off)",
+  "ok": true,
+  "said": "[('Timer done', True), ('call Sam', False)]"
+ },
+ {
+  "asked": "(still running at the end)",
+  "ok": true,
+  "said": "None"
+ }
+]
