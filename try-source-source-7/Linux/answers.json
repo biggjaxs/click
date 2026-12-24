@@ -1,0 +1,209 @@
+[
+ {
+  "asked": "(start)",
+  "ok": true,
+  "all": 10.4,
+  "said": "http://127.0.0.1:47390"
+ },
+ {
+  "at": 11,
+  "asked": "hi",
+  "ok": true,
+  "first": 0.2,
+  "all": 0.2,
+  "said": "Hi! What can I do for you?",
+  "error": ""
+ },
+ {
+  "at": 12,
+  "asked": "hi roxxe how are you",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I'm good, thanks! What can I help with?",
+  "error": ""
+ },
+ {
+  "at": 17,
+  "asked": "what is the capital of france",
+  "ok": true,
+  "first": 3.7,
+  "all": 4.1,
+  "said": "The capital of France is Paris.",
+  "error": ""
+ },
+ {
+  "at": 18,
+  "asked": "what's 15% of 240",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "15% of 240 = 36",
+  "error": ""
+ },
+ {
+  "at": 31,
+  "asked": "why is the sky blue?",
+  "ok": true,
+  "first": 8.0,
+  "all": 11.4,
+  "said": "The sky looks blue because the atmosphere scatters sunlight evenly in all directions. This happens when sunlight hits Earth's atmosphere and shorter blue wavelengths scatter more than others. Like how you can see a blue balloon from far away better than a green one, the blue light makes the sky look blue.",
+  "error": ""
+ },
+ {
+  "at": 34,
+  "asked": "open the text editor",
+  "ok": true,
+  "first": 2.4,
+  "all": 2.4,
+  "said": "Opened Text Editor.",
+  "error": ""
+ },
+ {
+  "at": 35,
+  "asked": "set a timer for 1 minute",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Set a timer that goes off in 1 minutes.",
+  "error": ""
+ },
+ {
+  "at": 37,
+  "asked": "remind me tomorrow at 9am to call Sam",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Done: Remind you to call Sam tomorrow at 9am.",
+  "error": ""
+ },
+ {
+  "at": 38,
+  "asked": "write a short email to a customer saying their order is two days late",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Opened an email draft (not sent). I don't have a customer's address, so type it in the To: box. It's open in your email app: check it and press Send when you're happy (I never send email myself).",
+  "error": ""
+ },
+ {
+  "at": 40,
+  "asked": "remember that my dog is called Biscuit",
+  "ok": true,
+  "first": 0.1,
+  "all": 0.2,
+  "said": "Got it. I'll remember: my dog is called Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 41,
+  "asked": "what is my dog's name?",
+  "ok": true,
+  "first": 0.2,
+  "all": 0.3,
+  "said": "Your dog's name is Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 42,
+  "asked": "set the volume to 30",
+  "ok": false,
+  "first": 0.1,
+  "all": 0.1,
+  "said": "I couldn't finish that (Set the volume to 30%): I couldn't change the volume. Are speakers or headphones connected?",
+  "error": ""
+ },
+ {
+  "at": 43,
+  "asked": "what are my reminders",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "**Your reminders:**\n\n- Timer done (today at 12:16 AM)\n- call Sam (tomorrow at 9:00 AM)",
+  "error": ""
+ },
+ {
+  "at": 51,
+  "asked": "what is on my screen?",
+  "ok": true,
+  "first": 2.2,
+  "all": 6.6,
+  "said": "You're in **Microsoft-edge**, in the window “New tab - Profile 1 - Microsoft​ Edge”. Also open: Untitled Document 1.\n\nThe window shows a new tab in Microsoft Edge's Profile 1 with a fortune cookie message and some lucky numbers.",
+  "error": ""
+ },
+ {
+  "at": 52,
+  "asked": "make a note that says buy milk",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Made a note and opened it (it's in Documents/Roxxe)",
+  "error": ""
+ },
+ {
+  "at": 54,
+  "asked": "take a screenshot",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Saved a screenshot to /home/runner/work/_temp/try-home/Desktop/Screenshot 2026-12-24 at 00.15.29.png.",
+  "error": ""
+ },
+ {
+  "at": 56,
+  "asked": "open youtube.com",
+  "ok": true,
+  "first": 1.4,
+  "all": 1.4,
+  "said": "Done: Open youtube.com.",
+  "error": ""
+ },
+ {
+  "at": 58,
+  "asked": "turn on dark mode",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Done: Turn on dark mode.",
+  "error": ""
+ },
+ {
+  "at": 84,
+  "asked": "show me how to connect to wifi",
+  "ok": true,
+  "first": 0.0,
+  "all": null,
+  "stop_s": 0.3,
+  "said": "**How to connect to Wi-Fi**\n\n1. Click the network icon near the clock (at the top or the bottom of your screen).\n2. Turn Wi-Fi on if it's off, and open the list of networks.\n3. Pick your network, then type its password if it asks.\n",
+  "error": ""
+ },
+ {
+  "at": 87,
+  "asked": "give me three ideas for a team lunch",
+  "ok": true,
+  "first": 0.7,
+  "all": 1.7,
+  "said": "How about a backyard BBQ, a sushi delivery, or an escape room challenge?",
+  "error": ""
+ },
+ {
+  "at": 88,
+  "asked": "thanks",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "You're welcome!",
+  "error": ""
+ },
+ {
+  "asked": "(resting: % of a core, MB)",
+  "ok": true,
+  "all": 24.4,
+  "said": "[(15.0, 361, 'msedge'), (4.5, 801, 'python'), (2.6, 173, 'msedge'), (1.6, 346, 'msedge'), (0.6, 135, 'msedge'), (0.1, 23, 'msedge'), (0.0, 188, 'msedge'), (0.0, 165, 'chrome')]"
+ },
+ {
+  "asked": "(still running at the end)",
+  "ok": true,
+  "said": "None"
+ }
+]
