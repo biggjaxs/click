@@ -1,0 +1,200 @@
+[
+ {
+  "asked": "(start)",
+  "ok": true,
+  "all": 10.4,
+  "said": "http://127.0.0.1:47390"
+ },
+ {
+  "at": 11,
+  "asked": "hi",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.5,
+  "said": "Hi! What can I do for you?",
+  "error": ""
+ },
+ {
+  "at": 13,
+  "asked": "hi roxxe how are you",
+  "ok": true,
+  "first": 0.2,
+  "all": 0.3,
+  "said": "I'm good, thanks! What can I help with?",
+  "error": ""
+ },
+ {
+  "at": 37,
+  "asked": "what is the capital of france",
+  "ok": true,
+  "first": 22.3,
+  "all": 23.0,
+  "said": "The capital of France is Paris.",
+  "error": ""
+ },
+ {
+  "at": 38,
+  "asked": "what's 15% of 240",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "15% of 240 = 36",
+  "error": ""
+ },
+ {
+  "at": 44,
+  "asked": "why is the sky blue?",
+  "ok": true,
+  "first": 3.3,
+  "all": 5.3,
+  "said": "The sky appears blue because Earth's atmosphere scatters sunlight in all directions, making blue light mostly scatter upwards. When viewed from Earth, we see the mostly scattered blue light, giving the sky its blue color.",
+  "error": ""
+ },
+ {
+  "at": 50,
+  "asked": "open notepad",
+  "ok": true,
+  "first": 4.8,
+  "all": 4.8,
+  "said": "Opened Notepad.",
+  "error": ""
+ },
+ {
+  "at": 51,
+  "asked": "set a timer for 5 minutes",
+  "ok": false,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I couldn't finish that (Set a timer that goes off in 5 minutes): Adding to a reminders app only works on a PC for now. Ask me for a timer, or add it to your to-do list in Roxxe.",
+  "error": ""
+ },
+ {
+  "at": 52,
+  "asked": "remind me tomorrow at 9am to call Sam",
+  "ok": false,
+  "first": 0.3,
+  "all": 0.3,
+  "said": "I couldn't finish that (Remind you to call Sam tomorrow at 9am): Adding to a reminders app only works on a PC for now. Ask me for a timer, or add it to your to-do list in Roxxe.",
+  "error": ""
+ },
+ {
+  "at": 54,
+  "asked": "write a short email to a customer saying their order is two days late",
+  "ok": false,
+  "first": 1.0,
+  "all": 1.0,
+  "said": "Opened an email draft (not sent). I don't have a customer's address, so type it in the To: box. It's open in Mail: check it and press Send when you're happy (I never send email myself).",
+  "error": ""
+ },
+ {
+  "at": 56,
+  "asked": "remember that my dog is called Biscuit",
+  "ok": true,
+  "first": 0.1,
+  "all": 0.1,
+  "said": "Got it. I'll remember: my dog is called Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 57,
+  "asked": "what is my dog's name?",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Your dog's name is Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 58,
+  "asked": "set the volume to 30",
+  "ok": false,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I couldn't finish that (Set the volume to 30%): I couldn't change the volume. Are speakers or headphones connected?",
+  "error": ""
+ },
+ {
+  "at": 70,
+  "asked": "what is on my screen?",
+  "ok": true,
+  "first": 5.0,
+  "all": 11.0,
+  "said": "You're in **notepad**, in the window “Untitled - Notepad”. Also open: C:\\ProgramData\\GitHub\\HostedComputeAgent\\hosted-compute-agent (WindowsTerminal).\n\nThe window is a Notepad document titled \"Untitled - Notepad\" with the text \"Welcome Thanks Hat chats Let Roxxe remember for you? Started We can't top this 'mailto' link Your device needs a new app to open this link XX Tools OK Your code is checked with roxxe.online Your chats and files never leave this computer.\"",
+  "error": ""
+ },
+ {
+  "at": 71,
+  "asked": "make a note that says buy milk",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Made a note and opened it (it's in Documents/Roxxe)",
+  "error": ""
+ },
+ {
+  "at": 73,
+  "asked": "take a screenshot",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Saved a screenshot to C:\\Users\\runneradmin\\Desktop\\Screenshot 2026-12-24 at 00.08.20.png.",
+  "error": ""
+ },
+ {
+  "at": 75,
+  "asked": "open youtube.com",
+  "ok": true,
+  "first": 1.5,
+  "all": 1.5,
+  "said": "Done: Open youtube.com.",
+  "error": ""
+ },
+ {
+  "at": 77,
+  "asked": "turn on dark mode",
+  "ok": true,
+  "first": 1.0,
+  "all": 1.0,
+  "said": "Done: Turn on dark mode.",
+  "error": ""
+ },
+ {
+  "at": 104,
+  "asked": "show me how to connect to wifi",
+  "ok": true,
+  "first": 0.0,
+  "all": null,
+  "stop_s": 0.3,
+  "said": "**How to connect to Wi-Fi**\n\n1. Click the network icon in the bottom-right corner, next to the clock (or press Windows key + A).\n2. Turn Wi-Fi on if it's off, then click the little arrow or the Wi-Fi name to see the networks.\n3. Pick your network, click Connect, then type its password if it asks.\n",
+  "error": ""
+ },
+ {
+  "at": 107,
+  "asked": "give me three ideas for a team lunch",
+  "ok": true,
+  "first": 0.7,
+  "all": 2.2,
+  "said": "1. Order pizza with all the toppings.\n2. Make sandwiches and bring a cooler with drinks.\n3. Choose a local restaurant known for good food.",
+  "error": ""
+ },
+ {
+  "at": 108,
+  "asked": "thanks",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Happy to help!",
+  "error": ""
+ },
+ {
+  "asked": "(resting: % of a core, MB)",
+  "ok": true,
+  "all": 8.5,
+  "said": "[(6.2, 434, 'python.exe'), (2.0, 255, 'msedge.exe'), (0.2, 58, 'msedge.exe'), (0.1, 190, 'msedge.exe'), (0.0, 100, 'msedge.exe'), (0.0, 92, 'QtWebEngineProcess.exe'), (0.0, 48, 'msedge.exe'), (0.0, 32, 'msedge.exe')]"
+ },
+ {
+  "asked": "(still running at the end)",
+  "ok": true,
+  "said": "None"
+ }
+]
