@@ -1,0 +1,259 @@
+[
+ {
+  "asked": "(start)",
+  "ok": true,
+  "all": 10.2,
+  "said": "http://127.0.0.1:47390"
+ },
+ {
+  "at": 10,
+  "asked": "hi",
+  "ok": true,
+  "first": 0.1,
+  "all": 0.1,
+  "said": "Hi! What can I do for you?",
+  "error": ""
+ },
+ {
+  "at": 12,
+  "asked": "hi roxxe how are you",
+  "ok": true,
+  "first": 0.1,
+  "all": 0.2,
+  "said": "Doing great. What are we working on?",
+  "error": ""
+ },
+ {
+  "at": 15,
+  "asked": "what is the capital of france",
+  "ok": true,
+  "first": 1.8,
+  "all": 2.3,
+  "said": "The capital of France is Paris.",
+  "error": ""
+ },
+ {
+  "at": 16,
+  "asked": "what's 15% of 240",
+  "ok": true,
+  "first": 0.1,
+  "all": 0.1,
+  "said": "15% of 240 = 36",
+  "error": ""
+ },
+ {
+  "at": 22,
+  "asked": "why is the sky blue?",
+  "ok": true,
+  "first": 1.9,
+  "all": 4.7,
+  "said": "The sky appears blue because shorter blue light scatters more than other colors when hitting the Earth, much like how sunlight's different colors scatter differently through the atmosphere, causing us to see mostly blue skies.",
+  "error": ""
+ },
+ {
+  "at": 26,
+  "asked": "open notepad",
+  "ok": true,
+  "first": 3.6,
+  "all": 3.6,
+  "said": "Opened Notepad.",
+  "error": ""
+ },
+ {
+  "at": 28,
+  "asked": "set a timer for 1 minute",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Set a timer that goes off in 1 minute.",
+  "error": ""
+ },
+ {
+  "at": 29,
+  "asked": "remind me tomorrow at 9am to call Sam",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Remind you to call Sam tomorrow at 9am.",
+  "error": ""
+ },
+ {
+  "at": 31,
+  "asked": "write a short email to a customer saying their order is two days late",
+  "ok": true,
+  "first": 0.9,
+  "all": 0.9,
+  "said": "Opened an email draft (not sent). I don't have a customer's address, so type it in the To: box. It's open in your email app: check it and press Send when you're happy (I never send email myself).",
+  "error": ""
+ },
+ {
+  "at": 32,
+  "asked": "remember that my dog is called Biscuit",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Got it. I'll remember: my dog is called Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 33,
+  "asked": "what is my dog's name?",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Your dog's name is Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 34,
+  "asked": "set the volume to 30",
+  "ok": false,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I couldn't finish that (Set the volume to 30%): I couldn't change the volume. Are speakers or headphones connected?",
+  "error": ""
+ },
+ {
+  "at": 35,
+  "asked": "what are my reminders",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "**Your reminders:**\n\n- Timer done (today at 2:14 AM)\n- call Sam (tomorrow at 9:00 AM)",
+  "error": ""
+ },
+ {
+  "at": 42,
+  "asked": "what is on my screen?",
+  "ok": true,
+  "first": 2.8,
+  "all": 5.7,
+  "said": "You're in **notepad**, in the window “Untitled - Notepad”. Also open: C:\\ProgramData\\GitHub\\HostedComputeAgent\\hosted-compute-agent (WindowsTerminal), System Properties (SystemPropertiesPerformance).\n\nThe window is a Notepad file with the title \"Untitled - Notepad\" and the text \"Thanks\" on it.",
+  "error": ""
+ },
+ {
+  "at": 44,
+  "asked": "make a note that says buy milk",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Made a note and opened it (it's in Documents/Roxxe)",
+  "error": ""
+ },
+ {
+  "at": 45,
+  "asked": "take a screenshot",
+  "ok": true,
+  "first": 0.5,
+  "all": 0.5,
+  "said": "Saved a screenshot to C:\\Users\\runneradmin\\Desktop\\Screenshot 2026-12-24 at 02.13.55.png.",
+  "error": ""
+ },
+ {
+  "at": 48,
+  "asked": "open youtube.com",
+  "ok": true,
+  "first": 2.2,
+  "all": 2.2,
+  "said": "Done: Play “BREAKING: Hollywood legend Clint Eastwood dead at 96” on YouTube.",
+  "error": ""
+ },
+ {
+  "at": 52,
+  "asked": "open youtube and play the first mrbeast video",
+  "ok": true,
+  "first": 2.5,
+  "all": 2.5,
+  "said": "Done: Play “I Recreated Video Games in Real Life” on YouTube.",
+  "error": ""
+ },
+ {
+  "at": 62,
+  "asked": "where is notepad",
+  "ok": false,
+  "first": 8.2,
+  "all": 9.0,
+  "said": "Notepad is open and active on the screen.",
+  "error": ""
+ },
+ {
+  "at": 153,
+  "asked": "open the app store and search for youtube",
+  "ok": false,
+  "first": null,
+  "all": null,
+  "said": "",
+  "error": "not finished after 90 s"
+ },
+ {
+  "at": 154,
+  "asked": "how old am i",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I don't know how old you are yet. Tell me and I'll remember it.",
+  "error": ""
+ },
+ {
+  "at": 155,
+  "asked": "tell me about myself",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Here's what I know about you:\n- Your dog is called Biscuit\n\nIf something is wrong, say “forget that …” and I'll delete it.",
+  "error": ""
+ },
+ {
+  "at": 157,
+  "asked": "turn on dark mode",
+  "ok": true,
+  "first": 0.9,
+  "all": 0.9,
+  "said": "Done: Turn on dark mode.",
+  "error": ""
+ },
+ {
+  "at": 183,
+  "asked": "show me how to connect to wifi",
+  "ok": true,
+  "first": 0.0,
+  "all": null,
+  "stop_s": 0.3,
+  "said": "**How to connect to Wi-Fi**\n\n1. Click the network icon in the bottom-right corner, next to the clock (or press Windows key + A).\n2. Turn Wi-Fi on if it's off, then click the little arrow or the Wi-Fi name to see the networks.\n3. Pick your network, click Connect, then type its password if it asks.\n",
+  "error": ""
+ },
+ {
+  "at": 190,
+  "asked": "give me three ideas for a team lunch",
+  "ok": true,
+  "first": 3.2,
+  "all": 6.0,
+  "said": "How about a picnic at a local park, a cooking class, or a movie night with snacks?",
+  "error": ""
+ },
+ {
+  "at": 191,
+  "asked": "thanks",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Anytime!",
+  "error": ""
+ },
+ {
+  "asked": "(resting: % of a core, MB)",
+  "ok": true,
+  "all": 7.8,
+  "said": "[(4.1, 229, 'Roxxe.exe'), (1.8, 236, 'msedge.exe'), (0.7, 2432, 'llama-server.exe'), (0.5, 254, 'msedge.exe'), (0.4, 1013, 'llama-server.exe'), (0.2, 164, 'msedge.exe'), (0.1, 40, 'msedge.exe'), (0.0, 82, 'msedge.exe')]"
+ },
+ {
+  "asked": "(the timer went off)",
+  "ok": true,
+  "said": "[('Timer done', True), ('call Sam', False)]"
+ },
+ {
+  "asked": "(still running at the end)",
+  "ok": true,
+  "said": "None"
+ }
+]
