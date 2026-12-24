@@ -1,0 +1,200 @@
+[
+ {
+  "asked": "(start)",
+  "ok": true,
+  "all": 5.8,
+  "said": "http://127.0.0.1:47392"
+ },
+ {
+  "at": 6,
+  "asked": "hi",
+  "ok": true,
+  "first": 0.2,
+  "all": 0.2,
+  "said": "Hey! What do you need?",
+  "error": ""
+ },
+ {
+  "at": 7,
+  "asked": "hi roxxe how are you",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.1,
+  "said": "I'm good, thanks! What can I help with?",
+  "error": ""
+ },
+ {
+  "at": 13,
+  "asked": "what is the capital of france",
+  "ok": true,
+  "first": 5.0,
+  "all": 5.3,
+  "said": "The capital of France is Paris.",
+  "error": ""
+ },
+ {
+  "at": 15,
+  "asked": "what's 15% of 240",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "15% of 240 = 36",
+  "error": ""
+ },
+ {
+  "at": 24,
+  "asked": "why is the sky blue?",
+  "ok": true,
+  "first": 6.3,
+  "all": 8.4,
+  "said": "The sky appears blue because the sun's light scatters off tiny particles in the air, making blue light the most noticeable. Compare to sunlight, blue light is shorter and travels faster, reaching our eyes first and thus appears the brightest.",
+  "error": ""
+ },
+ {
+  "at": 27,
+  "asked": "open the text editor",
+  "ok": true,
+  "first": 2.4,
+  "all": 2.4,
+  "said": "Opened Text Editor.",
+  "error": ""
+ },
+ {
+  "at": 28,
+  "asked": "set a timer for 5 minutes",
+  "ok": false,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I couldn't finish that (Set a timer that goes off in 5 minutes): Adding to a reminders app only works on a computer for now. Ask me for a timer, or add it to your to-do list in Roxxe.",
+  "error": ""
+ },
+ {
+  "at": 29,
+  "asked": "remind me tomorrow at 9am to call Sam",
+  "ok": false,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I couldn't finish that (Remind you to call Sam tomorrow at 9am): Adding to a reminders app only works on a computer for now. Ask me for a timer, or add it to your to-do list in Roxxe.",
+  "error": ""
+ },
+ {
+  "at": 31,
+  "asked": "write a short email to a customer saying their order is two days late",
+  "ok": false,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Opened an email draft (not sent). I don't have a customer's address, so type it in the To: box. It's open in Mail: check it and press Send when you're happy (I never send email myself).",
+  "error": ""
+ },
+ {
+  "at": 32,
+  "asked": "remember that my dog is called Biscuit",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Got it. I'll remember: my dog is called Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 33,
+  "asked": "what is my dog's name?",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Your dog's name is Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 34,
+  "asked": "set the volume to 30",
+  "ok": false,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "I couldn't finish that (Set the volume to 30%): I couldn't change the volume. Are speakers or headphones connected?",
+  "error": ""
+ },
+ {
+  "at": 44,
+  "asked": "what is on my screen?",
+  "ok": true,
+  "first": 1.7,
+  "all": 8.8,
+  "said": "You're in **Gedit**, in the window “Untitled Document 1 - gedit”.\n\nThe window is showing a plain text document named \"Untitled Document 1\" in Gedit, with the cursor positioned at line 1, column 1. The tab width is set to 8 characters.",
+  "error": ""
+ },
+ {
+  "at": 45,
+  "asked": "make a note that says buy milk",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Made a note and opened it (it's in Documents/Roxxe)",
+  "error": ""
+ },
+ {
+  "at": 46,
+  "asked": "take a screenshot",
+  "ok": false,
+  "first": 0.1,
+  "all": 0.1,
+  "said": "I couldn't finish that (Take a screenshot): [Errno 2] No such file or directory: '/home/runner/work/_temp/try-home/Desktop/Screenshot 2026-12-24 at 00.16.42.png'",
+  "error": ""
+ },
+ {
+  "at": 49,
+  "asked": "open youtube.com",
+  "ok": true,
+  "first": 1.4,
+  "all": 1.4,
+  "said": "Done: Open youtube.com.",
+  "error": ""
+ },
+ {
+  "at": 50,
+  "asked": "turn on dark mode",
+  "ok": true,
+  "first": 0.4,
+  "all": 0.4,
+  "said": "Done: Turn on dark mode.",
+  "error": ""
+ },
+ {
+  "at": 77,
+  "asked": "show me how to connect to wifi",
+  "ok": true,
+  "first": 0.0,
+  "all": null,
+  "stop_s": 0.3,
+  "said": "**How to connect to Wi-Fi**\n\n1. Click the network icon near the clock (at the top or the bottom of your screen).\n2. Turn Wi-Fi on if it's off, and open the list of networks.\n3. Pick your network, then type its password if it asks.\n",
+  "error": ""
+ },
+ {
+  "at": 83,
+  "asked": "give me three ideas for a team lunch",
+  "ok": true,
+  "first": 0.6,
+  "all": 5.0,
+  "said": "Sure, here are three ideas for a team lunch:\n\n1. **Theme Night: Choose a movie everyone loves. Make sure to have popcorn, candy, and a comfy seating area. Enjoy the flick, and afterward, discuss your favorite scenes or characters.**\n\n2. **Dinner and Desserts: Pick a restaurant that offers a variety of dishes. After dinner, go for a dessert place. You can order different types of desserts and drinks that",
+  "error": ""
+ },
+ {
+  "at": 84,
+  "asked": "thanks",
+  "ok": true,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "Anytime!",
+  "error": ""
+ },
+ {
+  "asked": "(resting: % of a core, MB)",
+  "ok": false,
+  "all": 96.5,
+  "said": "[(57.8, 1295, 'llama-server'), (27.1, 163, 'msedge'), (6.7, 968, 'roxxe'), (4.9, 308, 'msedge'), (0.0, 182, 'msedge'), (0.0, 161, 'chrome'), (0.0, 140, 'chrome'), (0.0, 131, 'QtWebEngineProcess')]"
+ },
+ {
+  "asked": "(still running at the end)",
+  "ok": true,
+  "said": "None"
+ }
+]
