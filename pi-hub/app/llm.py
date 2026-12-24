@@ -11,6 +11,7 @@ Both yield the same events:
 from __future__ import annotations
 
 import json
+import re
 from typing import AsyncIterator
 
 import httpx
@@ -92,6 +93,17 @@ class LocalOllama:
             return r.json()["embeddings"]
 
 
+# Chinese, Japanese and Korean letters: the small AI sometimes drops one in the middle of an English answer
+_ASIAN = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]+")
+_WANTS_ASIAN = re.compile(r"chinese|mandarin|cantonese|japan|korea|kanji|hiragana|katakana|hangul|translat|language|in asia|china", re.I)
+
+
+def strays(messages: list[dict]) -> bool:
+    """True when nothing in this chat is in those languages or about them, so such letters in the answer are a slip."""
+    said = " ".join(str(m.get("content") or "") for m in messages if m.get("role") != "system")
+    return not (_ASIAN.search(said) or _WANTS_ASIAN.search(said))
+
+
 class PcBackend:
     source = "pc"
 
@@ -113,10 +125,13 @@ class PcBackend:
             raise BackendUnavailable("PC is offline")
         payload = {"messages": messages, "tools": tools or [], "role": role,
                    "options": options or {}, "format": fmt}
-        model = self.model
+        model, stray = self.model, strays(messages)
         async for chunk in self.link.stream("inference", "chat", payload):
-            if chunk.get("token"):
-                yield {"type": "token", "text": chunk["token"]}
+            word = chunk.get("token")
+            if word and stray:
+                word = _ASIAN.sub("", word)
+            if word:
+                yield {"type": "token", "text": word}
             if chunk.get("tool_calls"):
                 yield {"type": "tool_calls", "calls": _normalize_tool_calls(chunk["tool_calls"])}
             if chunk.get("model"):

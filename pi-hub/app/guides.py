@@ -11,6 +11,10 @@ from __future__ import annotations
 
 import re
 
+from click_protocol import winfix
+
+from . import guides_pc
+
 BUILT_IN: list[tuple[str, str, list[dict]]] = [
     (r"(?:send|write|compose)\s+(?:an?\s+)?e-?mail|use\s+(?:apple\s+)?mail", "How to send an email", [
         {"app": "Mail", "say": "First, open Mail."},
@@ -173,6 +177,15 @@ Example for "how to add a contact": {"steps":[{"app":"Contacts","say":"Open Cont
 Answer with JSON only."""
 
 
+def _pc(text: str) -> str:
+    return guides_pc.prompt(text, winfix.LINUX) if winfix.WINDOWS or winfix.LINUX else text
+
+
+LESSON_PROMPT = _pc(LESSON_PROMPT)
+if winfix.WINDOWS or winfix.LINUX:
+    BUILT_IN = guides_pc.swap(BUILT_IN, winfix.LINUX)
+
+
 def clean_lesson(data: dict) -> list[dict]:
     out = []
     for i, s in enumerate((data or {}).get("steps") or []):
@@ -191,7 +204,7 @@ def clean_lesson(data: dict) -> list[dict]:
 def search_query(title: str) -> str:
     """'How to add a cube in blender' -> 'how to add a cube in blender step by step mac'"""
     t = re.sub(r"^(?:how to|here's how:)\s*", "", title, flags=re.I)
-    return f"how to {t} step by step mac"
+    return _pc(f"how to {t} step by step mac")
 
 
 def as_text(title: str, steps: list[dict]) -> str:

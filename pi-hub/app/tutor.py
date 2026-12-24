@@ -22,6 +22,10 @@ import logging
 import re
 import time
 
+from click_protocol import winfix
+
+from . import guides_pc
+
 log = logging.getLogger("click.tutor")
 
 AREAS = ["left side", "right side", "top", "bottom", "middle"]
@@ -383,7 +387,14 @@ def find_app(goal: str, installed: list[str]) -> str | None:
     return best
 
 
+if winfix.WINDOWS or winfix.LINUX:
+    SYSTEM, PLAN_PROMPT = (guides_pc.prompt(t, winfix.LINUX) for t in (SYSTEM, PLAN_PROMPT))
+
+
 def say_open(app: str, in_dock: bool) -> str:
+    if winfix.WINDOWS or winfix.LINUX:
+        key = "Super key (the one with the Windows logo)" if winfix.LINUX else "Windows key"
+        return f"First, open {app}: press the {key}, type {app}, then press Enter."
     if in_dock:
         return f"First, open {app}: click its icon in the Dock."
     return f"First, open {app}: press Command and Space, type {app}, then press Return."

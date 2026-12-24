@@ -433,6 +433,8 @@ def fact_answer(question: str, facts: list[str]) -> str | None:
     best, best_s = None, 0.0
     for f in facts:
         f = str(f or "").strip()
+        f = re.sub(r"^((?:my|the\s+user'?s?|user'?s?)\s+(?:[\w-]+\s+){0,2}[\w-]+)\s+(?:is|are)\s+(?:called|named)\s+",
+                   r"\1's name is ", f, flags=re.I)  # "my dog is called Biscuit"
         n = _FACT_NAME.match(f)
         if n:
             x, v = "name", n.group("v")

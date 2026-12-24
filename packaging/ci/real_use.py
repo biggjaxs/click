@@ -52,6 +52,16 @@ async def ask(ws, text: str, wait: float) -> dict:
         elif k == "done":
             return {"first": round(first or time.time() - t0, 1), "all": round(time.time() - t0, 1), "said": "".join(got), "error": err}
     await ws.send(json.dumps({"type": "stop"}))
+    t1, stopped = time.time(), False
+    while time.time() - t1 < 15 and not stopped:  # "Stop" has to really stop it, and quickly
+        try:
+            stopped = json.loads(await asyncio.wait_for(ws.recv(), 15)).get("type") == "done"
+        except asyncio.TimeoutError:
+            break
+    if not stopped:
+        err = "Stop didn't stop it"
+    elif re.match("show me how", text):  # a lesson waits for the person: stopping it is the right end
+        return {"first": round(first, 1) if first else None, "all": None, "stop_s": round(time.time() - t1, 1), "said": "".join(got), "error": err}
     return {"first": round(first, 1) if first else None, "all": None, "said": "".join(got), "error": err or f"not finished after {wait:.0f} s"}
 
 
@@ -96,7 +106,9 @@ def main() -> int:
     sd = home / "Roxxe" if WIN else home / ".config" / "Roxxe"
     sd.mkdir(parents=True, exist_ok=True)
     version = re.search(r'__version__ = .([\d.]+)', (ROOT / "pc-companion/companion/__init__.py").read_text())[1]
-    (sd / "settings.json").write_text(json.dumps({"setup_done": True, "onboarded": True, "companion": True, "welcome_version": version}))
+    (sd / "settings.json").write_text(json.dumps({"setup_done": True, "onboarded": True, "companion": True, "welcome_version": version,
+                                                 "auto_approve": True}  # (its own pretend user: nobody is there to click Allow)
+                                                ))
     env = dict(os.environ, ROXXE_NO_SEAT="1", CLICK_CI_REALSTART="1", ROXXE_OPEN_TILE="1", PYTHONUTF8="1")
     env.update({"APPDATA": str(home)} if WIN else {"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config"),
                                                    "OLLAMA_MODELS": os.environ.get("OLLAMA_MODELS", str(Path.home() / ".ollama/models"))})
@@ -119,8 +131,9 @@ def main() -> int:
             for i, (text, want) in enumerate(ASK):
                 if time.time() - t0 > a.minutes * 60:
                     return
-                r = await ask(ws, text, a.wait)
-                note({"at": round(time.time() - t0), "asked": text, "ok": bool(re.search(want, r["said"], re.I)) and not r["error"],
+                r = await ask(ws, text, 25 if text.startswith("show me how") else a.wait)
+                note({"at": round(time.time() - t0), "asked": text, "ok": bool(re.search(want, r["said"], re.I)) and not r["error"]
+                      and not re.search(r"couldn.t finish|said no|can.t see your screen", r["said"]),
                       **r, "said": r["said"][:500]})
                 if i in (0, 2, 12, 17):
                     await asyncio.to_thread(picture, out / f"screen{i}.png")
