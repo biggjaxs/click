@@ -1,0 +1,193 @@
+[
+ {
+  "asked": "(start)",
+  "ok": true,
+  "all": 10.4,
+  "said": "http://127.0.0.1:47390"
+ },
+ {
+  "at": 11,
+  "asked": "hi",
+  "ok": true,
+  "first": 0.3,
+  "all": 0.3,
+  "said": "Hi! What can I do for you?",
+  "error": ""
+ },
+ {
+  "at": 12,
+  "asked": "hi roxxe how are you",
+  "ok": true,
+  "first": 0.1,
+  "all": 0.2,
+  "said": "I'm good, thanks! What can I help with?",
+  "error": ""
+ },
+ {
+  "at": 35,
+  "asked": "what is the capital of france",
+  "ok": true,
+  "first": 21.4,
+  "all": 22.2,
+  "said": "The capital of France is Paris.",
+  "error": ""
+ },
+ {
+  "at": 37,
+  "asked": "what's 15% of 240",
+  "ok": true,
+  "first": 0.3,
+  "all": 0.3,
+  "said": "15% of 240 = 36",
+  "error": ""
+ },
+ {
+  "at": 49,
+  "asked": "why is the sky blue?",
+  "ok": true,
+  "first": 6.7,
+  "all": 10.8,
+  "said": "The sky appears blue because most of the sun's light hits Earth's atmosphere and shorter blue wavelengths scatter more evenly in all directions. It's like when you look through a prism, everything gets split into its colors.",
+  "error": ""
+ },
+ {
+  "at": 111,
+  "asked": "open notepad",
+  "ok": true,
+  "first": 60.4,
+  "all": 60.4,
+  "said": "I couldn't finish that (Open Notepad): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 172,
+  "asked": "set a timer for 5 minutes",
+  "ok": true,
+  "first": 60.3,
+  "all": 60.3,
+  "said": "I couldn't finish that (Set a timer that goes off in 5 minutes): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 233,
+  "asked": "remind me tomorrow at 9am to call Sam",
+  "ok": true,
+  "first": 60.1,
+  "all": 60.1,
+  "said": "I couldn't finish that (Remind you to call Sam tomorrow at 9am): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 295,
+  "asked": "write a short email to a customer saying their order is two days late",
+  "ok": false,
+  "first": 60.3,
+  "all": 60.3,
+  "said": "I couldn't finish that (Write an email to a customer): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 296,
+  "asked": "remember that my dog is called Biscuit",
+  "ok": true,
+  "first": 0.1,
+  "all": 0.1,
+  "said": "Got it. I'll remember: my dog is called Biscuit.",
+  "error": ""
+ },
+ {
+  "at": 297,
+  "asked": "what is my dog's name?",
+  "ok": false,
+  "first": 0.2,
+  "all": 0.2,
+  "said": "I don't know your dog's name yet. Tell me (for example “my dog's name is …”) and I'll remember it.",
+  "error": ""
+ },
+ {
+  "at": 358,
+  "asked": "set the volume to 30",
+  "ok": true,
+  "first": 60.3,
+  "all": 60.3,
+  "said": "I couldn't finish that (Set the volume to 30%): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 395,
+  "asked": "what is on my screen?",
+  "ok": true,
+  "first": 8.6,
+  "all": 36.3,
+  "said": "You're in **WindowsTerminal**, in the window “C:\\ProgramData\\GitHub\\HostedComputeAgent\\hosted-compute-agent”.\n\nThis window shows logs and messages from a GitHub-hosted Compute Agent running in the ProgramData directory of your system, specifically related to a GitHub-hosted Compute service named \"HostX\".",
+  "error": ""
+ },
+ {
+  "at": 457,
+  "asked": "make a note that says buy milk",
+  "ok": true,
+  "first": 60.1,
+  "all": 60.1,
+  "said": "I couldn't finish that (Make a note: “buy milk”): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 518,
+  "asked": "take a screenshot",
+  "ok": true,
+  "first": 60.1,
+  "all": 60.1,
+  "said": "I couldn't finish that (Take a screenshot): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 579,
+  "asked": "open youtube.com",
+  "ok": true,
+  "first": 60.1,
+  "all": 60.1,
+  "said": "I couldn't finish that (Open youtube.com): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 640,
+  "asked": "turn on dark mode",
+  "ok": true,
+  "first": 60.3,
+  "all": 60.3,
+  "said": "I couldn't finish that (Turn on dark mode): The user said no on their screen. Don't try again unless they ask.",
+  "error": ""
+ },
+ {
+  "at": 731,
+  "asked": "show me how to connect to wifi",
+  "ok": false,
+  "first": 0.2,
+  "all": null,
+  "said": "**How to connect to Wi-Fi**\n\n1. Click the Wi-Fi icon in the top-right of your screen.\n2. Pick your network from the list, then type its password if it asks.\n",
+  "error": "not finished after 90 s"
+ },
+ {
+  "at": 733,
+  "asked": "give me three ideas for a team lunch",
+  "ok": false,
+  "first": 0.0,
+  "all": 0.0,
+  "said": "",
+  "error": ""
+ },
+ {
+  "at": 740,
+  "asked": "thanks",
+  "ok": false,
+  "first": 5.1,
+  "all": 6.8,
+  "said": "How about a beach picnic, a cooking class, or a movie night at a theater?",
+  "error": "Still working on the last one. Press Stop first."
+ },
+ {
+  "asked": "(still running at the end)",
+  "ok": true,
+  "said": "None"
+ }
+]
