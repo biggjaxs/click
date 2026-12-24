@@ -123,4 +123,7 @@ def prompt(text: str, linux: bool) -> str:
     pc = "Linux computer" if linux else "Windows PC"
     for a, b in (("their Mac", f"their {pc}"), ("exact Mac name", "exact name"), ("a Mac app", f"an app on a {pc}"), ("step by step mac", "step by step " + ("linux" if linux else "windows"))):
         text = text.replace(a, b)
+    for a, b in (("full path from the menu bar", "full path from the window's own menus"), ("Example - Finder, make a new folder", "Example - making a new folder in an app"),
+                 ("press Return", "press Enter")):
+        text = text.replace(a, b)
     return text

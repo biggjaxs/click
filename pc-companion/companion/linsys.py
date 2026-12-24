@@ -38,7 +38,52 @@ SETTINGS = {"Wi-Fi": "wifi", "Bluetooth": "bluetooth", "Network": "network", "Di
             "Wallpaper": "background", "Appearance": "background", "Privacy & Security": "privacy", "Notifications": "notifications",
             "Accessibility": "universal-access", "Keyboard": "keyboard", "Mouse": "mouse", "Trackpad": "mouse", "Desktop & Dock": "ubuntu",
             "Users & Groups": "system", "Printers & Scanners": "printers", "General": "system", "Date & Time": "system",
-            "Microphone": "sound", "Apple Account": "online-accounts"}
+            "Microphone": "sound", "Apple Account": "online-accounts", "Lock Screen": "privacy", "Default Apps": "applications",
+            "Installed Apps": "applications", "Night Light": "display", "Language & Region": "system", "Multitasking": "multitasking",
+            "Taskbar": "ubuntu", "Themes": "background", "Touch ID & Password": "system"}
+
+
+# the same pages in the other desktops' own settings apps
+KDE = {"Wi-Fi": "kcm_networkmanagement", "Network": "kcm_networkmanagement", "Bluetooth": "kcm_bluetooth", "Displays": "kcm_kscreen", "Sound": "kcm_pulseaudio",
+       "Battery": "kcm_powerdevilprofilesconfig", "Appearance": "kcm_lookandfeel", "Themes": "kcm_lookandfeel", "Notifications": "kcm_notifications",
+       "Accessibility": "kcm_access", "Keyboard": "kcm_keyboard", "Mouse": "kcm_mouse", "Trackpad": "kcm_touchpad", "Users & Groups": "kcm_users",
+       "Touch ID & Password": "kcm_users", "Lock Screen": "kcm_screenlocker", "Date & Time": "kcm_clock", "Printers & Scanners": "kcm_printer_manager",
+       "General": "kcm_about-distro", "Default Apps": "kcm_componentchooser", "Startup Apps": "kcm_autostart", "Night Light": "kcm_nightcolor",
+       "Language & Region": "kcm_regionandlang", "Microphone": "kcm_pulseaudio"}
+CINNAMON = {"Wi-Fi": "network", "Network": "network", "Displays": "display", "Sound": "sound", "Battery": "power", "Wallpaper": "backgrounds",
+            "Appearance": "themes", "Themes": "themes", "Notifications": "notifications", "Accessibility": "universal-access", "Keyboard": "keyboard",
+            "Mouse": "mouse", "Trackpad": "mouse", "Desktop & Dock": "panel", "Taskbar": "panel", "Users & Groups": "users", "Lock Screen": "screensaver",
+            "Touch ID & Password": "user", "Date & Time": "calendar", "General": "info", "Default Apps": "default", "Startup Apps": "startup", "Microphone": "sound"}
+XFCE = {"Displays": "xfce4-display-settings", "Wallpaper": "xfdesktop-settings", "Appearance": "xfce4-appearance-settings", "Themes": "xfce4-appearance-settings",
+        "Keyboard": "xfce4-keyboard-settings", "Mouse": "xfce4-mouse-settings", "Trackpad": "xfce4-mouse-settings", "Battery": "xfce4-power-manager-settings",
+        "Notifications": "xfce4-notifyd-config", "Accessibility": "xfce4-accessibility-settings", "Default Apps": "xfce4-mime-settings",
+        "Desktop & Dock": "xfce4-panel --preferences", "Taskbar": "xfce4-panel --preferences", "Startup Apps": "xfce4-session-settings", "Sound": "pavucontrol",
+        "Bluetooth": "blueman-manager", "Wi-Fi": "nm-connection-editor", "Network": "nm-connection-editor"}
+
+
+def settings_command(pane: str, look: str, has=shutil.which) -> tuple[list[str], bool] | None:
+    """What opens a settings page on this desktop, and whether it's the exact page (or only the settings app's front page)."""
+    if look == "kde":
+        app = next((p for p in ("systemsettings", "systemsettings5") if has(p)), None)
+        if app:
+            return ([app, KDE[pane]], True) if pane in KDE else ([app], False)
+    if look == "cinnamon" and has("cinnamon-settings"):
+        return (["cinnamon-settings", CINNAMON[pane]], True) if pane in CINNAMON else (["cinnamon-settings"], False)
+    if look == "xfce":
+        prog = XFCE.get(pane, "").split()
+        if prog and has(prog[0]):
+            return prog, True
+        if has("xfce4-settings-manager"):
+            return ["xfce4-settings-manager"], False
+    if look == "mate" and has("mate-control-center"):
+        return ["mate-control-center"], False
+    if has("gnome-control-center"):
+        page = SETTINGS.get(pane or "")
+        return ["gnome-control-center", *([page] if page else [])], bool(page)
+    for prog in ("systemsettings", "systemsettings5", "cinnamon-settings", "xfce4-settings-manager", "mate-control-center"):
+        if has(prog):
+            return [prog], False
+    return None
 
 
 def wayland() -> bool:
@@ -131,15 +176,13 @@ def reveal(path: str) -> None:
 
 
 def open_settings(pane: str) -> bool:
-    page = SETTINGS.get(pane or "")
-    if shutil.which("gnome-control-center"):
-        _start(["gnome-control-center", *([page] if page else [])])
-        return bool(page)
-    for prog in ("systemsettings", "systemsettings5", "cinnamon-settings", "xfce4-settings-manager", "mate-control-center"):
-        if shutil.which(prog):
-            _start([prog])
-            return False
-    raise OSError("I couldn't find this computer's settings app")
+    from click_protocol.computer import look
+
+    cmd = settings_command(pane, look())
+    if not cmd:
+        raise OSError("I couldn't find this computer's settings app")
+    _start(cmd[0])
+    return cmd[1]
 
 
 def _app_dirs() -> list[Path]:

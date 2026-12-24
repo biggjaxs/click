@@ -11,6 +11,8 @@ from __future__ import annotations
 import datetime as dt
 import re
 
+from click_protocol import computer
+
 _LEAD = r"^(?:hey click,?\s+|ok(?:ay)?,?\s+|can you\s+|could you\s+|would you\s+|will you\s+|please\s+|i want you to\s+|i need you to\s+)*"
 _APP = r"(?:the\s+)?(?P<app>[\w .'-]+?)(?:\s+app(?:lication)?)?"
 
@@ -92,6 +94,18 @@ SETTINGS_PANES = {
     "Siri": ["siri", "apple intelligence"], "Apple Account": ["apple id", "apple account", "icloud"],
     "Brightness": ["brightness"],
 }
+
+
+if computer.system() != "mac":  # pages Windows and Linux have by other names
+    SETTINGS_PANES.update({
+        "Default Apps": ["default apps", "default app", "default browser", "default programs"], "Installed Apps": ["installed apps", "apps", "programs", "apps & features", "apps and features", "uninstall"],
+        "Startup Apps": ["startup apps", "startup", "startup programs", "login items", "autostart"], "Night Light": ["night light", "blue light"],
+        "Personalization": ["personalization", "personalisation"], "Taskbar": ["taskbar", "task bar", "panel"], "Start": ["start menu", "start"], "Themes": ["themes"],
+        "Language & Region": ["language", "region", "language & region", "language and region"], "Clipboard": ["clipboard"], "Multitasking": ["multitasking", "snap"], "Recovery": ["recovery"]})
+    SETTINGS_PANES["Software Update"] += ["windows update", "windows updates", "system update"]
+    SETTINGS_PANES["Touch ID & Password"] += ["sign-in options", "sign in options", "pin", "fingerprint", "windows hello"]
+    SETTINGS_PANES["Displays"].remove("night shift")
+    SETTINGS_PANES["Night Light"].append("night shift")
 
 
 def settings_pane(words: str) -> str | None:
@@ -181,7 +195,8 @@ _TRAIL = [r"\s+(?:is|are|located|at|for me|pls|plz|please|again|rn|real quick|so
 _FILLER = r"\s+(?:thing|thingy|thingie|symbol|logo|sign|one|guy)$"
 _KIND = r"\s+(?:button|icon|option|tab|link|shortcut|key)$"  # "the new tab button": drop ONE kind word ("new tab", not "new")
 SCREENISH = re.compile(r"\b(screen|desktop|dock|menu ?bar|button|icon|folder|file|app|window|settings|on my "
-                       r"(?:computer|mac|laptop)|wi-?fi|battery|trash|bluetooth|volume|sound)\b", re.I)
+                       r"(?:computer|mac|laptop|pc)|wi-?fi|battery|trash|bluetooth|volume|sound|recycle\s+bin|start\s+(?:menu|button)|task\s?bar|"
+                       r"system\s+tray|action\s+center|panel|clock)\b", re.I)
 
 
 # Things in the world (a web search), never a control on the screen: a count, "cheap/best ...", "near me",

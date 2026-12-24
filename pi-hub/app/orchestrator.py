@@ -5816,7 +5816,7 @@ class Orchestrator:
                 best = (found.get("matches") or [None])[0]
                 key = re.sub(r"[^a-z0-9]", "", app.lower())
                 if best and key in re.sub(r"[^a-z0-9]", "", str(best.get("name") or "").lower()):
-                    where = f" in the {best['where']}" if best.get("where") in ("Dock", "Menu bar", "Desktop") else ""
+                    where = f" in the {best['where']}" if best.get("where") in ("Dock", "Menu bar", "Desktop", "Taskbar", "Panel") else ""
                     await deps.link.request("cursor", "move", {"element_id": best["id"], "label": f"Here's {app}{where}"}, timeout=20)
                     return Reply(f"Here's {app}{where}. Roxxe is pointing at it.")
         except PcError:
@@ -5831,6 +5831,34 @@ class Orchestrator:
                 pass
         return Reply(f"{app} is in {place}.{opened}")
 
+    async def _where_place(self, text: str) -> "Reply | None":
+        """The Recycle Bin, Start, a settings page, the browser's history...: where it is on THIS computer, pointing when it's on the screen."""
+        from . import whereis
+
+        deps = self.deps
+        if not whereis.answer(text):
+            return None
+        front, can = "", deps.link.connected and deps.permissions.enabled("screen_reading")
+        if can:
+            try:
+                w = (await deps.link.request("screen", "get_active_window", {}, timeout=4)).get("window") or {}
+                front = str(w.get("app") or "")
+            except (PcError, AttributeError):
+                pass
+        a = whereis.answer(text, front)
+        if not a:
+            return None
+        if a["point"] and can and deps.permissions.enabled("cursor"):
+            try:
+                found = await deps.link.request("screen", "find_ui_element", {"query": a["point"], "deep": False}, timeout=12)
+                best = (found.get("matches") or [None])[0]
+                if best and best.get("note"):  # the thing itself, not something with a similar name
+                    label = re.sub(r"\*\*", "", best["note"])
+                    await deps.link.request("cursor", "move", {"element_id": best["id"], "label": label}, timeout=20)
+            except (PcError, AttributeError):
+                pass
+        return Reply(a["say"])
+
     async def _direct_point(self, text: str, send) -> str | None:
         """'Show me where X is' / 'open X': find X ourselves and move Roxxe's cursor there (and for
         'open', click it after the user's OK). Reliable and fast; doesn't depend on a small model
@@ -5840,6 +5868,9 @@ class Orchestrator:
         app = await self._where_app(text, send)
         if app:
             return app
+        place = await self._where_place(text)
+        if place:
+            return place
         m_open = OPEN_RE.match(plain)
         target = m_open.group("t").strip(" ?.!'\"") if m_open else point_target(text)
         if not (target and deps.link.connected and deps.permissions.enabled("cursor")
@@ -5873,7 +5904,7 @@ class Orchestrator:
         name = best.get("name") or target
         note = best.get("note") or ""
         where = best.get("where") or ""
-        label = note or (f"Here's {name}" + (f" in the {where}" if where in ("Dock", "Menu bar") else ""))
+        label = note or (f"Here's {name}" + (f" in the {where}" if where in ("Dock", "Menu bar", "Taskbar", "Panel") else ""))
         await send({"type": "tool", "name": "ghost_move", "status": "running"})
         try:
             moved = await deps.link.request("cursor", "move", {"element_id": best["id"], "label": label}, timeout=20)
@@ -5894,7 +5925,7 @@ class Orchestrator:
             except PcError as exc:
                 await send({"type": "tool", "name": "click", "status": "failed", "error": str(exc)})
                 return Reply(f"I pointed at {name} but didn't click it: {exc}")
-        return Reply(note or (f"Here's {name}" + (f" in the {where}" if where in ("Dock", "Menu bar", "Desktop")
+        return Reply(note or (f"Here's {name}" + (f" in the {where}" if where in ("Dock", "Menu bar", "Desktop", "Taskbar", "Panel")
                                                       else "") + ". Roxxe is pointing at it."))
 
     # ---- answering while you type -----------------------------------------------------------------------

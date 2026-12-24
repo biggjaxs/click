@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import threading
 
-from .base import Platform, Rect, Window
+from .base import Element, Platform, Rect, Window
 
 log = logging.getLogger("click.platform.linux")
 _lock = threading.RLock()  # one conversation with the X server at a time
@@ -89,6 +89,52 @@ class LinuxPlatform(Platform):
 
     def active_window(self) -> Window | None:
         return next((w for w in self.list_windows() if w.focused), None)
+
+    def bar_rect(self) -> Rect | None:
+        """The desktop's main panel or dock (the biggest one)."""
+        with _lock:
+            try:
+                d = _display()
+                root = d.screen().root
+                dock, best = d.intern_atom("_NET_WM_WINDOW_TYPE_DOCK"), None
+                todo = [(w, 0) for w in root.query_tree().children]
+                while todo:
+                    w, depth = todo.pop()
+                    kind = _prop(d, w, "_NET_WM_WINDOW_TYPE")
+                    if kind is not None and dock in list(kind):
+                        g, at = w.get_geometry(), w.translate_coords(root, 0, 0)
+                        r = Rect(-at.x, -at.y, g.width, g.height)
+                        if best is None or r.w * r.h > best.w * best.h:
+                            best = r
+                    elif depth < 1:  # (window managers wrap each window in a frame)
+                        todo += [(c, depth + 1) for c in w.query_tree().children]
+                return best
+            except Exception:  # noqa: BLE001 - no X11 here
+                return None
+
+    def ui_elements(self, window: Window, max_elements: int = 300) -> list[Element]:
+        from .. import atspi
+
+        return atspi.window_elements(window, max_elements)
+
+    def dock_items(self) -> list[Element]:
+        from .. import atspi, pcmap
+
+        return [e for e in atspi.panel_elements() if not pcmap.is_system_button(e.name)]
+
+    def menu_bar_items(self) -> list[Element]:
+        from .. import atspi, pcmap
+
+        return [e for e in atspi.panel_elements() if pcmap.is_system_button(e.name)]
+
+    def element_at(self, x: float, y: float) -> Element | None:
+        w = self.window_at(x, y)
+        hits = [e for e in self.ui_elements(w) if e.rect.contains(x, y)] if w else []
+        return min(hits, key=lambda e: e.rect.w * e.rect.h, default=None)
+
+    def focused_is_sensitive(self) -> bool:
+        w = self.active_window()
+        return any(e.is_password and e.extra.get("focused") for e in self.ui_elements(w)) if w else False
 
     def screen_signature(self):
         ws = self.list_windows()

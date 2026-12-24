@@ -34,7 +34,9 @@ SETTINGS = {
     "Users & Groups": "otherusers", "Lock Screen": "lockscreen", "Touch ID & Password": "signinoptions",
     "Storage": "storagesense", "Date & Time": "dateandtime", "Focus": "quiethours", "Screen Time": "family-group",
     "Printers & Scanners": "printers", "General": "about", "Control Center": "taskbar", "Apple Account": "yourinfo",
-    "Microphone": "privacy-microphone",
+    "Microphone": "privacy-microphone", "Default Apps": "defaultapps", "Installed Apps": "appsfeatures", "Startup Apps": "startupapps",
+    "Personalization": "personalization", "Night Light": "nightlight", "Language & Region": "regionlanguage", "Recovery": "recovery",
+    "Clipboard": "clipboard", "Multitasking": "multitasking", "Themes": "themes", "Taskbar": "taskbar", "Start": "personalization-start",
 }
 
 # Mac names people (and Roxxe's own planner) use -> the Windows app

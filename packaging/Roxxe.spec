@@ -29,7 +29,7 @@ _engine_core = ENGINE / "click_engine" / "libclickengine.dylib"  # Roxxe's own A
 if _engine_core.exists():
     binaries.append((str(_engine_core), "click_engine"))
 hiddenimports = (
-    ["app.main", "click_protocol", "click_protocol.tls"]
+    ["app.main", "click_protocol", "click_protocol.tls", "click_protocol.computer", "click_protocol.places"]
     + collect_submodules("app")
     + collect_submodules("companion")
     + collect_submodules("click_engine")

@@ -24,7 +24,7 @@ binaries = []
 whisper = HERE / "bin" / "whisper-cli.exe"  # offline speech engine, built by the workflow
 if whisper.exists():
     binaries.append((str(whisper), "bin"))
-hiddenimports = (["app.main", "click_protocol", "click_protocol.tls", "click_protocol.winfix", "regex", "multipart", "python_multipart",
+hiddenimports = (["app.main", "click_protocol", "click_protocol.tls", "click_protocol.winfix", "click_protocol.computer", "click_protocol.places", "regex", "multipart", "python_multipart",
                   "sqlcipher3", "sqlcipher3.dbapi2", "pynput.keyboard._win32", "pynput.mouse._win32"]
                  + collect_submodules("app") + collect_submodules("companion") + collect_submodules("click_engine")
                  + collect_submodules("uvicorn") + collect_submodules("websockets") + collect_submodules("zeroconf"))

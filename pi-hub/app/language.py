@@ -887,7 +887,8 @@ UI_THING = re.compile(r"\b(?:button|key|icon|bar|slider|switch|toggle|checkbox|c
 # things in the menu bar / Dock that "show me ..." means pointing at (they aren't apps you open)
 SCREEN_THING = re.compile(r"(?:the\s+)?(?:volume|sound|battery|wi-?fi|wifi|bluetooth|clock|time|date|trash|trash\s+can|"
                           r"bin|dock|menu\s*bar|control\s+cent(?:er|re)|notification(?:s|\s+center)?|apple\s+menu|"
-                          r"spotlight|search|cursor|mouse|pointer|airdrop)", re.I)
+                          r"spotlight|search|cursor|mouse|pointer|airdrop|recycle\s+bin|start\s+(?:menu|button)|task\s?bar|system\s+tray|"
+                          r"action\s+center|hidden\s+icons|address\s+bar)", re.I)
 
 
 _APP_NAMES = {"settings": "System Settings", "system settings": "System Settings", "system preferences": "System Settings",

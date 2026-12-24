@@ -23,12 +23,12 @@ _ACT = re.compile(
     r"(?:click|double[-\s]?click|press|tap|hit|select|choose|pick|check|uncheck|tick|untick|toggle|switch\s+to|"
     r"turn\s+(?:on|off)|enable|disable|expand|collapse|sort|filter|scroll|go\s+(?:to|back|forward)|navigate|"
     r"fill\s+(?:in|out)|type|enter|search|find|look\s+up|open|close|reopen|reload|refresh|zoom|bookmark|"
-    r"make|create|start|add|in\s+(?:safari|chrome|finder|notes|mail|calendar|settings|system\s+settings|"
+    r"make|create|start|add|in\s+(?:safari|chrome|edge|firefox|brave|file\s+explorer|files|notepad|outlook|finder|notes|mail|calendar|settings|system\s+settings|"
     r"textedit|pages|word|calculator|music|messages|preview|maps|photos|reminders))\b", re.I)
 _QUESTION = re.compile(r"^\s*(?:how|what|why|where|when|who|which|is|are|do|does|can\s+i|should|teach|show\s+me|"
                        r"tell\s+me|explain)\b", re.I)
 _UI_WORDS = re.compile(r"\b(?:button|link|tab|menu|box|field|checkbox|toggle|page|site|website|window|search\s+bar|"
-                       r"address\s+bar|sidebar|dropdown|option|setting|settings|safari|chrome|finder|notes|calculator|"
+                       r"address\s+bar|sidebar|dropdown|option|setting|settings|safari|chrome|edge|firefox|brave|file\s+explorer|notepad|finder|notes|calculator|"
                        r"textedit|wikipedia|youtube|google|amazon|on\s+(?:the|this)\s+(?:page|screen|site))\b", re.I)
 
 
@@ -163,11 +163,11 @@ _GO_URL = re.compile(r"^(?:.*?\b)?(?:go\s+to|open|visit|navigate\s+to|take\s+me\
 
 # browser / app shortcuts: (pattern, keys, what it does)
 KEY_RECIPES = [
-    (r"\b(?:open|make|start)\s+(?:a\s+)?new\s+(?:browser\s+|safari\s+|chrome\s+)?tab\b", "cmd+t", "Opened a new tab"),
+    (r"\b(?:open|make|start)\s+(?:a\s+)?new\s+(?:browser\s+|safari\s+|chrome\s+|edge\s+|firefox\s+|brave\s+)?tab\b", "cmd+t", "Opened a new tab"),
     (r"\bclose\s+(?:this|the|my)\s+(?:current\s+)?tab\b", "cmd+w", "Closed the tab"),
     (r"\b(?:reopen|bring\s+back|undo\s+close)\s+(?:the\s+)?(?:last\s+)?(?:closed\s+)?tab\b", "cmd+shift+t", "Reopened the last tab"),
-    (r"\b(?:open|make|start)\s+(?:a\s+)?new\s+(?:safari\s+|chrome\s+|browser\s+)?window\b", "cmd+n", "Opened a new window"),
-    (r"\b(?:open|start)\s+(?:a\s+)?(?:new\s+)?private\s+(?:browsing\s+)?window\b", "cmd+shift+n", "Opened a private window"),
+    (r"\b(?:open|make|start)\s+(?:a\s+)?new\s+(?:safari\s+|chrome\s+|edge\s+|firefox\s+|brave\s+|browser\s+)?window\b", "cmd+n", "Opened a new window"),
+    (r"\b(?:open|start)\s+(?:a\s+)?(?:new\s+)?(?:private|incognito|inprivate)\s+(?:browsing\s+)?(?:window|tab)\b", "cmd+shift+n", "Opened a private window"),
     (r"\b(?:go\s+back|back\s+a\s+page|previous\s+page)\b", "cmd+[", "Went back a page"),
     (r"\b(?:go\s+forward|forward\s+a\s+page|next\s+page)\b", "cmd+]", "Went forward a page"),
     (r"\b(?:reload|refresh)\s+(?:the\s+|this\s+)?(?:page|tab|site)?\b", "cmd+r", "Reloaded the page"),
@@ -190,7 +190,7 @@ KEY_RECIPES = [
 _FIND_ON_PAGE = re.compile(r"\b(?:find|search\s+for|look\s+for)\s+[\"“']?(?P<q>.+?)[\"”']?\s+on\s+(?:this|the)\s+"
                            r"(?:page|site|website|tab|document)\b", re.I)
 _IN_APP = re.compile(r"^(?:(?:please|can\s+you|could\s+you)\s+)*(?:in|on|inside|using)\s+(?P<app>system\s+settings|"
-                     r"settings|safari|chrome|google\s+chrome|finder|notes|mail|calendar|textedit|pages|numbers|keynote|"
+                     r"settings|safari|chrome|google\s+chrome|(?:microsoft\s+)?edge|firefox|brave|file\s+explorer|files|notepad|outlook|finder|notes|mail|calendar|textedit|pages|numbers|keynote|"
                      r"calculator|music|messages|preview|maps|photos|reminders|word|excel|powerpoint)\s*,?\s+(?P<rest>.+)$",
                      re.I)
 _NEW_FOLDER_NAMED = re.compile(r"\b(?:make|create|add)\s+(?:a\s+)?new\s+folder\s+(?:on\s+(?:the|my)\s+desktop\s+)?"
@@ -200,7 +200,7 @@ _CALC = re.compile(r"\b(?:in|on|use|using|with)\s+(?:the\s+)?calculator\b.*?(?P<
 _OPEN_FOLDER = re.compile(r"\b(?:go\s+to|open|show(?:\s+me)?|take\s+me\s+to)\s+(?:the\s+|my\s+)?(?P<f>downloads|documents|desktop|"
                           r"pictures|music|movies|applications|home)\s+folder\b", re.I)
 _APP_NAMES = {"settings": "System Settings", "system settings": "System Settings", "chrome": "Google Chrome",
-              "google chrome": "Google Chrome", "word": "Microsoft Word", "excel": "Microsoft Excel",
+              "google chrome": "Google Chrome", "edge": "Microsoft Edge", "microsoft edge": "Microsoft Edge", "word": "Microsoft Word", "excel": "Microsoft Excel",
               "powerpoint": "Microsoft PowerPoint"}
 
 

@@ -153,12 +153,12 @@ def parse_choice(raw: str, idx: dict) -> dict | None:
                       and _norm(it) != _norm(c.get("name"))), None)
         if inner and kind in ("click", "look"):  # it named a command inside this (closed) menu
             out["kind"] = kind = "click"
-            out["say"] = say = f"Click {c.get('name')} in the menu bar, then choose {inner.split(' > ')[-1]}."
+            out["say"] = say = f"Click {c.get('name')} in {MENUS}, then choose {inner.split(' > ')[-1]}."
         name = str(c.get("name") or "")
         if kind in ("click", "type") and name and _norm(name) not in _norm(say):
             # the words must match what's highlighted: say it plainly
             where = c.get("area") or ""
-            where = " in the menu bar" if where == "menu bar" else f" ({where})" if where and where != "middle" else ""
+            where = f" in {MENUS}" if where == "menu bar" else f" ({where})" if where and where != "middle" else ""
             out["say"] = (f"Click {name}{where}." if kind == "click" else f"Click in {name}{where} and type.")
     elif target in AREAS:
         out["area"] = target
@@ -332,7 +332,7 @@ def resolve_target(target: str, controls: list[dict]) -> dict | None:
             return {"control": c, "final": True, "say": ""}
         bar = _menu_holding(parts[0], controls)
         if bar:
-            return {"control": bar, "final": False, "say": f"Click {bar['name']} in the menu bar, then choose {parts[0]}."}
+            return {"control": bar, "final": False, "say": f"Click {bar['name']} in {MENUS}, then choose {parts[0]}."}
         return None
     leaf = parts[-1]
     same = [i for i in items if _norm(i.get("name", "")) == _norm(leaf)]
@@ -350,10 +350,10 @@ def resolve_target(target: str, controls: list[dict]) -> dict | None:
             return {"control": c, "final": False, "say": f"Point to {c['name']}, then choose {leaf}."}
     first = match_control(parts[0], [c for c in controls if c.get("role") == "MenuBarItem"])
     if first and _menu_has(first, parts[1:]):
-        return {"control": first, "final": False, "say": f"Click {first['name']} in the menu bar, then choose {leaf}."}
+        return {"control": first, "final": False, "say": f"Click {first['name']} in {MENUS}, then choose {leaf}."}
     bar = _menu_holding(leaf, controls)  # the plan named the wrong menu: find the menu that really has it
     if bar:
-        return {"control": bar, "final": False, "say": f"Click {bar['name']} in the menu bar, then choose {leaf}."}
+        return {"control": bar, "final": False, "say": f"Click {bar['name']} in {MENUS}, then choose {leaf}."}
     c = match_control(leaf, controls)  # maybe it's a button after all
     if c and c.get("role") != "MenuBarItem":
         return {"control": c, "final": True, "say": ""}
@@ -387,7 +387,9 @@ def find_app(goal: str, installed: list[str]) -> str | None:
     return best
 
 
+MENUS = "the menu bar"
 if winfix.WINDOWS or winfix.LINUX:
+    MENUS = "the menus at the top of the window"
     SYSTEM, PLAN_PROMPT = (guides_pc.prompt(t, winfix.LINUX) for t in (SYSTEM, PLAN_PROMPT))
 
 

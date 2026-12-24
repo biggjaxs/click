@@ -7,7 +7,7 @@ import re
 import urllib.parse
 from pathlib import Path
 
-from click_protocol import pcreminders
+from click_protocol import computer, pcreminders
 
 from .pcsys import system as winsys
 from .skills import SkillError, Skills, describe
@@ -56,6 +56,25 @@ class WinSkills(Skills):
         if not await asyncio.to_thread(winsys.search_store, q):
             raise SkillError("I couldn't find this computer's app store.")
         await asyncio.sleep(1.2)
+        return describe(step).lower()
+
+    async def keys(self, step: dict) -> str:
+        """New tab, copy, save, minimize...: this computer's own keys for it, in the app that's in front."""
+        from . import actions
+        from .safety import is_blocked
+
+        await asyncio.sleep(0.3)
+        aw = await asyncio.to_thread(self.app.platform.active_window)
+        if aw and is_blocked(aw.title, aw.app, self.app.settings.get("blocklist") or []):
+            raise SkillError("That app is on the private list (passwords, banking), so I don't press keys there.")
+        combo = computer.keys_here(step["keys"], aw.app if aw else "", step.get("what") or "")
+        if not combo or (combo == "alt+f4" and not aw):  # (Alt + F4 with no window open asks to shut the computer down)
+            raise SkillError("There's no shortcut for that here.")
+        try:
+            await asyncio.to_thread(actions.press_combo, combo)
+        except (OSError, actions.ActionError) as exc:
+            raise SkillError(f"{exc}.".replace("..", ".")) from exc
+        self.app.bridge.narrate.emit(describe(step))
         return describe(step).lower()
 
     async def show_app(self, step: dict) -> str:

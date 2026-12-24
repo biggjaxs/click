@@ -92,6 +92,27 @@ def parse_keys(keys: str):
     return out
 
 
+def press_combo(keys: str) -> None:
+    """Press keys together, then let go (Windows and Linux)."""
+    if sys.platform == "linux":
+        from .linsys import wayland
+
+        if wayland():
+            raise ActionError("Linux doesn't let apps press keys in other apps here. Signing in with an X11 session allows it.")
+    from pynput.keyboard import Controller
+
+    kb, combo = Controller(), parse_keys(keys)
+    held = []
+    try:
+        for k in combo:
+            kb.press(k)
+            held.append(k)
+        time.sleep(0.05)
+    finally:
+        for k in reversed(held):
+            kb.release(k)
+
+
 class Actions:
     def __init__(self, bridge, ghost, screen, platform, settings):
         self.bridge, self.ghost, self.screen, self.platform, self.settings = bridge, ghost, screen, platform, settings
@@ -332,7 +353,15 @@ class Actions:
         return {"status": "typed", "characters": len(text)}
 
     async def press_keys(self, a: dict) -> dict:
+        from click_protocol import computer
+
         keys = str(a.get("keys", ""))
+        aw = self.platform.active_window()
+        here = computer.keys_here(keys, aw.app if aw else "")  # Roxxe's jobs use Mac shortcuts: the same thing's keys on this computer
+        if not here:
+            raise ActionError("There's no shortcut for that on this computer.")
+        risky = risky_keys(keys) or risky_keys(here)
+        keys = here
         if sys.platform == "darwin":  # the Mac key table (macinput) knows more keys, like the number pad
             from . import macinput
 
@@ -345,9 +374,8 @@ class Actions:
             combo = parse_keys(keys)
         search_enter = (a.get("search_submit") and keys.lower().strip() in ("return", "enter")
                         and getattr(self.platform, "focused_is_search_box", lambda: False)())
-        if risky_keys(keys) and not search_enter:  # Return in a search box only runs the search
+        if risky and not search_enter:  # Return in a search box only runs the search
             a = {**a, "risk": "high"}
-        aw = self.platform.active_window()
         if aw and is_blocked(aw.title, aw.app, self.settings["blocklist"]):
             raise ActionError("The active window is blocklisted, so Roxxe won't press keys there.")
         x, y = (self.ghost.x, self.ghost.y) if self.ghost.visible else (aw.rect.center if aw else (100, 100))

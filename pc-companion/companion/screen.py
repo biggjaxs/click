@@ -15,6 +15,8 @@ import re
 
 from PIL import Image, ImageDraw
 
+from click_protocol import computer, places
+
 from .platforms import Element, Platform, Rect, Window
 from .safety import is_blocked
 
@@ -346,7 +348,7 @@ class ScreenService:
         try:
             dock = [e.name for e in self.platform.dock_items()][:30]
             if dock:
-                parts.append("Dock: " + ", ".join(dock))
+                parts.append({"mac": "Dock: ", "windows": "Taskbar: "}.get(computer.system(), "Panel: ") + ", ".join(dock))
         except Exception:  # noqa: BLE001
             pass
         return "\n".join(parts)[:5000]
@@ -409,7 +411,7 @@ class ScreenService:
                 pass
         # Roxxe's built-in Mac map (Apple menu, Wi-Fi, Control Center, Dock, Trash...) works without
         # permissions and instantly; when it knows the thing, skip the slow window-by-window search.
-        landmark = self._map_hit(query)
+        landmark = self._map_hit(query) or self._browser_hit(query)
         wins = [] if landmark is not None and not window else \
             ([self._find_window(window)] if window else self.platform.list_windows()[:4])
         for i, win in enumerate(wins):
@@ -477,6 +479,9 @@ class ScreenService:
 
         self._index = {"dock": [], "menu": [], "at": 0.0}
 
+        if computer.system() != "mac":
+            return  # Windows and Linux are read when something's asked for (and remembered for a few seconds)
+
         def loop():
             while True:
                 try:
@@ -527,10 +532,48 @@ class ScreenService:
             log.exception("dock lookup failed")
             return None
 
+    def _front(self):
+        own = self.own_rects()
+        return next((w for w in self.platform.list_windows()
+                     if w.app not in ("Roxxe", "Python") and not any(_overlaps(w.rect, r) for r in own)), None)
+
+    def _pc_hit(self, query: str):
+        """The same for Windows and Linux: Start, the taskbar, the Recycle Bin, the clock..."""
+        from . import pcmap
+
+        try:
+            if not places.spot(query, computer.look()):
+                return None
+            m = (monitors()[1:] or [None])[0]
+            if not m:
+                return None
+            front = self._front()
+            g = pcmap.PcGeometry(computer.look(), Rect(m["left"], m["top"], m["width"], m["height"]), getattr(self.platform, "bar_rect", lambda: None)(),
+                                 front.rect if front else None, front.app if front else "")
+            return pcmap.locate(query, g, [*self._menu_items(), *self._dock_items()], self.platform.desktop_items(),
+                                lambda: self.platform.ui_elements(front) if front and not self._blocked(front) else [])
+        except Exception:  # noqa: BLE001
+            log.exception("pc map failed")
+            return None
+
+    def _browser_hit(self, query: str):
+        """The address bar, new tab, extensions...: the real button in the browser that's in front, under whatever name it uses."""
+        what = places.web_word(query)
+        rx = places.WEB_BUTTONS.get(what or "")
+        front = self._front() if rx else None
+        if not front or not computer.browser_key(front.app) or self._blocked(front):
+            return None
+        el = next((e for e in self.platform.ui_elements(front, 200) if e.name and re.search(rx, e.name, re.I)), None)
+        if el:
+            el.extra["note"] = re.sub(r"\*\*", "", places.web(what, computer.browser_key(front.app), computer.system()) or "")
+        return el
+
     def _map_hit(self, query: str):
         """Where Roxxe's Mac map says `query` is (or None)."""
         from . import macmap
 
+        if computer.system() != "mac" and getattr(self, "geometry_fn", None) is None:
+            return self._pc_hit(query)
         if not macmap.match(query):
             return None
         try:

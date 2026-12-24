@@ -4,6 +4,8 @@ from __future__ import annotations
 import ctypes
 import ctypes.wintypes as wt
 import logging
+import threading
+import time
 
 from .base import Element, Platform, Rect, Window
 
@@ -11,6 +13,10 @@ log = logging.getLogger("click.platform.windows")
 
 user32 = ctypes.windll.user32
 dwmapi = ctypes.windll.dwmapi
+
+user32.FindWindowW.restype = user32.FindWindowExW.restype = wt.HWND
+user32.FindWindowW.argtypes = [wt.LPCWSTR, wt.LPCWSTR]
+user32.FindWindowExW.argtypes = [wt.HWND, wt.HWND, wt.LPCWSTR, wt.LPCWSTR]
 
 DWMWA_EXTENDED_FRAME_BOUNDS = 9
 DWMWA_CLOAKED = 14
@@ -51,8 +57,78 @@ def _cloaked(hwnd: int) -> bool:
     return val.value != 0
 
 
+_com = threading.local()
+
+
+def _uia(hwnd: int):
+    """The buttons of a window (each background thread has to say hello to Windows' COM once first)."""
+    from pywinauto.uia_element_info import UIAElementInfo
+
+    if not getattr(_com, "ready", False):
+        try:
+            import comtypes
+
+            comtypes.CoInitializeEx()
+        except Exception:  # noqa: BLE001 - already done on this thread
+            pass
+        _com.ready = True
+    return UIAElementInfo(hwnd)
+
+
+ROLES = {"Edit": "TextField", "Hyperlink": "Link", "TabItem": "Tab", "SplitButton": "Button", "DataItem": "Cell", "TreeItem": "Row"}
+
+
 class WindowsPlatform(Platform):
     name = "windows"
+    _bar_at, _bar = 0.0, ([], [])
+
+    def bar_rect(self) -> Rect | None:
+        hwnd = user32.FindWindowW("Shell_TrayWnd", None)
+        return _rect(hwnd) if hwnd else None
+
+    def _taskbar(self) -> tuple[list[Element], list[Element]]:
+        """(app buttons, Start/search/tray/clock) on the taskbar, remembered for a few seconds."""
+        from .. import pcmap
+
+        if time.monotonic() - self._bar_at < 3:
+            return self._bar
+        apps, system = [], []
+        hwnd = user32.FindWindowW("Shell_TrayWnd", None)
+        if hwnd:
+            bar = Window(int(hwnd), "Taskbar", "explorer", _rect(hwnd) or Rect(0, 0, 0, 0))
+            for el in self.ui_elements(bar, 120):
+                if not el.name or el.role in ("Pane", "Window", "ToolBar", "Text", "Image", "Group"):
+                    continue
+                (system if pcmap.is_system_button(el.name) else apps).append(el)
+                el.name = pcmap.app_label(el.name)
+        self._bar, self._bar_at = (apps, system), time.monotonic()
+        return self._bar
+
+    def dock_items(self) -> list[Element]:
+        return list(self._taskbar()[0])
+
+    def menu_bar_items(self) -> list[Element]:
+        return list(self._taskbar()[1])
+
+    def desktop_items(self) -> list[Element]:
+        """The desktop's icons (Recycle Bin, files...) that aren't covered by a window."""
+        host = user32.FindWindowExW(wt.HWND(user32.FindWindowW("Progman", None)), None, "SHELLDLL_DefView", None)
+        worker = None
+        for _ in range(40):  # with a changing wallpaper the icons live in another window
+            if host:
+                break
+            worker = user32.FindWindowExW(None, wt.HWND(worker) if worker else None, "WorkerW", None)
+            if not worker:
+                return []
+            host = user32.FindWindowExW(wt.HWND(worker), None, "SHELLDLL_DefView", None)
+        if not host:
+            return []
+        items = self.ui_elements(Window(int(host), "Desktop", "explorer", Rect(0, 0, 0, 0)), 150)
+        wins = self.list_windows()
+        return [e for e in items if e.role == "ListItem" and not any(w.rect.contains(*e.rect.center) for w in wins)]
+
+    def screen_signature(self):
+        return tuple((w.handle, w.title, w.focused) for w in self.list_windows()[:12]) or None
 
     def list_windows(self) -> list[Window]:
         out: list[Window] = []
@@ -91,9 +167,7 @@ class WindowsPlatform(Platform):
         return super().active_window()
 
     def ui_elements(self, window: Window, max_elements: int = 300) -> list[Element]:
-        from pywinauto.uia_element_info import UIAElementInfo
-
-        root = UIAElementInfo(window.handle)
+        root = _uia(window.handle)
         out: list[Element] = []
         stack = [(root, 0)]
         while stack and len(out) < max_elements:
@@ -112,8 +186,8 @@ class WindowsPlatform(Platform):
                 if r.width() <= 1 or r.height() <= 1 or not info.visible:
                     continue
                 name = (info.name or "").strip()
-                role = info.control_type or ""
-                if not name and role not in ("Edit", "Button", "CheckBox", "ComboBox", "MenuItem", "TabItem"):
+                role = ROLES.get(info.control_type or "", info.control_type or "")
+                if not name and role not in ("TextField", "Button", "CheckBox", "ComboBox", "MenuItem", "Tab"):
                     continue
                 is_pw = bool(getattr(info.element, "CurrentIsPassword", False))
                 out.append(Element(name=name[:120], role=role, rect=Rect(r.left, r.top, r.width(), r.height()),
@@ -128,7 +202,7 @@ class WindowsPlatform(Platform):
         try:
             info = UIAElementInfo.from_point(int(x), int(y))
             r = info.rectangle
-            return Element(name=(info.name or "")[:120], role=info.control_type or "",
+            return Element(name=(info.name or "")[:120], role=ROLES.get(info.control_type or "", info.control_type or ""),
                            rect=Rect(r.left, r.top, r.width(), r.height()),
                            is_password=bool(getattr(info.element, "CurrentIsPassword", False)))
         except Exception:  # noqa: BLE001

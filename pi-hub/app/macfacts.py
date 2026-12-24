@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 
-from click_protocol import winfix
+from click_protocol import computer, winfix
 
 # (words that name the action, the shortcut, a short note)
 SHORTCUTS: list[tuple[str, str, str]] = [
@@ -138,8 +138,8 @@ def linux_answer(text: str) -> str | None:
 
 
 if winfix.LINUX:
-    SYSTEM_NOTE = ("Only when they ask how to do something on a computer: it runs Linux, so give Linux keys and steps (Ctrl, Alt, Super key, "
+    SYSTEM_NOTE = ("Only when they ask how to do something on a computer: it's " + computer.about() + ", so give Linux keys and steps (Ctrl, Alt, Super key, "
                    "Files, Settings), never Mac or Windows ones, unless they ask about those.")
 if winfix.WINDOWS:
-    SYSTEM_NOTE = ("Only when they ask how to do something on a computer: it's a Windows PC, so give Windows keys and steps (Ctrl, Alt, "
+    SYSTEM_NOTE = ("Only when they ask how to do something on a computer: it's " + computer.about() + ", so give Windows keys and steps (Ctrl, Alt, "
                    "Windows key, File Explorer, Settings), never Mac ones like Command, unless they ask about a Mac.")
