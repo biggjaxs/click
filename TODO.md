@@ -13,6 +13,20 @@ Tried on the owner's Intel MacBook first; all four versions are built and upload
   NOT run yet (needs the next upload). Copies from before this (Windows 4, Linux 8 and older) must be downloaded by hand once more.
 - The update check brings its own certificates. Apps built on GitHub looked for them in a folder customers' computers don't have, so
   released Mac copies may say "Couldn't reach the update page": those people may also need to download by hand once.
+- Quicker first setup (Dec 23, night): a small AI engine ships inside the Windows and Linux app (`packaging/ci/add_engine.sh`, `aiengine.py`, port 11436;
+  computers with an NVIDIA card still get the full one). Only the chat brain (about 1 GB, was about 7 GB in all) downloads before you can chat; the
+  rest comes later, and steps aside while someone uses Roxxe.
+- Slow computers (under 80 pieces of text a second, measured once at the first start) use one small brain: no 3B model, simpler answers.
+- Full chat opens wide enough for the side menu (from 700 px), never under the orb. One set of window buttons, Roxxe's icon, matching title bar.
+- Cards: no flicker from the see-through shadow, a new card isn't hidden by the one leaving, one "Thanks".
+- Windows and Linux: their own words in all 13 ready-made lessons (`guides_pc.py`), reminders, alarms and timers (`pcreminders.py`; they only go off
+  while Roxxe is open, a missed one shows at the next start), pop-ups that don't say "this Mac".
+- "My dog is called Biscuit" is known when asked for the dog's name. Stray Chinese letters are taken out of English answers.
+- The test suites can't open real apps on the owner's Mac any more (they had been opening Music, not Roxxe).
+- Real-use test on GitHub: `packaging/ci/real_use.py` (about 20 everyday requests with the real AI; results and pictures on the branch `try-results`).
+  Push to `try/source` to try the source, `try/build-N` to build and test the installers without publishing.
+- Not explained: the owner's laptop took 40 s to answer "hi". On GitHub's Windows computer it's under a second, old version too.
+- Still Mac only: skipping YouTube ads, text messages, night shift, brightness, moving windows, form filling, reading the calendar.
 
 ## Setup fixes from the first real Windows try (Dec 23, night)
 - [x] Owner's laptop: setup stopped at "AI engine (Ollama)" because Windows' signature check of the 2 GB file took over 2 minutes. Now the
