@@ -44,6 +44,15 @@ def test_it_needs_to_be_meant(wifi):
     startover.check(emp, "three little words", "START OVER")
 
 
+def test_a_manager_who_is_alone_can_start_over(wifi, tmp_path):
+    boss, *_ = wifi
+    assert not startover.allowed(boss)
+    c = team.info(boss); c["members"] = {}; team._save(boss, c)
+    assert startover.allowed(boss)
+    startover.check(boss, words="START OVER")
+    assert run(startover.begin(boss, tmp_path)) and (tmp_path / "start-over").exists() and not (tmp_path / "goodbye.json").exists()
+
+
 def test_the_manager_is_told_and_can_close_the_seat(wifi, tmp_path, keys):
     boss, emp, asked, told = wifi
     assert run(startover.begin(emp, tmp_path)) and told == ["Sam Lee"] and not keys

@@ -71,7 +71,7 @@ const HELP = [
   ["Getting started", [
     ["How do I talk to Roxxe?", "Click the orb in the top-right corner of your screen, or press Cmd+Shift+Space. Type or say what you need. Say \u201cHey Roxxe\u201d if you turned on the wake word."],
     ["What can Roxxe do on my Mac?", "Open apps, write and fix documents, read what's on your screen, answer questions about your company, teach you step by step by pointing, take notes and more. Ask \u201cwhat can you do?\u201d any time."],
-    ["How do I add someone to my team?", "Managers: open the Control Center and press Invite people. Send them the link. It shows them how to get Roxxe, then opens it and connects them."],
+    ["How do I add someone to my team?", "Managers: press Invite people. Open Roxxe on their computer, on the same Wi-Fi, and it shows up by itself. Press Add and type the number on their screen. For someone who isn't in the office, make a link instead."],
     ["What's my Roxxe code?", "Every Roxxe has its own code. It says whether you're a manager or an employee, and it resets your password. Find it in Settings > Account."],
   ]],
   ["For managers", [

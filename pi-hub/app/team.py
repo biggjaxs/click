@@ -1089,7 +1089,7 @@ def journey(db) -> dict:
     steps = [
         {"key": "setup", "title": "Set up your company", "done": True},
         {"key": "invite", "title": "Invite your team", "done": bool(staff),
-         "note": f"{len(staff)} joined" if staff else ("Send each person an invite"
+         "note": f"{len(staff)} joined" if staff else ("Open Roxxe on their computer, then press Invite people"
                                                        if c.get("seat") else "Share your join code")},
         {"key": "team", "title": "Everyone licensed", "done": bool(staff) and len(licensed) == len(staff),
          "note": f"{len(licensed)} of {len(staff)} licensed"},
@@ -1188,7 +1188,7 @@ def first_steps(db) -> dict:
              else "Paste your handbook or notes; Roxxe turns them into short lessons.",
              "do": ["Build training", "panel:rules"]},
             {"key": "invite", "title": "Bring in your team", "done": bool(staff),
-             "note": f"{len(staff)} joined" if staff else "Send each person an invite. It opens Roxxe and connects them.",
+             "note": f"{len(staff)} joined" if staff else "Open Roxxe on their computer, then press Invite people here to add them.",
              "do": ["Invite people", "panel:invite"]},
         ]
     else:

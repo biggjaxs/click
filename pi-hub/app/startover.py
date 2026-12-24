@@ -1,4 +1,4 @@
-"""Start over: an employee makes Roxxe forget everything on their computer and begins again from the first screen.
+"""Start over: an employee (or a manager with nobody on their team yet) makes Roxxe forget everything on their computer and begins again from the first screen.
 
 Their manager is told first. Nothing is deleted while Roxxe is running: a mark is left in Roxxe's folder, Roxxe closes and
 opens again, and the companion (companion/startover.py) deletes it all before anything is loaded. If the manager's Roxxe
@@ -27,11 +27,17 @@ def _write(path: Path, text: str) -> None:
         f.write(text)
 
 
+def allowed(db) -> bool:
+    """A manager can't leave a team behind. One who's alone (set up a company by mistake, say) can start over and join another."""
+    c = team.info(db)
+    return bool(c.get("role")) and not (c["role"] == "owner" and c.get("members"))
+
+
 def check(db, password: str = "", words: str = "") -> None:
-    """Only an employee (or an invited manager), and only after proving it's really them who wants this."""
+    """Not a manager whose team needs this Roxxe, and only after proving it's really them who wants this."""
     from . import login
 
-    if team.info(db).get("role") == "owner":
+    if not allowed(db):
         raise ValueError("You run this company, so starting over would leave your team without a manager's Roxxe.")
     if str(words or "").strip().upper() != WORDS:
         raise ValueError(f"Type {WORDS} to confirm.")

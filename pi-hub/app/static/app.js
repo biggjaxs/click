@@ -18,6 +18,12 @@ const el = (tag, attrs = {}, ...children) => {
   return node;
 };
 
+// An empty spot (null) in a list of things to show is left out. Browsers write the word "null" instead.
+for (const how of ["append", "prepend", "replaceChildren"]) {
+  const real = Element.prototype[how];
+  Element.prototype[how] = function (...kids) { return real.apply(this, kids.filter(k => k != null && k !== false)); };
+}
+
 // chat titles without emoji (older bot chats were named with one)
 const plainTitle = t => String(t || "").replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, "") || "Chat";
 
@@ -1566,12 +1572,16 @@ function invitePerson(done = () => {}) {
   const kinds = [["employee", "Employee", "Their own Roxxe and your training."], ["manager", "Manager", "Their own Roxxe, and they can invite people too."]].map(([k, t, sub]) =>
     el("button", { class: "ask-choice", type: "button", role: "radio", "data-k": k, onclick: () => { seat = k; mark(); } }, el("b", { text: t }), el("span", { text: sub })));
   const mark = () => kinds.forEach(b => { b.classList.toggle("on", b.dataset.k === seat); b.setAttribute("aria-checked", String(b.dataset.k === seat)); });
+  const here = state.business?.role === "owner";  // new people connect to the owner's Roxxe, so that's the one that sees them
+  // First: who's nearby. A link is only for someone who isn't here.
+  const near = () => box.replaceChildren(el("h3", { text: "Add someone to your team" }), nearbyPeople((x) => { close(); answerAsk(x, done); }),
+    el("div", { class: "ask-row" }, el("button", { class: "link-btn far-link", type: "button", text: "They're not in the office", onclick: form }), el("button", { class: "btn", type: "button", text: "Close", onclick: close })));
   const form = () => {
     mark(); name.value = ""; out.textContent = ""; go.disabled = false; go.textContent = "Make the invite";
-    box.replaceChildren(...[el("h3", { text: "Invite someone" }), state.business?.role === "owner" ? nearbyPeople((x) => { close(); answerAsk(x, done); }) : null,
-      state.business?.role === "owner" ? el("b", { class: "or-link", text: "Or send an invite link" }) : null, name, el("div", { class: "invite-kinds", role: "radiogroup", "aria-label": "What they are" }, ...kinds), askEarly, out,
-      el("div", { class: "ask-row" }, el("button", { class: "btn", type: "button", text: "Cancel", onclick: close }), go)].filter(Boolean));
-    if (state.business?.role !== "owner") setTimeout(() => name.focus(), 40);
+    box.replaceChildren(el("h3", { text: here ? "Invite someone who isn't here" : "Invite someone" }), el("p", { text: "You'll get a link to send them. It connects them to your team." }), name,
+      el("div", { class: "invite-kinds", role: "radiogroup", "aria-label": "What they are" }, ...kinds), askEarly, out,
+      el("div", { class: "ask-row" }, el("button", { class: "btn", type: "button", text: here ? "Back" : "Cancel", onclick: here ? near : close }), go));
+    setTimeout(() => name.focus(), 40);
   };
   const make = async () => {
     if (go.disabled) return;
@@ -1593,12 +1603,13 @@ function invitePerson(done = () => {}) {
         const b = ev.currentTarget; b.disabled = true;
         try { toast((await api("/api/invites", { method: "POST", body: { action: "email", code: x.code } })).message, 5000, "check"); } catch (e) { toast(e.message, 6000); } b.disabled = false; } })),
       el("p", { class: "help", text: "It works for one person on one computer. Keep your Roxxe open while they join." }), away,
-      el("div", { class: "ask-row" }, el("button", { class: "btn", type: "button", text: "Invite another", onclick: form }), el("button", { class: "btn primary", type: "button", text: "Done", onclick: close })));
+      el("div", { class: "ask-row" }, el("button", { class: "btn", type: "button", text: "Invite another", onclick: here ? near : form }), el("button", { class: "btn primary", type: "button", text: "Done", onclick: close })));
   };
   go.onclick = make;
   [name, early].forEach(i => { i.onkeydown = (e) => { if (e.key === "Enter") make(); }; });
   box.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
-  form(); document.body.append(box); box.showModal();
+  if (here) near(); else form();
+  document.body.append(box); box.showModal();
 }
 
 // A computer nearby that's ready to join: type the number on its screen, and it's added. Nothing to do on the other side.
@@ -1641,7 +1652,7 @@ const askingList = (list, done) => el("div", { class: "invite-list" }, ...list.m
     try { await api("/api/invites", { method: "POST", body: { action: "decline", ask: x.id } }); } catch {} done(); } }))));
 // The people nearby, kept fresh while it's on the screen
 function nearbyPeople(pick) {
-  const list = el("div", {}), box = el("div", { class: "near-people" }, el("b", { text: "Nearby now" }), list);
+  const list = el("div", {}), box = el("div", { class: "near-people" }, list);
   let up = false, was = null;
   const look = async () => {
     if (!box.isConnected) { if (up) clearInterval(timer); return; }
@@ -1649,7 +1660,11 @@ function nearbyPeople(pick) {
     const all = (await api("/api/invites").catch(() => null))?.asking;
     if (!all || JSON.stringify(all) === was) return;
     was = JSON.stringify(all);
-    list.replaceChildren(all.length ? askingList(all, look) : el("p", { class: "help", text: "Nobody yet. Have them open Roxxe on the same Wi-Fi. They show up here from the setup screen, on Mac, Windows or Linux." }));
+    list.replaceChildren(all.length ? askingList(all, look) : el("div", { class: "near-none" }, el("b", { text: "Looking for new computers\u2026" }), el("ol", {},
+      el("li", { text: "Open Roxxe on their computer. It needs the newest version and the same Wi-Fi as yours." }),
+      el("li", { text: "Stop at the setup page that shows a 4-digit number." }),
+      el("li", { text: "Their computer shows up here by itself. Press Add and type the number." })),
+      el("p", { class: "help", text: "A computer that already belongs to a company doesn't show up. If it was set up by mistake, use Settings > Account > Start Over on it." })));
     if (pick) list.querySelectorAll(".btn.primary").forEach((b, i) => { b.onclick = null; b.replaceWith(el("button", { class: "btn primary", type: "button", text: "Add", onclick: () => pick(all[i]) })); });
   };
   const timer = setInterval(look, 2000); setTimeout(look, 30);

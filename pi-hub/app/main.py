@@ -1112,8 +1112,8 @@ async def contact(body: dict):
 
 @app.get("/api/account")
 async def get_account():
-    from . import feedback, login as _login
-    return {**feedback.account(S().db), "login": _login.view(S().db)}
+    from . import feedback, login as _login, startover
+    return {**feedback.account(S().db), "can_start_over": startover.allowed(S().db), "login": _login.view(S().db)}
 
 
 @app.put("/api/account")

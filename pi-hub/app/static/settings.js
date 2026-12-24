@@ -121,7 +121,7 @@ function signInRows(s, acct) {
     group(row("Log out of Roxxe", el("button", { class: "as-btn danger", text: "Log Out\u2026", onclick: async () => {
       if (!confirm(`Log out of Roxxe on this computer?\n\nEverything stays here (your memory, chats and company). ${L.login ? "Use your email and password" : `Type your seat code (${acct.seat_code || "from your manager"}) `} to sign back in.`)) return;
       await api("/api/account/signout", { method: "POST" }); location.reload(); } }), L.login ? "Your email and password open it again" : "Roxxe asks for your seat code again"),
-      acct.role === "owner" || !acct.role ? null : row("Start over", el("button", { class: "as-btn danger", text: "Start Over\u2026", onclick: () => startOver(acct) }), "Roxxe forgets everything on this computer, and your manager is told"))];
+      !acct.can_start_over ? null : row("Start over", el("button", { class: "as-btn danger", text: "Start Over\u2026", onclick: () => startOver(acct) }), acct.role === "owner" ? "Roxxe forgets everything on this computer, so you can join another team" : "Roxxe forgets everything on this computer, and your manager is told"))];
 }
 
 // Start over: everything on this computer goes, and Roxxe opens like it was just installed
@@ -137,11 +137,11 @@ function startOver(acct) {
     go.disabled = no.disabled = true; go.textContent = "Erasing\u2026"; out.textContent = "";
     try {
       const r = await api("/api/account/startover", { method: "POST", body: { words: words.value, password: pass ? pass.value : "" } });
-      box.replaceChildren(el("h3", { text: "Starting over" }), el("p", { text: `Roxxe is closing and opens again like new. ${r.told ? "Your manager has been told." : "Your manager's Roxxe is off right now, so it's told when it's back."}` }));
+      box.replaceChildren(el("h3", { text: "Starting over" }), el("p", { text: `Roxxe is closing and opens again like new. ${acct.role === "owner" ? "" : r.told ? "Your manager has been told." : "Your manager's Roxxe is off right now, so it's told when it's back."}` }));
     } catch (e) { out.textContent = e.message; go.disabled = no.disabled = false; go.textContent = "Erase and start over"; }
   };
   box.append(el("h3", { text: "Start Roxxe over?" }),
-    el("p", { text: `This erases your chats, memories, training results, settings and connected apps on this computer. It can't be undone.${acct.company ? ` You leave the ${acct.company} team, and your manager is told.` : ""}` }),
+    el("p", { text: `This erases your chats, memories, training results, settings and connected apps on this computer. It can't be undone.${acct.role === "owner" ? ` The ${acct.company} company on this computer goes too. Nobody else is on its team.` : acct.company ? ` You leave the ${acct.company} team, and your manager is told.` : ""}` }),
     el("p", { text: "Your own files, and anything Roxxe made in your folders, stay." }),
     ...[words, pass, out].filter(Boolean), el("div", { class: "ask-row" }, no, go));
   box.addEventListener("cancel", (e) => { e.preventDefault(); if (!no.disabled) close(); });

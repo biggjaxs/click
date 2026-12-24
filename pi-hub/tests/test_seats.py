@@ -66,7 +66,7 @@ def test_a_new_manager_sets_up_the_company(tmp_path):
     c = team.activate_seat(db, code, seat, "Maya Lopez", company="Sweet Crumbs")
     assert c["role"] == "owner" and c["seat"] == "manager" and c["company_name"] == "Sweet Crumbs"
     assert c["join_code"] == seat["team_code"] and not team.needs_seat(db)
-    assert "invite" in next(s for s in team.journey(db)["steps"] if s["key"] == "invite")["note"]
+    assert "Invite people" in next(s for s in team.journey(db)["steps"] if s["key"] == "invite")["note"]
 
 
 def test_a_new_employee_joins_the_managers_company(tmp_path):
