@@ -23,33 +23,50 @@
       <input type="search" id="conv-search" class="input" placeholder="Search chats" aria-label="Search chats"></div>
     <nav class="side-nav main-nav" aria-label="Sections">
       <button class="nav-btn" data-panel="chats" id="nav-chats"><span data-icon="clock"></span>Chats</button>
+      <button class="nav-btn" data-panel="home"><span data-icon="home"></span>Home</button>
       <button class="nav-btn" data-panel="academy"><span data-icon="badge"></span>Academy</button>
       <button class="nav-btn hidden" data-panel="team" id="nav-team"><span data-icon="chat"></span>Team<span class="nav-badge hidden" id="team-badge"></span></button>
-      <button class="nav-btn hidden" data-panel="brain" id="nav-brain"><span data-icon="sparkle"></span>Company Brain</button>
-      <button class="nav-btn hidden" data-panel="control" id="nav-control"><span data-icon="team"></span>Control Center</button>
-      <button class="nav-btn hidden" data-panel="rules" id="nav-rules"><span data-icon="rules"></span>Rules &amp; Training</button>
-      <button class="nav-btn hidden" data-panel="value" id="nav-value"><span data-icon="chart"></span>Value report</button>
-      <button class="nav-btn" data-panel="home"><span data-icon="home"></span>Home</button>
-      <button class="nav-btn" data-panel="tools" id="nav-tools"><span data-icon="grid"></span>AI tools</button>
-      <button class="nav-btn" data-panel="bots"><span data-icon="bot"></span>AI helpers</button>
-      <button class="nav-btn" data-panel="gallery" id="nav-gallery"><span data-icon="image"></span>Gallery</button>
-      <button class="nav-btn" data-panel="memory"><span data-icon="memory"></span>Memory</button>
-      <button class="nav-btn" data-panel="features"><span data-icon="grid"></span>All features</button>
+      <div class="nav-group" data-group="company">
+        <button class="nav-head" type="button" aria-expanded="true">Company<i aria-hidden="true"></i></button>
+        <div class="nav-kids">
+          <button class="nav-btn hidden" data-panel="brain" id="nav-brain"><span data-icon="sparkle"></span>Company Brain</button>
+          <button class="nav-btn hidden" data-panel="rules" id="nav-rules"><span data-icon="rules"></span>Rules &amp; Training</button>
+          <button class="nav-btn hidden" data-panel="control" id="nav-control"><span data-icon="team"></span>Control Center</button>
+          <button class="nav-btn hidden" data-panel="value" id="nav-value"><span data-icon="chart"></span>Value report</button>
+        </div>
+      </div>
+      <div class="nav-group closed" data-group="tools">
+        <button class="nav-head" type="button" aria-expanded="false">Tools<i aria-hidden="true"></i></button>
+        <div class="nav-kids">
+          <button class="nav-btn" data-panel="tools" id="nav-tools"><span data-icon="grid"></span>AI tools</button>
+          <button class="nav-btn" data-panel="bots"><span data-icon="bot"></span>AI helpers</button>
+          <button class="nav-btn" data-panel="plugins"><span data-icon="plug"></span>Connected apps</button>
+          <button class="nav-btn" data-panel="gallery" id="nav-gallery"><span data-icon="image"></span>Gallery</button>
+        </div>
+      </div>
+      <div class="nav-group closed" data-group="more">
+        <button class="nav-head" type="button" aria-expanded="false">More<i aria-hidden="true"></i></button>
+        <div class="nav-kids">
+          <button class="nav-btn" data-panel="memory"><span data-icon="memory"></span>Memory</button>
+          <button class="nav-btn" data-panel="features"><span data-icon="list"></span>All features</button>
+          <button class="nav-btn" data-panel="try"><span data-icon="sparkle"></span>Things to try</button>
+          <button class="nav-btn" data-panel="permissions"><span data-icon="shield"></span>Permissions</button>
+          <button class="nav-btn" data-panel="activity"><span data-icon="activity"></span>Activity log</button>
+          <button class="nav-btn" data-panel="help"><span data-icon="help"></span>Help</button>
+        </div>
+      </div>
     </nav>
     <div class="side-spacer"></div>
     <div class="side-foot">
+      <div class="foot-top" id="foot-top">
+        <button class="nav-btn icon-only" data-panel="settings" title="Settings" aria-label="Settings"><span data-icon="settings"></span></button>
+      </div>
+      <div class="foot-line">
+      <div class="side-status"><span class="dot" id="side-dot"></span><div><b id="side-conn">Connecting</b><small id="side-sub"></small></div></div>
       <label class="switch-row" title="Incognito chats save nothing: no history, no memories.">
         <input type="checkbox" id="incognito"><span class="switch"></span><span>Incognito</span>
       </label>
-      <div class="foot-icons">
-        <button class="nav-btn icon-only" data-panel="try" title="Things to try" aria-label="Things to try"><span data-icon="sparkle"></span></button>
-        <button class="nav-btn icon-only" data-panel="plugins" title="Plugins" aria-label="Plugins"><span data-icon="plug"></span></button>
-        <button class="nav-btn icon-only" data-panel="help" title="Help" aria-label="Help"><span data-icon="help"></span></button>
-        <button class="nav-btn icon-only" data-panel="permissions" title="Permissions" aria-label="Permissions"><span data-icon="shield"></span></button>
-        <button class="nav-btn icon-only" data-panel="activity" title="Activity log" aria-label="Activity log"><span data-icon="activity"></span></button>
-        <button class="nav-btn icon-only" data-panel="settings" title="Settings" aria-label="Settings"><span data-icon="settings"></span></button>
       </div>
-      <div class="side-status"><span class="dot" id="side-dot"></span><div><b id="side-conn">Connecting</b><small id="side-sub"></small></div></div>
       <button class="btn danger wide" id="pause-btn"><span data-icon="pause"></span><span>Pause everything</span></button>
     </div>
   </aside>

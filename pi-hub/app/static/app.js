@@ -351,7 +351,7 @@ function handleEvent(ev) {
       scrollDown(); break;
     }
     case "toast": showToast(ev); break;
-    case "connectors_changed": if ($("#panel-title")?.textContent === "Plugins") openPanel("plugins"); break;
+    case "connectors_changed": if (panelOpen === "plugins") openPanel("plugins"); break;
     case "notice":
       (msg ? msg.extras : $("#messages")).append(el("div", { class: "notice" + (ev.icon ? " n-" + ev.icon : "") }, icon(ev.icon || "info"), ev.text)); scrollDown(); break;
     case "tool": {
@@ -610,7 +610,7 @@ function setIncognito(on) {
 
 // ---------- Panels ----------
 let panelOpen = null;
-const WIDE_PANELS = new Set(["team", "academy", "brain", "control", "home", "try", "features", "bots", "gallery", "plugins", "activity", "settings", "rules", "value"]);
+const WIDE_PANELS = new Set(["memory", "permissions", "team", "academy", "brain", "control", "home", "try", "features", "bots", "gallery", "plugins", "activity", "settings", "rules", "value"]);
 let panelGen = 0;
 function openPanel(name) {
   // Each screen draws into its own fresh box. If you switch screens before a slow one finishes loading, the old one
@@ -624,9 +624,15 @@ function openPanel(name) {
   panel.classList.remove("hidden");
   panel.classList.toggle("wide", WIDE_PANELS.has(name));
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.panel === name));
+  const inGroup = document.querySelector(`.nav-group.closed .nav-btn[data-panel="${CSS.escape(name)}"]`)?.closest(".nav-group");
+  if (inGroup) {  // show where you are, and fold the other extra group so the menu stays short
+    document.querySelectorAll(".nav-group:not(.closed)").forEach(g => { if (g !== inGroup && g.dataset.group !== "company" && !foldState["nav:" + g.dataset.group]) setNavGroup(g, false, false); });
+    setNavGroup(inGroup, true, false);
+  }
+  document.querySelector(".main-nav .nav-btn.active")?.scrollIntoView({ block: "nearest" });
   const extra = (window.EXTRA_PANELS || {})[name];  // pages added in settings.js (Chats, Help, Privacy...)
   if (extra) panel.classList.toggle("wide", !!extra.wide);
-  const titles = { team: "Team", academy: "Academy", control: "Control Center", home: "Home", try: "Things to try", gallery: "Gallery", memory: "Memory", permissions: "Permissions", plugins: "Plugins", features: "All features", bots: "AI helpers", activity: "Activity log", settings: "Settings" };
+  const titles = { team: "Team", academy: "Academy", control: "Control Center", home: "Home", try: "Things to try", gallery: "Gallery", memory: "Memory", permissions: "Permissions", plugins: "Connected apps", features: "All features", bots: "AI helpers", activity: "Activity log", settings: "Settings" };
   titles.brain = "Company Brain";
   titles.rules = "Rules & Training";
   titles.value = "Value report";
@@ -650,6 +656,27 @@ function closePanel() { $("#panel").classList.add("hidden"); panelOpen = null; d
   document.querySelectorAll(".nav-btn.active").forEach(b => b.classList.remove("active"));
   if (typeof refreshFirstSteps === "function") refreshFirstSteps(); }
 const section = (title, help, ...children) => el("div", { class: "section" }, el("h3", { text: title }), help ? el("p", { class: "help", text: help }) : null, ...children);
+// One tidy drop-down style for every page: a rounded group of rows; click a row and it opens. What you open stays open.
+const foldState = (() => { try { return JSON.parse(localStorage.getItem("roxxe_folds")) || {}; } catch { return {}; } })();
+const fold = (key, { ic, title, sub, right, open = false, tone }, ...kids) => {
+  const d = el("details", { class: "fold" + (tone ? " " + tone : ""), "data-fold": key },
+    el("summary", {}, ic ? el("span", { class: "fold-ic" }, icon(ic)) : null,
+      el("span", { class: "fold-text" }, el("b", { text: title }), sub ? el("small", { text: sub }) : null),
+      right == null || right === "" ? null : right instanceof Node ? right : el("span", { class: "fold-right", text: String(right) }),
+      el("i", { class: "fold-chev", "aria-hidden": "true" })),
+    el("div", { class: "fold-body" }, ...kids.filter(Boolean)));
+  d.open = foldState[key] ?? open;
+  d.querySelector("summary").addEventListener("click", () => {  // only a real click is remembered, not a search opening things
+    foldState[key] = !d.open;
+    try { localStorage.setItem("roxxe_folds", JSON.stringify(foldState)); } catch {}
+  });
+  return d;
+};
+const folds = (title, ...rows) => {
+  rows = rows.flat().filter(Boolean);
+  return rows.length ? el("section", { class: "folds" }, title ? el("h3", { class: "folds-title", text: title }) : null, el("div", { class: "folds-box" }, ...rows)) : null;
+};
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const switchRow = (label, checked, onchange) => {
   const input = el("input", { type: "checkbox" });
   input.checked = !!checked;
@@ -768,7 +795,7 @@ const FEATURES = [
     ["Clipboard history", "“what did I copy?”", null],
     ["Browser history", "Find that website you visited", null],
   ]],
-  ["Plugins", [
+  ["Connected apps", [
     ["Gmail, Google Calendar", "Google sign-in in your browser", null],
     ["Slack, Notion, Discord", "Connect with your own key", null],
     ["Spotify, Reminders & Notes", "On this Mac", "what are my reminders"],
@@ -839,7 +866,7 @@ const BUSINESS_HIDDEN = {
 };
 async function renderFeatures(content) {
   const search = el("input", { class: "input", placeholder: "Search features…", autocomplete: "off" });
-  const list = el("div");
+  const list = el("div", { class: "folds-box" });
   let hiddenKeys = new Set();
   try { const b = await api("/api/business"); if (b.business_mode) hiddenKeys = new Set(b.extras.filter(x => !x.on).map(x => x.key)); } catch (e) { /* show everything */ }
   const isHidden = name => hiddenKeys.has(BUSINESS_HIDDEN[name]);
@@ -851,7 +878,7 @@ async function renderFeatures(content) {
     list.replaceChildren(...FEATURES.map(([cat, items]) => {
       const shown = items.filter(([n, d]) => !isHidden(n) && (!q || (n + " " + d).toLowerCase().includes(q)));
       if (!shown.length) return null;
-      return section(cat, "", el("div", { class: "feature-grid" }, ...shown.map(([name, desc, given]) => {
+      const d = fold("feat:" + cat, { title: cat, right: shown.length }, el("div", { class: "feature-grid" }, ...shown.map(([name, desc, given]) => {
         const kind = featureKind(name, given), tryIt = given || FEATURE_TRY[name];
         const act = kind === "try" ? () => tryInBox(tryIt) : kind === "open" ? () => openPanel(FEATURE_OPEN[name]) : null;
         return el("div", {
@@ -862,7 +889,10 @@ async function renderFeatures(content) {
           act ? kindMark("go") : null,
           act ? el("button", { class: "btn", text: kind === "try" ? "Try it" : "Open", title: tryIt || "", onclick: act }) : null);
       })));
+      if (q) d.open = true;
+      return d;
     }).filter(Boolean));
+    if (!list.children.length) list.append(el("p", { class: "folds-empty", text: "Nothing found. Try another word." }));
   };
   search.oninput = draw;
   search.placeholder = `Search ${total} features…`;
@@ -1049,8 +1079,12 @@ const TRY = [
 async function renderHome(content) {
   const d = await api("/api/command-center");
   const ask = (q) => { closePanel(); $("#input").value = q; $("#input").focus(); };
-  const card = (title, items, empty) => el("div", { class: "home-card" }, el("h3", { text: title }),
-    items.length ? el("div", { class: "home-items" }, ...items) : el("p", { class: "help", text: empty }));
+  const later = [];
+  const card = (title, items, empty) => {
+    if (!items.length && title !== "To do") { later.push([title, empty]); return null; }
+    return el("div", { class: "home-card" }, el("h3", { text: title }),
+      items.length ? el("div", { class: "home-items" }, ...items) : el("p", { class: "help", text: empty }));
+  };
   const chip = (text, q, extra) => el("button", { class: "home-item", type: "button", onclick: () => ask(q) },
     el("span", { text }), extra ? el("small", { text: extra }) : null);
   const tasks = d.tasks.map(t => el("div", { class: "home-item task" },
@@ -1074,28 +1108,27 @@ async function renderHome(content) {
   ));
   // the workflow library: ready-made shortcuts, each saying exactly what it does
   const lib = await api("/api/workflow-library");
-  const libBox = el("div", { class: "home-grid" });
-  for (const w of lib) {
-    libBox.append(el("div", { class: "home-card" }, el("h3", { text: `\u201c${w.name}\u201d` }),
-      el("p", { class: "help", text: w.what }),
-      el("button", { class: "btn" + (w.added ? "" : " primary"), type: "button", text: w.added ? "Added \u2713" : "Add",
-        onclick: async () => { if (w.added) return; await api("/api/shortcuts", { method: "POST", body: { name: w.name, text: w.text } });
-          toast(`Say \u201c${w.name}\u201d any time`, 3000, "check"); openPanel("home"); } })));
-  }
-  content.append(el("h2", { class: "home-section", text: "Workflow library" }),
-    el("p", { class: "help", text: "Ready-made shortcuts. Each one says exactly what it does; add it, then just say its name." }), libBox);
+  const rows = lib.map(w => el("div", { class: "line" }, el("div", { class: "line-main" }, `\u201c${w.name}\u201d`, el("small", { text: w.what })),
+    el("button", { class: "btn small" + (w.added ? "" : " primary"), type: "button", text: w.added ? "Added \u2713" : "Add",
+      onclick: async () => { if (w.added) return; await api("/api/shortcuts", { method: "POST", body: { name: w.name, text: w.text } });
+        toast(`Say \u201c${w.name}\u201d any time`, 3000, "check"); openPanel("home"); } })));
+  const more = folds("More",
+    fold("home-lib", { ic: "bolt", title: "Ready-made shortcuts", sub: "Add one, then just say its name", right: lib.length }, el("div", { class: "lines" }, ...rows)),
+    later.length ? fold("home-empty", { ic: "clock", title: "Not in use yet", sub: "These fill up as you use Roxxe", right: later.length },
+      el("div", { class: "lines" }, ...later.map(([t, e]) => el("div", { class: "line" }, el("div", { class: "line-main" }, t, el("small", { text: e })))))) : null);
+  if (more) content.append(more);
 }
 
 async function renderTry(content) {
   let off = [];  // switched-off personal features (Settings > Business): don't suggest them
   try { off = ((await api("/api/business")).hidden_patterns || []).map(p => { try { return new RegExp(p, "i"); } catch { return null; } }).filter(Boolean); } catch {}
   const shown = items => items.filter(([name, desc, ask]) => !off.some(re => re.test(ask || "") || re.test(name + " " + desc)));
-  const cards = TRY.map(([title, ic, items]) => [title, ic, shown(items)]).filter(([, , items]) => items.length).map(([title, ic, items]) => section(title, null, el("div", { class: "try-grid" }, ...items.map(([name, desc, ask]) =>
+  const cards = TRY.map(([title, ic, items]) => [title, ic, shown(items)]).filter(([, , items]) => items.length).map(([title, ic, items], n) => fold("try:" + title, { ic, title, right: items.length, open: n === 0 }, el("div", { class: "try-grid" }, ...items.map(([name, desc, ask]) =>
     el("div", { class: "try-card" },
       el("div", { class: "try-head" }, icon(ic), el("b", { text: name })),
       el("p", { class: "help", text: desc }),
       ask ? el("button", { class: "btn small", text: "Try it", onclick: () => { closePanel(); submit(ask); } }) : null)))));
-  content.replaceChildren(...cards);
+  content.replaceChildren(folds(null, ...cards));
 }
 
 async function renderGallery(content) {
@@ -1122,58 +1155,76 @@ function openImageViewer(img) {
         if (confirm("Delete this image?")) { await api(`/api/images/${img.id}`, { method: "DELETE" }); openPanel("gallery"); } } }))));
 }
 
+const CAT_WORDS = { identity: ["About you", "badge"], work: ["Work", "folder"], projects: ["Projects", "file"], people: ["People", "team"], preferences: ["What you like", "heart"],
+  routines: ["Your routines", "clock"], tools: ["Apps and tools", "grid"], health: ["Health", "activity"], money: ["Money", "chart"], other: ["Everything else", "list"] };
+const catWord = c => CAT_WORDS[c]?.[0] || c.replace(/_/g, " ").replace(/^./, x => x.toUpperCase());
 async function renderMemory(content) {
   const [facts, episodes, msettings, perms] = await Promise.all([
     api("/api/memory/facts"), api("/api/memory/episodes"), api("/api/memory/settings"), api("/api/permissions")]);
-  const list = el("div", { class: "list" });
-  const search = el("input", { class: "input", type: "search", placeholder: "Search memories" });
-  const drawFacts = items => list.replaceChildren(...(items.length ? items.map(factItem) : [el("p", { class: "help", text: "Nothing saved yet." })]));
-  search.oninput = async () => drawFacts(await api("/api/memory/facts?q=" + encodeURIComponent(search.value)));
+  const list = el("div", { class: "folds-box" });
+  const search = el("input", { class: "input", type: "search", placeholder: "Search what Roxxe knows about you" });
+  const drawFacts = (items, q = "") => {
+    const by = {};
+    for (const f of items) (by[f.category] = by[f.category] || []).push(f);
+    const order = [...msettings.categories.filter(c => by[c]), ...Object.keys(by).filter(c => !msettings.categories.includes(c))];
+    list.replaceChildren(...(order.length ? order.map(c => {
+      const d = fold("mem:" + c, { ic: CAT_WORDS[c]?.[1] || "memory", title: catWord(c), right: by[c].length, open: order.length === 1 }, el("div", { class: "lines" }, ...by[c].map(factItem)));
+      if (q) d.open = true;
+      return d;
+    }) : [el("p", { class: "folds-empty", text: q ? `Nothing about \u201c${q}\u201d.` : "Nothing saved yet. Tell Roxxe something in the chat, or add it here." })]));
+  };
+  let turn = 0;
+  search.oninput = async () => { const mine = ++turn, q = search.value.trim(), got = q ? await api("/api/memory/facts?q=" + encodeURIComponent(q)) : facts; if (mine === turn) drawFacts(got, q); };
   drawFacts(facts);
 
   const newText = el("input", { class: "input grow", placeholder: "Add something Roxxe should know" });
-  const newCat = el("select", { class: "input", style: "width:auto" }, msettings.categories.map(c => el("option", { value: c, text: c })));
-  const addRow = el("div", { class: "row" }, newText, newCat, el("button", { class: "btn primary", text: "Add", onclick: async () => {
+  const newCat = el("select", { class: "input", "aria-label": "Topic" }, msettings.categories.map(c => el("option", { value: c, text: catWord(c) })));
+  if (msettings.categories.includes("other")) newCat.value = "other";
+  const add = async () => {
     if (!newText.value.trim()) return;
     try { await api("/api/memory/facts", { method: "POST", body: { text: newText.value, category: newCat.value } }); openPanel("memory"); }
     catch (e) { toast(e.message); }
-  } }));
+  };
+  newText.onkeydown = e => { if (e.key === "Enter") add(); };
+  const addRow = el("div", { class: "add-row" }, newText, newCat, el("button", { class: "btn primary", text: "Add", onclick: add }));
 
-  const cats = el("div", { class: "row" }, msettings.categories.map(c => switchRow(c, !msettings.blocked.includes(c), async (on) => {
+  const cats = el("div", { class: "switches" }, msettings.categories.map(c => switchRow(catWord(c), !msettings.blocked.includes(c), async (on) => {
     const blocked = new Set((await api("/api/memory/settings")).blocked);
     on ? blocked.delete(c) : blocked.add(c);
     await api("/api/memory/settings", { method: "PUT", body: { blocked: [...blocked] } });
   })));
-
-  const epList = el("div", { class: "list" }, episodes.length ? episodes.map(e => el("div", { class: "item" },
-    el("div", { class: "item-main" }, e.summary, el("div", { class: "item-sub", text: new Date(e.created_at * 1000).toLocaleString() })),
-    ib("trash", "Delete", async () => { await api(`/api/memory/episodes/${e.id}`, { method: "DELETE" }); openPanel("memory"); })))
-    : [el("p", { class: "help", text: "No session notes yet." })]);
-
+  const notes = episodes.length ? el("div", { class: "lines" }, episodes.map(e => el("div", { class: "line" },
+    el("div", { class: "line-main" }, e.summary, el("small", { text: new Date(e.created_at * 1000).toLocaleString() })),
+    ib("trash", "Delete", async () => { await api(`/api/memory/episodes/${e.id}`, { method: "DELETE" }); openPanel("memory"); }))))
+    : el("p", { class: "help", text: "No notes yet." });
   const wipeInput = el("input", { class: "input grow", placeholder: "Type WIPE to confirm" });
+  const on = perms.permissions.memory_saving.enabled;
   content.replaceChildren(
-    section("Save memories", "When off, Roxxe won't save anything new. Incognito chats never save.",
-      switchRow("Saving memories is on", perms.permissions.memory_saving.enabled, async on => {
-        await api("/api/permissions", { method: "PUT", body: { memory_saving: on } }); })),
-    section("What Roxxe knows about you", "Edit or delete anything. Roxxe never saves passwords, card, bank or ID numbers.", search, addRow, list),
-    section("Don't save these topics", "Turn a topic off and Roxxe won't save facts about it (you can still tell it to remember).", cats),
-    section("Session notes", "Short summaries of past chats.", epList),
-    section("Export or wipe", null,
-      el("div", { class: "row" },
-        el("a", { class: "btn", href: "/api/memory/export" }, icon("download"), "Export everything (JSON)"),
-        el("button", { class: "btn", text: "Tidy up now", onclick: async () => {
-          toast("Tidying memory"); const r = await api("/api/memory/consolidate", { method: "POST" });
-          toast(`Merged ${r.merged}, removed ${r.dropped}, summarized ${r.summarized}`); openPanel("memory"); } })),
-      el("div", { class: "danger-zone" }, el("p", { class: "help", text: "Wipe all memories (facts and session notes). Chats stay unless you delete them." }),
-        el("div", { class: "row" }, wipeInput, el("button", { class: "btn danger", text: "Wipe all memory", onclick: async () => {
-          try { await api("/api/memory/wipe", { method: "POST", body: { confirm: wipeInput.value } }); toast("All memories wiped"); openPanel("memory"); }
-          catch (e) { toast(e.message); } } })))));
+    el("div", { class: "page-top" }, search, addRow),
+    el("section", { class: "folds" }, el("h3", { class: "folds-title", text: `What Roxxe knows about you \u00b7 ${facts.length}` }), list),
+    folds("Memory settings",
+      fold("mem-save", { ic: "memory", title: "Saving", right: on ? "On" : "Off" },
+        switchRow("Save new things about me", on, async v => { await api("/api/permissions", { method: "PUT", body: { memory_saving: v } }); openPanel("memory"); }),
+        el("p", { class: "help", text: "Incognito chats never save. Roxxe never saves passwords, card, bank or ID numbers." })),
+      fold("mem-topics", { ic: "eye-off", title: "Topics Roxxe may save", right: msettings.blocked.length ? `${msettings.blocked.length} off` : "All" },
+        el("p", { class: "help", text: "Turn a topic off and Roxxe won't save facts about it (you can still tell it to remember)." }), cats),
+      fold("mem-notes", { ic: "clock", title: "Notes from past chats", right: episodes.length }, notes),
+      fold("mem-export", { ic: "download", title: "Export, tidy or wipe" },
+        el("div", { class: "row" },
+          el("a", { class: "btn", href: "/api/memory/export" }, icon("download"), "Export everything"),
+          el("button", { class: "btn", text: "Tidy up now", onclick: async () => {
+            toast("Tidying memory"); const r = await api("/api/memory/consolidate", { method: "POST" });
+            toast(`Merged ${r.merged}, removed ${r.dropped}, summarized ${r.summarized}`); openPanel("memory"); } })),
+        el("div", { class: "danger-zone" }, el("p", { class: "help", text: "Wipe all memories (facts and notes). Chats stay unless you delete them." }),
+          el("div", { class: "row" }, wipeInput, el("button", { class: "btn danger", text: "Wipe all memory", onclick: async () => {
+            try { await api("/api/memory/wipe", { method: "POST", body: { confirm: wipeInput.value } }); toast("All memories wiped"); openPanel("memory"); }
+            catch (e) { toast(e.message); } } }))))));
 }
 
 function factItem(f) {
-  const textNode = el("div", { class: "item-main" }, f.text,
-    el("div", { class: "item-sub", text: `${f.category} · from ${f.source_type} · ${new Date(f.updated_at * 1000).toLocaleDateString()}` }));
-  const item = el("div", { class: "item" }, textNode,
+  const from = { manual: "you added it", chat: "from a chat", screen: "from your screen", file: "from a file" }[f.source_type] || `from ${f.source_type}`;
+  const textNode = el("div", { class: "line-main" }, f.text, el("small", { text: `${from} \u00b7 ${fmtDate(f.updated_at)}` }));
+  const item = el("div", { class: "line" }, textNode,
     ib("clock", "Earlier versions", async () => {
       const h = await api(`/api/memory/facts/${f.id}/history`);
       toast(h.length ? "Previously: " + h.map(x => x.text).join(" → ") : "No earlier versions", 6000); }),
@@ -1186,15 +1237,16 @@ function factItem(f) {
 
 async function renderPermissions(content) {
   const data = await api("/api/permissions");
-  const rows = Object.entries(data.permissions).map(([name, p]) => el("div", { class: "perm" },
-    el("div", { class: "perm-text" }, el("strong", { text: p.label }), el("small", { text: p.description })),
+  const rows = Object.entries(data.permissions).map(([name, p]) => el("div", { class: "line" },
+    el("div", { class: "line-main" }, p.label, el("small", { text: p.description })),
     switchRow("", p.enabled, async (on, input) => {
       try { await api("/api/permissions", { method: "PUT", body: { [name]: on } }); }
       catch (e) { input.checked = !on; toast(e.message); }
     })));
-  content.replaceChildren(
-    data.paused ? el("div", { class: "card", text: "Everything is paused. Press “Resume everything” in the sidebar to turn capabilities back on." }) : null,
-    section("What Roxxe may do", "Looking at your screen and files always asks first unless you allow it for a chat. Real clicks and typing show a confirmation on your computer every time. On your computer, Ctrl+Alt+Esc stops everything instantly.", ...rows));
+  content.replaceChildren(...[
+    data.paused ? el("div", { class: "notice", text: "Everything is paused. Press \u201cResume everything\u201d in the side menu to turn things back on." }) : null,
+    el("p", { class: "help page-intro", text: "Roxxe asks before looking at your screen or files, unless you allow it for a chat. Real clicks and typing ask every time. Ctrl+Alt+Esc stops everything instantly." }),
+    el("div", { class: "folds-box" }, el("div", { class: "lines padded" }, ...rows))].filter(Boolean));
 }
 
 async function renderPlugins(content) {
@@ -1202,9 +1254,8 @@ async function renderPlugins(content) {
   const refresh = () => renderPlugins(content);
   const steps = how => how && how.length ? el("ol", { class: "help plugin-steps" }, how.map(h => el("li", { text: h }))) : null;
   const card = c => {
-    const head = el("div", { class: "perm-text" }, el("strong", { text: `${c.icon}  ${c.name}` }),
-      el("small", { text: c.what }),
-      c.connected ? el("small", { class: "plugin-on", text: "✓ Connected" + (c.account ? ` (${c.account})` : "") + " · try: “" + c.try[0] + "”" }) : null);
+    const head = el("div", {}, el("p", { class: "help", text: c.what }),
+      c.connected ? el("p", { class: "help" }, "Try: ", el("button", { class: "link-btn", type: "button", text: `\u201c${c.try[0]}\u201d`, onclick: () => fillChat(c.try[0]) })) : null);
     const body = [];
     if (c.connected) {
       body.push(el("button", { class: "btn", text: "Disconnect", onclick: async () => {
@@ -1279,7 +1330,9 @@ async function renderPlugins(content) {
           catch (e) { toast(e.message); } } }));
       }
     }
-    return el("div", { class: "perm plugin" }, head, el("div", { class: "plugin-body" }, ...body.filter(Boolean)));
+    return fold("app:" + c.id, { ic: APP_ICONS[c.id] || "plug", title: c.name, sub: c.connected && c.account ? c.account : null,
+      right: c.connected ? el("span", { class: "fold-right on", text: c.kind === "local" ? "On" : "Connected" }) : c.kind === "local" ? "Off" : "Connect" },
+      head, el("div", { class: "plugin-body" }, ...body.filter(Boolean)));
   };
   const news = await api("/api/news").catch(() => null);
   const newsBox = [];
@@ -1287,7 +1340,7 @@ async function renderPlugins(content) {
     const ns = news.settings;
     const topics = el("input", { class: "input", value: ns.topics.join(", "), placeholder: "Topics, separated by commas (e.g. Donald Trump, Tesla)" });
     const saveNews = async patch => { try { await api("/api/news", { method: "PUT", body: patch }); toast("News alerts saved"); } catch (e) { toast(e.message); } };
-    newsBox.push(section("News alerts", `Roxxe checks the news quietly every ${ns.every_min} minutes and only tells you when something important happens about your topics.`,
+    newsBox.push(fold("app:news", { ic: "bell", title: "News alerts", right: ns.on ? el("span", { class: "fold-right on", text: "On" }) : "Off" }, el("p", { class: "help", text: `Roxxe checks the news quietly every ${ns.every_min} minutes and only tells you when something important happens about your topics.` }),
       switchRow("News alerts on", ns.on, on => saveNews({ on })),
       switchRow("Also major breaking news (not just my topics)", ns.general, on => saveNews({ general: on })),
       el("div", { class: "row" }, topics, el("button", { class: "btn primary", text: "Save topics", onclick: () =>
@@ -1295,12 +1348,18 @@ async function renderPlugins(content) {
       ...(news.recent.length ? [el("p", { class: "help", text: "Latest alerts:" }),
         ...news.recent.slice(0, 5).map(r => el("a", { class: "news-item", href: r.link, target: "_blank", rel: "noopener", text: `${r.title} — ${r.source || ""}` }))] : [])));
   }
+  const by = {};
+  for (const c of list) (by[c.group] = by[c.group] || []).push(c);
+  const on = list.filter(c => c.connected).length;
   content.replaceChildren(
-    ...newsBox,
-    section("Connected plugins", "Connect the apps you use so Roxxe can do things in them directly: no web browser needed. Keys stay in your Mac's Keychain. Anything that sends (an email or a message) always asks you first.",
-      ...list.map(card)),
-    section("Little plugins", "Coin flip, dice, decision maker and more are built in. Say “what plugins do I have” in the chat, or “open my plugins folder” to make your own."));
+    el("p", { class: "help page-intro", text: `${on} connected. Click an app to connect it. Your keys stay in this computer's own password store, and anything that sends always asks you first.` }),
+    ...APP_GROUPS.filter(g => by[g]).map(g => folds(g, ...by[g].map(card))),
+    folds("Extras", ...newsBox, fold("app:little", { ic: "sparkle", title: "Little extras", sub: "Coin flip, dice, decision maker and more" },
+      el("p", { class: "help", text: "These are built in. Say \u201cwhat plugins do I have\u201d in the chat, or \u201copen my plugins folder\u201d to make your own." }))));
 }
+
+const APP_GROUPS = ["Email & calendar", "Chat & notes", "Money & sales", "On this computer", "Other"];
+const APP_ICONS = { gmail: "mail", outlook: "mail", gcal: "clock", outlook_cal: "clock", slack: "chat", discord: "chat", notion: "doc", quickbooks: "chart", square: "grid", shopify: "folder", greviews: "heart", spotify: "play", reminders_notes: "bell" };
 
 const ACTIVITY_ICONS = { screen: "monitor", file: "file", memory: "memory", input: "mouse", web: "globe", image: "image", pc: "cpu", permission: "lock" };
 function renderActivityRow(e, prepend = false) {
@@ -1373,8 +1432,7 @@ function kitCards(kit) {
       el("button", { class: "link-btn", type: "button", text: "Share", title: "Give it to the whole team", onclick: (e) => { e.stopPropagation(); sendNow(`share ${t.name} with the team`); } }),
       el("button", { class: "link-btn", type: "button", text: "Delete", onclick: async (e) => { e.stopPropagation();
         if (!confirm(`Delete the tool “${t.name}”?`)) return; await kitApi({ action: "delete", name: t.name }); redraw(); } })) : null);
-  const group = (title, list) => list.length ? el("div", { class: "kit-group" }, el("div", { class: "kit-label", text: title }),
-    el("div", { class: "kit-grid" }, ...list.map(tile))) : null;
+  const group = (key, ic, title, list, open) => list.length ? fold("kit:" + key, { ic, title, right: list.length, open }, el("div", { class: "kit-grid" }, ...list.map(tile))) : null;
   const by = (src) => kit.tools.filter(t => t.source === src);
   const what = el("input", { class: "input", placeholder: "Make me a tool that…  (e.g. turns my job notes into a quote)" });
   const build = async () => { const v = what.value.trim().replace(/^(?:make|build|create)(?: me)? an? (?:new )?tool (?:that|to|which)\s*/i, "");
@@ -1382,17 +1440,15 @@ function kitCards(kit) {
     try { const r = await kitApi({ action: "make", what: v }); toast(`Built “${r.name}”. It's in your toolkit.`, 4500, "sparkle"); redraw(); }
     catch (e) { toast(e.message, 5000); } };
   what.onkeydown = (e) => { if (e.key === "Enter") build(); };
-  const toolkit = el("div", { class: "home-card kit-card" },
-    el("div", { class: "kit-head" }, el("h3", { text: `Your toolkit · ${kit.role}` }), el("span", { class: "status-pill", text: `${kit.tools.length} tools` })),
-    el("p", { class: "help", text: "Tap a tool and Roxxe asks for what it needs, then does it. You can also just say a tool's name in the chat." }),
-    el("div", { class: "kit-build" }, icon("sparkle"), what, el("button", { class: "btn primary", text: "Build a tool", onclick: build })),
-    group("Built for you", by("mine")), group("From your team", by("team")),
-    group(kit.role === "Other" ? "Your tools" : `For ${kit.role}`, by("role")), group("For everything", by("everyone")));
+  const toolkit = folds("Your tools",
+    fold("kit:new", { ic: "sparkle", title: "Make a new tool", sub: "Describe a job you do often and Roxxe builds it" }, el("div", { class: "add-row" }, what, el("button", { class: "btn primary", text: "Build", onclick: build }))),
+    group("mine", "pencil", "Built for you", by("mine"), true), group("team", "team", "From your team", by("team")),
+    group("role", "badge", kit.role === "Other" ? "For your work" : `For ${kit.role}`, by("role")), group("all", "grid", "For everything", by("everyone")));
   const ruleIn = el("input", { class: "input", placeholder: "Always…  (e.g. sign my emails “Jax, Sweet Crumbs”)" });
   const addRule = async () => { const v = ruleIn.value.trim(); if (v.length < 4) return ruleIn.focus();
     await kitApi({ action: "learn", text: v }); toast("Saved. Roxxe does this from now on.", 3500, "check"); redraw(); };
   ruleIn.onkeydown = (e) => { if (e.key === "Enter") addRule(); };
-  const learnedCard = el("div", { class: "home-card" }, el("h3", { text: "What Roxxe learned about you" }),
+  const learnedCard = fold("my:learned", { ic: "memory", title: "How you like things done", right: kit.learned.length || "" },
     el("p", { class: "help", text: "Roxxe follows these every time. It adds its own when you keep asking for the same change (like “shorter”)." }),
     kit.learned.length ? el("ul", { class: "learned-list" }, ...kit.learned.map(r => el("li", {},
       el("span", { class: "grow", text: r.text }), r.auto ? el("em", { text: "noticed" }) : null,
@@ -1401,7 +1457,7 @@ function kitCards(kit) {
     el("div", { class: "row" }, ruleIn, el("button", { class: "btn", text: "Add", onclick: addRule })));
   const st = kit.stats || {}, wk = Object.entries(st.week || {}).sort((a, b) => b[1] - a[1]);
   const tasks = wk.reduce((a, [, n]) => a + n, 0);
-  const weekCard = el("div", { class: "home-card week-card" }, el("h3", { text: "Your week with Roxxe" }),
+  const weekCard = fold("my:week", { ic: "chart", title: "Your week with Roxxe", right: `${hrs(st.week_minutes)} saved` },
     el("div", { class: "week-nums" },
       el("div", { class: "stat" }, el("b", { text: String(tasks) }), el("span", { text: "tasks done" })),
       el("div", {}, el("b", { class: "grad-num", text: hrs(st.week_minutes) }), el("span", { text: "time saved" }))),
@@ -1413,7 +1469,7 @@ function kitCards(kit) {
 function coachCard(co) {
   if (!co) return null;
   const last = co.practice.slice(-1)[0];
-  return el("div", { class: "home-card coach-card" }, el("h3", { text: "Practice and my record" }),
+  return fold("my:coach", { ic: "chat", title: "Practice and my record", right: last ? `Last: ${last.score}/10` : "" },
     el("p", { class: "help", text: "Roxxe plays a customer, a buyer or a team member so you can practice, then scores you. Your record shows what you got done with Roxxe: yours to keep." }),
     el("div", { class: "home-items" }, ...co.scenarios.map(x => el("button", { class: "home-item", type: "button", title: x.goal, onclick: () => sendNow(x.say) }, el("span", { text: x.title })))),
     last ? el("p", { class: "help", text: `Last practice: ${last.title}, ${last.score}/10 (${ago(last.at)}). ${co.practice.length} session${co.practice.length === 1 ? "" : "s"} so far.` }) : null,
@@ -1467,7 +1523,7 @@ async function renderAcademy(content) {
         j.certified ? el("button", { class: "btn primary", text: "Get your certificate", onclick: async () => {
           try { toast((await api("/api/company/certificate", { method: "POST" })).message, 4000, "check"); } catch (e) { toast(e.message, 6000); } } }) : null));
     // managers don't take the AI License course (it's for the team): no license card on their screen
-    if (kit) { const k = kitCards(kit); content.replaceChildren(road, el("div", { class: "home-grid" }, k.weekCard, k.learnedCard, coachCard(co)), k.toolkit); }
+    if (kit) { const k = kitCards(kit); content.replaceChildren(road, k.toolkit, folds("You and Roxxe", k.weekCard, k.learnedCard, coachCard(co))); }
     else content.replaceChildren(road, el("div", { class: "home-grid" }, toolkit));
     return;
   }
@@ -1478,7 +1534,7 @@ async function renderAcademy(content) {
     c.joined ? el("div", { class: "row" },
       el("button", { class: "btn", text: "Message my manager", onclick: () => { hubSel = "dm:owner"; openPanel("team"); } }),
       el("button", { class: "btn", text: "Ask the team (#help)", onclick: () => { hubSel = "ch:help"; openPanel("team"); } })) : joinRetry());
-  if (kit) { const k = kitCards(kit); content.replaceChildren(el("div", { class: "home-grid" }, licenseCard, k.weekCard, team), k.toolkit, el("div", { class: "home-grid" }, coachCard(co), k.learnedCard)); }
+  if (kit) { const k = kitCards(kit); content.replaceChildren(el("div", { class: "home-grid" }, licenseCard, team), k.toolkit, folds("You and Roxxe", k.weekCard, k.learnedCard, coachCard(co))); }
   else content.replaceChildren(el("div", { class: "home-grid" }, licenseCard, toolkit, team));
 }
 
@@ -1639,7 +1695,7 @@ function renderSetup(content, c) {
 }
 
 // ---------- The Company Brain: what Roxxe knows about how this company runs ----------
-let brainTimer = null, brainFilter = null;
+let brainTimer = null, brainFilter = null, brainFind = "";
 async function renderBrain(content) {
   const draw = async () => {
     let b;
@@ -1661,7 +1717,7 @@ async function renderBrain(content) {
           ? [el("button", { class: "btn primary", onclick: () => sendNow("interview me about my company") }, icon("chat"), cov.facts ? " Keep talking" : " Start the talk"),
              el("span", { class: "help", text: "Or press the mic and say \u201clet's talk about my company\u201d: Roxxe keeps listening, like a phone call." })]
           : [el("button", { class: "btn primary", text: "Show me around", onclick: () => sendNow("show me around") })])));
-    const parts = [hero];
+    const parts = [hero], teach = [];
     if (b.owner) {
       const r = b.research || {};
       const url = el("input", { class: "input", placeholder: "yourwebsite.com", value: r.url || "" });
@@ -1679,23 +1735,23 @@ async function renderBrain(content) {
         } catch (e) { toast(e.message, 6000); }
         document.activeElement?.blur(); draw();
       };
-      parts.push(el("div", { class: "home-grid" },
-        el("div", { class: "home-card" }, el("h3", {}, icon("globe"), " Research your business"),
+      teach.push(
+        fold("brain-site", { ic: "globe", title: "Your website", right: busy ? "Reading\u2026" : r.state === "done" ? `${r.pages} pages read` : r.state === "failed" ? "Needs a look" : "Not added", open: busy || r.state === "failed" || !cov.facts },
           el("p", { class: "help", text: "Roxxe reads only your website (every page, even ones built with JavaScript) and files every fact with the page it came from." }),
           el("div", { class: "row" }, url, el("button", { class: "btn" + (busy ? "" : " primary"), text: busy ? "Reading\u2026" : "Research", disabled: busy,
             onclick: () => act({ action: "research", url: url.value.trim() }) })),
           r.state ? el("p", { class: "help" + (r.state === "failed" ? " warn" : ""), text: r.state === "running" ? `${r.step || "Working"}\u2026 ${r.pages || 0} pages, ${r.facts || 0} facts so far`
             : r.state === "done" ? `Done ${ago(r.done_at)}: ${r.pages} pages, ${r.facts} new facts.${r.changed?.length ? " Changed: " + r.changed.slice(0, 4).join(", ") + "." : ""} Roxxe checks again every week.` : (r.error || "That didn't work.") }) : null,
           b.study?.queue ? el("p", { class: "help", text: `Still reading closely: ${b.study.queue} piece${b.study.queue === 1 ? "" : "s"} to go. Roxxe does this a little at a time, only when it won't slow your Mac.` }) : null),
-        el("div", { class: "home-card" }, el("h3", {}, icon("folder"), " Company documents"),
+        fold("brain-docs", { ic: "folder", title: "Company documents", right: b.study?.docs?.length ? plural(b.study.docs.length, "file") : "None yet" },
           el("p", { class: "help", text: "Menus, price lists, policies, manuals, spreadsheets. Roxxe reads PDF, Word, Excel, CSV and text files. They never leave this computer." }),
           shareRow, el("button", { class: "btn primary", text: "Add documents", onclick: () => picker.click() }), picker,
           b.study?.docs?.length ? el("p", { class: "help", text: "Added: " + b.study.docs.slice(-6).map(d => d.name + (d.share ? "" : " (only you)")).join(", ") }) : null),
-        el("div", { class: "home-card" }, el("h3", {}, icon("bolt"), " Ideas for your business"),
+        fold("brain-ideas", { ic: "bolt", title: "Ideas for your business", right: b.ideas.length || "" },
           el("p", { class: "help", text: "Specific ideas from everything Roxxe knows about you: customers, time, money." }),
           b.ideas.length ? el("ul", { class: "idea-list" }, ...b.ideas.slice(0, 6).map(i => el("li", { class: "k-" + i.kind, text: i.text }))) : null,
           el("button", { class: "btn" + (b.ideas.length ? "" : " primary"), text: b.ideas.length ? "More ideas" : "Get ideas", onclick: async (e) => {
-            e.target.disabled = true; e.target.textContent = "Thinking\u2026"; await act({ action: "ideas" }); } }))));
+            e.target.disabled = true; e.target.textContent = "Thinking\u2026"; await act({ action: "ideas" }); } })));
       const needs = [];
       for (const cf of b.conflicts) needs.push(el("div", { class: "need conflict" }, el("b", { text: "These disagree. Which is right?" }),
         ...[cf.old, cf.new].map(f => el("div", { class: "need-opt" }, el("span", { class: "grow", text: f.text }), el("em", { text: f.source }),
@@ -1716,41 +1772,52 @@ async function renderBrain(content) {
       for (const f of (b.leads || []).slice(-6)) needs.push(el("div", { class: "need review" }, el("b", { text: "Found online. Is this about you?" }), el("span", { class: "grow", text: f.text }), el("em", { text: f.source }),
         el("div", { class: "row" }, el("button", { class: "btn", text: "Yes, keep it", onclick: () => act({ action: "confirm", id: f.id }) }),
           el("button", { class: "link-btn", text: "Not us", onclick: () => act({ action: "remove", id: f.id }) }))));
-      if (needs.length) parts.push(el("div", { class: "home-card needs-card" }, el("h3", { text: `Needs you (${needs.length})` }),
-        el("p", { class: "help", text: "Questions your team asked that Roxxe couldn't answer, facts that disagree, and what your team taught Roxxe." }), ...needs));
+      if (needs.length) parts.push(folds(null, fold("brain-needs", { ic: "alert", title: "Needs you", sub: "Quick questions only you can answer", right: needs.length, tone: "warn" },
+        el("p", { class: "help", text: "Questions your team asked that Roxxe couldn't answer, facts that disagree, and what your team taught Roxxe." }), ...needs)));
     }
-    if (b.profile) parts.push(el("div", { class: "home-card profile-card" }, el("h3", { text: `How ${b.company} works` }),
-      el("p", { class: "help", text: "One page for the whole team, made only from what Roxxe has been told or has read. It updates by itself." }),
-      ...b.profile.parts.flatMap(p => [el("h4", { text: p.title }), el("ul", {}, ...p.facts.map(t => el("li", { text: t })))])));
-    parts.push(el("div", { class: "sec-bars" }, ...cov.sections.map(x => el("button", { class: "sec-bar" + (brainFilter === x.key ? " on" : ""), type: "button",
-      onclick: () => { brainFilter = brainFilter === x.key ? null : x.key; draw(); } },
-      el("span", { text: x.label }), el("i", { style: `--w:${x.pct}%` }), el("b", { text: String(x.facts) })))));
-    const shown = b.facts.filter(f => !brainFilter || f.sec === brainFilter && f.status !== "removed");
-    const secSel = el("select", { class: "input" }, ...b.sections.filter(x => x.key !== "examples").map(x => el("option", { value: x.key, text: x.label })));
+    const secSel = el("select", { class: "input", "aria-label": "Topic" }, ...b.sections.filter(x => x.key !== "examples").map(x => el("option", { value: x.key, text: x.label })));
     if (brainFilter && brainFilter !== "examples") secSel.value = brainFilter;
+    secSel.onchange = () => { brainFilter = secSel.value; };
     const newFact = el("input", { class: "input grow", placeholder: b.owner ? "Add a fact (e.g. We close at 3pm on Christmas Eve)" : "Teach Roxxe something about the company" });
     const add = () => newFact.value.trim() && act({ action: "add", sec: secSel.value, text: newFact.value.trim() });
     newFact.onkeydown = (e) => { if (e.key === "Enter") add(); };
-    const groups = {};
-    for (const f of shown) (groups[f.sec] = groups[f.sec] || []).push(f);
-    parts.push(el("div", { class: "home-card facts-card" },
-      el("h3", { text: brainFilter ? secLabel[brainFilter] : "Everything Roxxe knows" }),
-      el("div", { class: "row add-fact" }, secSel, newFact, el("button", { class: "btn primary", text: b.owner ? "Add" : "Teach", onclick: add })),
-      shown.length ? el("div", {}, ...b.sections.filter(x => groups[x.key]).map(x => el("div", { class: "fact-group" },
-        el("div", { class: "kit-label", text: `${x.label} \u00b7 ${groups[x.key].length}` }),
-        ...groups[x.key].slice(0, brainFilter ? 400 : 6).map(f => el("div", { class: "fact" + (f.status === "conflict" ? " conflict" : "") + (f.conf >= 3 ? " sure" : "") },
-          el("span", { class: "grow", text: f.text }),
-          el("em", { title: `How sure: ${["", "a guess", "probably", "sure"][f.conf] || ""}`, text: f.source }),
-          b.owner ? el("button", { class: "link-btn", text: "Remove", onclick: () => act({ action: "remove", id: f.id }) }) : null)),
-        !brainFilter && groups[x.key].length > 6 ? el("button", { class: "link-btn", text: `See all ${groups[x.key].length}`, onclick: () => { brainFilter = x.key; draw(); } }) : null)))
-        : el("p", { class: "help", text: b.owner ? "Nothing yet. Start the talk above and watch this fill up." : "Nothing yet. Your manager is teaching Roxxe about the company." })));
-    if (b.owner) parts.push(el("div", { class: "home-card reset-card" },
-      el("div", { class: "grow" }, el("h3", { text: "Start over" }),
-        el("p", { class: "help", text: `Erase everything Roxxe knows about ${b.company} and teach it again from scratch. Your team and their AI Licenses stay.` })),
+    const factRow = f => el("div", { class: "line fact" + (f.status === "conflict" ? " conflict" : "") },
+      el("div", { class: "line-main" }, f.text, el("small", { title: `How sure: ${["", "a guess", "probably", "sure"][f.conf] || ""}`, text: f.source })),
+      b.owner ? ib("trash", "Remove", () => act({ action: "remove", id: f.id })) : null);
+    const topics = el("div", { class: "folds-box" });
+    const find = el("input", { class: "input", type: "search", placeholder: "Search what Roxxe knows", value: brainFind });
+    const pctOf = Object.fromEntries(cov.sections.map(x => [x.key, x.pct]));
+    const drawTopics = () => {
+      const q = brainFind.trim().toLowerCase(), groups = {};
+      for (const f of b.facts) if (f.status !== "removed" && (!q || (f.text + " " + (secLabel[f.sec] || "")).toLowerCase().includes(q))) (groups[f.sec] = groups[f.sec] || []).push(f);
+      const rows = b.sections.filter(x => groups[x.key]).map(x => {
+        const items = groups[x.key], box = el("div", { class: "lines" });
+        const fill = n => box.replaceChildren(...items.slice(0, n).map(factRow), ...(items.length > n ? [el("button", { class: "link-btn lines-more", type: "button", text: `Show ${items.length - n} more`, onclick: () => fill(9999) })] : []));
+        fill(q ? 9999 : 12);
+        const d = fold("brain:" + x.key, { title: x.label, right: el("span", { class: "fold-right" }, el("i", { class: "mini-bar", style: `--w:${pctOf[x.key] ?? 0}%`, title: `${pctOf[x.key] ?? 0}% known` }), el("span", { class: "fold-n", text: String(items.length) })) }, box);
+        if (q) d.open = true;
+        return d;
+      });
+      topics.replaceChildren(...(rows.length ? rows : [el("p", { class: "folds-empty", text: q ? `Nothing about \u201c${brainFind.trim()}\u201d yet.` : b.owner ? "Nothing yet. Start the talk above and watch this fill up." : "Nothing yet. Your manager is teaching Roxxe about the company." })]));
+    };
+    find.oninput = () => { brainFind = find.value; drawTopics(); };
+    drawTopics();
+    parts.push(el("section", { class: "folds" },
+      el("div", { class: "folds-top" }, el("h3", { class: "folds-title", text: `What Roxxe knows \u00b7 ${b.facts.filter(f => f.status !== "removed").length}` }), find),
+      topics));
+    parts.push(folds(b.owner ? "Teach Roxxe more" : "Teach Roxxe",
+      fold("brain-add", { ic: "pencil", title: b.owner ? "Add a fact yourself" : "Teach it something", open: !b.owner }, el("div", { class: "add-row" }, newFact, secSel, el("button", { class: "btn primary", text: b.owner ? "Add" : "Teach", onclick: add }))),
+      ...teach));
+    const last = [];
+    if (b.profile) last.push(fold("brain-profile", { ic: "doc", title: `How ${b.company} works`, sub: "One page for the whole team" },
+      el("div", { class: "profile-card" }, ...b.profile.parts.flatMap(p => [el("h4", { text: p.title }), el("ul", {}, ...p.facts.map(t => el("li", { text: t })))]))));
+    if (b.owner) last.push(fold("brain-reset", { ic: "trash", title: "Start over" },
+      el("p", { class: "help", text: `Erase everything Roxxe knows about ${b.company} and teach it again from scratch. Your team and their AI Licenses stay.` }),
       el("button", { class: "btn danger", text: "Erase company memory", onclick: () => {
         if (!confirm(`Erase everything Roxxe knows about ${b.company}?\n\nFacts, interview answers, the website study, documents and ideas will be deleted. Your team and their AI Licenses stay.\n\nThis can't be undone.`)) return;
         brainFilter = null; act({ action: "reset" }).then((ok) => ok && toast("Roxxe's company memory is empty. Start the talk or research your website to begin again.", 6000)); } })));
-    content.replaceChildren(...parts);
+    parts.push(folds("More", ...last));
+    content.replaceChildren(...parts.filter(Boolean));
     if (b.owner && b.research?.state === "running") { clearTimeout(brainTimer); brainTimer = setTimeout(() => { if (panelOpen === "brain" && content.isConnected) draw(); }, 4000); }
   };
   await draw();
@@ -1823,13 +1890,12 @@ async function renderControl(content) {
         el("div", {}, el("b", { text: money(T.money_cloud) }), el("span", { text: `a month you don't pay for a cloud AI plan (${t.people.length} × ${money(T.savings?.cloud)})` })),
         el("div", {}, el("b", { text: trend == null ? "—" : `${trend >= 0 ? "+" : ""}${trend}%` }), el("span", { text: "time saved vs. last week" }))));
     const maxUse = Math.max(1, ...(T.top || []).map(([, v]) => v));
-    const usage = el("div", { class: "home-card" }, el("h3", { text: "What your team uses Roxxe for" }),
+    const usage = fold("ctl-usage", { ic: "chart", title: "What your team uses Roxxe for", right: `${asks} this week` },
       el("p", { class: "help", text: "This week, by kind of work. Counts only: never what anyone typed." }),
       (T.top || []).length ? el("div", { class: "use-bars" }, ...T.top.map(([k, v]) => el("div", { class: "use-bar" },
         el("span", { text: names[k] || k }), el("i", { style: `--w:${Math.round(100 * v / maxUse)}%` }), el("b", { text: String(v) }))))
         : el("p", { class: "help", text: "Nothing yet this week." }));
-    const safety = el("div", { class: "home-card safety-card" + ((T.flags || []).length ? " has-flags" : "") },
-      el("h3", {}, icon("shield"), " Safety alerts"),
+    const safety = fold("ctl-safety", { ic: "shield", title: "Safety alerts", right: (T.flags || []).length || "None", tone: (T.flags || []).length ? "warn" : "" },
       el("p", { class: "help", text: "When someone types a card number, password or key into Roxxe, or asks for something harmful. You see who and when, never what was typed. Harmful requests are refused." }),
       (T.flags || []).length ? el("ul", { class: "flag-list" }, ...T.flags.slice(0, 8).map(f => el("li", {},
         el("b", { text: f.name }), el("span", { text: f.words }), el("em", { text: ago(f.at) }))))
@@ -1841,7 +1907,7 @@ async function renderControl(content) {
       try { await api("/api/team/remote", { method: "POST", body: { on } }); input.parentElement.querySelector("span:last-child").textContent = on ? "On: remote employees can connect" : "Let people join and work from outside the office";
             toast(on ? "Remote employees on. Keep your Roxxe open so it can answer them." : "Remote employees off", 4500, "check"); }
       catch (e) { input.checked = !on; toast(e.message); } });
-    const savingsBox = el("div", { class: "home-card savings-box" }, el("h3", { text: "How savings are counted" }),
+    const savingsBox = fold("ctl-savings", { ic: "sliders", title: "How savings are counted", right: `${money(T.savings?.wage)}/hour`, tone: "savings-box" },
       el("p", { class: "help", text: "Each task Roxxe does is counted as the minutes it saves (an email about 6, a document about 12). Change the numbers to match your business." }),
       el("label", { class: "field" }, el("span", { text: "Average pay per hour ($)" }), wageIn),
       el("label", { class: "field" }, el("span", { text: "A cloud AI plan per person, per month ($)" }), cloudIn),
@@ -1850,14 +1916,13 @@ async function renderControl(content) {
     const rulesIn = el("textarea", { class: "input", rows: "5", placeholder: "For example:\n- Sign every customer email \u201cThe Sweet Crumbs team\u201d.\n- Never promise refunds or discounts. Say a manager will follow up.\n- Our tone is warm and simple. No slang." });
     rulesIn.value = rulesText;
     rulesIn.oninput = () => { rulesText = rulesIn.value; };
-    content.replaceChildren(
+    content.replaceChildren(...[
       banner,
       insightsCard,
       el("div", { class: "home-grid stats" }, ...[["Online now", `${T.online || 0}`, `of ${t.people.length}`], ["Tasks this month", String(T.month_tasks || 0), ""],
         ["Licensed", String(n("licensed")), `of ${t.people.length}`], ["In training", String(n("in_progress") + n("test") + n("not_started")), ""],
         ["Safety alerts", String(T.flags_30d || 0), "30 days"], ["Uses this week", String(asks), ""]].map(([k, val, sub]) =>
         el("div", { class: "home-card stat" + (k === "Safety alerts" && T.flags_30d ? " warn" : "") }, el("b", { text: val }), el("span", { text: k + (sub ? ` · ${sub}` : "") })))),
-      el("div", { class: "home-grid" }, usage, safety),
       section("Your team", `${t.people.length} ${t.people.length === 1 ? "person" : "people"} at ${t.company_name}. Live: who's online, what kind of work Roxxe is doing for them, time saved and training. Never anyone's chats or files.`,
         el("div", { class: "home-actions" },
           el("button", { class: "btn primary", text: "Announce to everyone", onclick: () => { hubSel = "announcements"; openPanel("team"); } }),
@@ -1865,17 +1930,18 @@ async function renderControl(content) {
           n("licensed") < t.people.length ? el("button", { class: "btn", text: "Remind everyone who isn't licensed", onclick: async () => {
             const r = await hubCall({ action: "nudge" }); toast(r.nudged ? `Reminded ${r.nudged}. They got a message and a training task.` : "Everyone is licensed!", 5000, "check"); } }) : null),
         el("div", { class: "people-grid" }, ...t.people.map(card))),
-      el("div", { class: "home-card rules-box" }, el("h3", { text: "Company AI rules" }),
+      folds("This week", usage, safety),
+      folds("Set up", fold("ctl-rules", { ic: "rules", title: "Company AI rules", sub: "How every Roxxe on your team writes and answers", tone: "rules-box" },
         el("p", { class: "help", text: "Every Roxxe on your team follows these when it writes or answers: how to sign emails, what never to promise, your tone." }),
         rulesIn, el("div", { class: "row" }, el("button", { class: "btn primary", text: "Save rules", onclick: async () => {
           try { await hubCall({ action: "rules", text: rulesIn.value }); rulesText = rulesIn.value; toast("Saved. Everyone's Roxxe follows them now.", 4000, "check"); } catch (e) { toast(e.message, 5000); } } }))),
       savingsBox,
-      section("Add people", "Share the join code. On the office Wi-Fi their Roxxe finds yours by itself; if it can't, they type the address.",
+      fold("ctl-add", { ic: "team", title: "Add people", right: t.join_code }, el("p", { class: "help", text: "Share the join code. On the office Wi-Fi their Roxxe finds yours by itself; if it can't, they type the address." }),
         el("div", { class: "code-box", text: t.join_code }), el("p", { class: "help", text: `Address: ${t.address}` })),
-      section("Remote employees", "People working from home or another place connect to your team through a private, locked mailbox on roxxe.online. Everything is scrambled with your team code before it leaves a Mac, so the website can't read names, messages or results.",
+      fold("ctl-remote", { ic: "globe", title: "Remote employees", right: rem.on ? "On" : "Off" }, el("p", { class: "help", text: "People working from home or another place connect to your team through a private, locked mailbox on roxxe.online. Everything is scrambled with your team code before it leaves a Mac, so the website can't read names, messages or results." }),
         remoteRow,
         el("p", { class: "help", text: "Without it, someone not on the office Wi-Fi can still download their license file in My Training and email it to you." }),
-        el("button", { class: "btn", text: "Add a license file", onclick: () => fileIn.click() }), fileIn));
+        el("button", { class: "btn", text: "Add a license file", onclick: () => fileIn.click() }), fileIn))].filter(Boolean));
   };
   await draw();
   const tid = controlTimer = setInterval(() => { if (panelOpen === "control" && content.isConnected) draw(); else clearInterval(tid); }, 15000);
@@ -2101,6 +2167,18 @@ function confetti(n = 80) {
   };
   requestAnimationFrame(frame);
 }
+
+// The side menu's groups (Company, Tools, More) fold away; what you fold stays folded
+function setNavGroup(g, open, keep = true) {
+  g.classList.toggle("closed", !open);
+  g.querySelector(".nav-head").setAttribute("aria-expanded", String(open));
+  if (keep) { foldState["nav:" + g.dataset.group] = open; try { localStorage.setItem("roxxe_folds", JSON.stringify(foldState)); } catch {} }
+}
+document.querySelectorAll(".nav-group").forEach(g => {
+  const was = foldState["nav:" + g.dataset.group];
+  if (was !== undefined) setNavGroup(g, was, false);
+  g.querySelector(".nav-head").addEventListener("click", () => setNavGroup(g, g.classList.contains("closed")));
+});
 
 // Menu motion: one highlight pill that glides to the page you open, and a soft one that follows the mouse.
 (function menuGlide() {

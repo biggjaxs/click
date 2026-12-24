@@ -24,6 +24,9 @@ log = logging.getLogger("click.bizconnect")
 # Roxxe's own Microsoft app (a public id, not a secret). Empty until it's registered: then each company can paste
 # the id of an app they register themselves (Plugins shows the steps).
 MS_CLIENT_ID = os.environ.get("ROXXE_MS_CLIENT_ID", "")
+# Roxxe's own registration with Google, the same way: while it's empty the page shows the setup steps, and with it customers only
+# press "Sign in with Google". (The secret of a desktop app is set when the installer is built, never written here.)
+GOOGLE_CLIENT = (os.environ.get("ROXXE_GOOGLE_CLIENT_ID", ""), os.environ.get("ROXXE_GOOGLE_CLIENT_SECRET", ""))
 
 OAUTH = {
     "microsoft": {
@@ -188,7 +191,7 @@ async def _token(prov: str) -> str:
         return t["value"]
     refresh = secret_get(f"{prov}_refresh")
     if not refresh:
-        raise ConnectError(f"{OAUTH[prov]['name']} isn't connected yet. Open Settings > Plugins and sign in.")
+        raise ConnectError(f"{OAUTH[prov]['name']} isn't connected yet. Open Connected apps and sign in.")
     data = {"grant_type": "refresh_token", "refresh_token": refresh}
     if prov == "microsoft":
         data["scope"] = OAUTH[prov]["scope"]
@@ -262,7 +265,7 @@ async def outlook_events(day: dt.date, days: int = 1) -> list[dict]:
 def _qb_base(db) -> str:
     realm = db.get_setting("quickbooks_realm", "") or ""
     if not realm:
-        raise ConnectError("QuickBooks isn't connected yet. Open Settings > Plugins and sign in.")
+        raise ConnectError("QuickBooks isn't connected yet. Open Connected apps and sign in.")
     host = "sandbox-quickbooks.api.intuit.com" if db.get_setting("quickbooks_sandbox", False) else "quickbooks.api.intuit.com"
     return f"https://{host}/v3/company/{realm}"
 

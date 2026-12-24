@@ -209,6 +209,8 @@ const AI_TOOLS = [
   { key: "cutout", icon: "image", name: "Remove photo backgrounds", what: "Clean product photos with the background cut out, in one click.",
     instead: "background removers", price: 10, status: "soon" },
 ];
+const TOOL_GROUPS = [["Customers", ["reply", "review", "email", "posts", "translate"]], ["Money", ["quote", "receipt"]],
+  ["Your day", ["inbox", "meeting", "tasks", "calls", "dictation"]], ["Find things", ["find", "docs"]]];
 function prefill(text) {
   closePanel();
   const box = document.querySelector("#input");
@@ -456,14 +458,9 @@ EXTRA_PANELS.tools = { title: "AI tools", wide: true, render: async (content) =>
   const ready = AI_TOOLS.filter(t => t.status === "ready");
   const saved = Math.floor(ready.reduce((n, t) => n + t.price, 0) / 10) * 10;
   const chip = { beta: ["Beta", "beta"], soon: ["Coming soon", "soon"] };
-  const card = t => el("div", { class: "tl-card" + (t.status === "soon" ? " soon" : "") },
-    el("span", { class: "hp-tile big" }, icon(t.icon)),
-    el("div", { class: "tl-text" },
-      el("div", { class: "tl-name" }, el("b", { text: t.name }), t.status === "ready" ? null : el("span", { class: "tl-chip " + chip[t.status][1], text: chip[t.status][0] })),
-      el("p", { text: t.what }),
-      el("small", { text: `Instead of ${t.instead}, about $${t.price} a month` })),
-    t.open ? el("button", { class: "btn small", text: t.label, onclick: () => openTool(t.open) })
-      : t.go ? el("button", { class: "btn small", text: t.label, onclick: t.go }) : null);
+  const toolRow = t => el("button", { class: "tool-row", type: "button", title: `Instead of ${t.instead}, about $${t.price} a month`, onclick: t.open ? () => openTool(t.open) : t.go },
+    el("span", { class: "fold-ic" }, icon(t.icon)), el("span", { class: "fold-text" }, el("b", { text: t.name }), el("small", { text: t.what })),
+    t.status === "beta" ? el("span", { class: "tl-chip beta", text: "Beta" }) : null, el("i", { class: "fold-chev", "aria-hidden": "true" }));
   toolsHome = content;
   // make your own: Roxxe's toolkit ("make me a tool that...")
   const mine = (kit.tools || []).filter(t => t.source === "mine");
@@ -487,13 +484,13 @@ EXTRA_PANELS.tools = { title: "AI tools", wide: true, render: async (content) =>
     el("div", { class: "tl-hero" },
       el("div", {}, el("h3", { text: `About $${saved} a month of AI apps, included` }),
         el("p", { text: "Tools people usually pay for one by one, built into Roxxe. They run on this computer, so your work stays private." }))),
-    el("div", { class: "tl-grid" }, ...AI_TOOLS.filter(t => t.status !== "soon").map(card)),
-    el("div", { class: "hp-section" }, el("h3", { text: "Coming soon" }),
-      el("div", { class: "tl-grid" }, ...AI_TOOLS.filter(t => t.status === "soon").map(card))),
-    el("div", { class: "hp-section" }, el("h3", { text: "Make your own" }),
-      el("p", { class: "tl-lead", text: "Describe a job you do often. Roxxe turns it into a tool you can use any time, and you can share it with your team." }),
-      el("div", { class: "tl-build" }, icon("sparkle"), what, el("button", { class: "btn primary", text: "Build it", onclick: build })),
-      mine.length ? el("div", { class: "tl-mine-list" }, ...mine.map(myCard)) : null));
+    ...TOOL_GROUPS.map(([title, keys]) => folds(title, ...keys.map(k => AI_TOOLS.find(t => t.key === k && t.status !== "soon")).filter(Boolean).map(toolRow))),
+    folds("Make your own",
+      fold("tools:new", { ic: "sparkle", title: "Build a tool", sub: "Describe a job you do often and Roxxe makes a tool for it", open: !mine.length },
+        el("div", { class: "add-row" }, what, el("button", { class: "btn primary", text: "Build it", onclick: build }))),
+      mine.length ? fold("tools:mine", { ic: "pencil", title: "Tools you made", right: mine.length, open: true }, el("div", { class: "tl-mine-list" }, ...mine.map(myCard))) : null),
+    folds(null, fold("tools:soon", { ic: "clock", title: "Coming soon", right: AI_TOOLS.filter(t => t.status === "soon").length },
+      el("div", { class: "lines" }, ...AI_TOOLS.filter(t => t.status === "soon").map(t => el("div", { class: "line" }, el("div", { class: "line-main" }, t.name, el("small", { text: t.what }))))))));
 } };
 
 // ---------------------------------------------------------------------------------------------- company setup

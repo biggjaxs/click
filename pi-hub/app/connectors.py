@@ -75,6 +75,12 @@ GOOGLE_HOW = ["Go to console.cloud.google.com, make a project (free), and turn o
               "Press Sign in with Google. Your browser opens Google's own page: you sign in there, not in Roxxe."]
 
 
+# How the Connected apps page groups them
+GROUP_OF = {"gmail": "Email & calendar", "gcal": "Email & calendar", "outlook": "Email & calendar", "outlook_cal": "Email & calendar",
+            "slack": "Chat & notes", "discord": "Chat & notes", "notion": "Chat & notes",
+            "quickbooks": "Money & sales", "square": "Money & sales", "shopify": "Money & sales", "greviews": "Money & sales",
+            "spotify": "On this computer", "reminders_notes": "On this computer"}
+
 # ---- the Keychain ----------------------------------------------------------------------------------------------------
 _MEM: dict[str, str] = {}  # only used off macOS (tests)
 
@@ -147,7 +153,7 @@ def status(db) -> list[dict]:
             connected = cid in on
         out.append({"id": cid, **{k: v for k, v in c.items()}, "connected": connected,
                     "how": c.get("how") or (GOOGLE_HOW if c["kind"] == "google" else []),
-                    "google_client": bool(secret_get("google_client_id")) if c["kind"] == "google" else None,
+                    "google_client": bool(google_client()[0]) if c["kind"] == "google" else None, "group": GROUP_OF.get(cid, "Other"),
                     "easy": EASY.get(cid, {}).get("steps"),
                     "account": db.get_setting("google_account", "") if c["kind"] == "google" and connected else ""})
         if c["kind"] == "oauth":
@@ -267,8 +273,14 @@ def spot_keys(cid: str, text: str) -> dict:
 _PENDING: dict[str, dict] = {}
 
 
+def google_client() -> tuple[str, str]:
+    """(client id, client secret): the person's own if they pasted one, else Roxxe's shared registration."""
+    own = secret_get("google_client_id")
+    return (own, secret_get("google_client_secret") or "") if own else bizconnect.GOOGLE_CLIENT
+
+
 def google_auth_url(redirect: str, reviews: bool = False) -> str:
-    cid = secret_get("google_client_id")
+    cid = google_client()[0]
     if not cid:
         raise ConnectError("Paste your Google Client ID and secret first.")
     state = secrets.token_urlsafe(24)
@@ -287,7 +299,7 @@ async def google_finish(db, state: str, code: str) -> str:
         raise ConnectError("That sign-in link expired. Press Sign in with Google again.")
     async with httpx.AsyncClient(timeout=20) as c:
         r = await c.post("https://oauth2.googleapis.com/token", data={
-            "code": code, "client_id": secret_get("google_client_id"), "client_secret": secret_get("google_client_secret"),
+            "code": code, "client_id": google_client()[0], "client_secret": google_client()[1],
             "redirect_uri": p["redirect"], "grant_type": "authorization_code", "code_verifier": p["verifier"]})
     data = r.json()
     if r.status_code != 200 or not data.get("refresh_token"):
@@ -324,14 +336,14 @@ async def _google_token() -> str:
         return _TOKEN["value"]
     refresh = secret_get("google_refresh")
     if not refresh:
-        raise ConnectError("Google isn't connected yet. Open Plugins and press Sign in with Google.")
+        raise ConnectError("Google isn't connected yet. Open Connected apps and press Sign in with Google.")
     async with httpx.AsyncClient(timeout=20) as c:
         r = await c.post("https://oauth2.googleapis.com/token", data={
-            "client_id": secret_get("google_client_id"), "client_secret": secret_get("google_client_secret"),
+            "client_id": google_client()[0], "client_secret": google_client()[1],
             "refresh_token": refresh, "grant_type": "refresh_token"})
     data = r.json()
     if r.status_code != 200:
-        raise ConnectError("Google sign-in expired. Open Plugins and sign in with Google again.")
+        raise ConnectError("Google sign-in expired. Open Connected apps and sign in with Google again.")
     _TOKEN.update({"value": data["access_token"], "until": time.time() + int(data.get("expires_in", 3000)) - 60})
     return _TOKEN["value"]
 
@@ -475,7 +487,7 @@ async def gcal_add(title: str, start: dt.datetime, minutes: int = 60) -> str:
 async def _slack(method: str, params: dict, post: bool = False) -> dict:
     tok = secret_get("slack")
     if not tok:
-        raise ConnectError("Slack isn't connected yet. Open Plugins to connect it.")
+        raise ConnectError("Slack isn't connected yet. Open Connected apps to connect it.")
     async with httpx.AsyncClient(timeout=20) as c:
         url = f"https://slack.com/api/{method}"
         h = {"Authorization": f"Bearer {tok}"}
@@ -514,7 +526,7 @@ async def slack_recent(channel: str, n: int = 8) -> list[str]:
 async def _notion(path: str, body: dict) -> dict:
     tok = secret_get("notion")
     if not tok:
-        raise ConnectError("Notion isn't connected yet. Open Plugins to connect it.")
+        raise ConnectError("Notion isn't connected yet. Open Connected apps to connect it.")
     async with httpx.AsyncClient(timeout=20) as c:
         r = await c.post(f"https://api.notion.com/v1/{path}", json=body,
                          headers={"Authorization": f"Bearer {tok}", "Notion-Version": "2022-06-28"})
@@ -556,7 +568,7 @@ async def notion_save(title: str, text: str) -> str:
 async def discord_post(text: str) -> None:
     hook = secret_get("discord")
     if not hook:
-        raise ConnectError("Discord isn't connected yet. Open Plugins to connect it.")
+        raise ConnectError("Discord isn't connected yet. Open Connected apps to connect it.")
     async with httpx.AsyncClient(timeout=20) as c:
         r = await c.post(hook, json={"content": text[:1900], "allowed_mentions": {"parse": []}})
     if r.status_code >= 400:

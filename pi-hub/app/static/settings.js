@@ -353,7 +353,7 @@ const PANE_DRAW = {
       .filter(b => !b.classList.contains("hidden") || (s.menu_hidden || []).includes(b.dataset.panel))
       .map(b => [b.dataset.panel, [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim()]);  // (not the unread badge)
     const hidden = new Set(s.menu_hidden || []);
-    body.append(note("Choose what shows in the side menu. Hidden pages still work: find them with Search or in Settings."),
+    body.append(note("Choose what shows in the side menu. Click a heading in the menu (Company, Tools, More) to fold it away."),
       group(...pages.map(([key, name]) => row(name, toggle(!hidden.has(key), async on => {
         on ? hidden.delete(key) : hidden.add(key);
         await save({ menu_hidden: [...hidden] });
@@ -494,7 +494,7 @@ const PANE_DRAW = {
 
 // ------------------------------------------------------------------------------------- account chip (sidebar)
 async function drawAccountChip() {
-  const foot = document.querySelector(".side-foot");
+  const foot = document.getElementById("foot-top");
   if (!foot) return;
   let a = {};
   try { a = await api("/api/account"); } catch { return; }
