@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 
+from click_protocol import winfix
 from PySide6.QtCore import QEasingCurve, QParallelAnimationGroup, QPoint, QPropertyAnimation, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
@@ -126,14 +127,15 @@ class SuggestionCard(QWidget):
 
     def _show_now(self, offer: dict, orb_rect: QRect | None) -> None:
         self.offer = offer
-        self.text.setText(no_emoji(offer.get("say", "")))
+        self.text.setText(winfix.say(no_emoji(offer.get("say", ""))))
         label = offer.get("label") or "OK"
         self.go.setText(label)
-        self.go.setVisible(bool(label) and label not in ("ok", "OK"))
+        action = bool(label) and label not in ("ok", "OK")  # (not isVisible(): that's always no before the card shows)
+        self.go.setVisible(action)
         self.later.setText("Not now")
         # a fortune or a heads-up has one button ("Thanks"); a suggestion has its action and "Not now"
-        self.later.setVisible(not (offer.get("info") and self.go.isVisible()))
-        if offer.get("info") and not self.go.isVisible():
+        self.later.setVisible(not (offer.get("info") and action))
+        if offer.get("info") and not action:
             self.later.setText("Thanks")
         self._style_go()
         self.text.setMinimumHeight(self.text.heightForWidth(self.text.width()))

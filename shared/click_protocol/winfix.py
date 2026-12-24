@@ -41,7 +41,7 @@ _WORDS = [(re.compile(a), b) for a, b in (
     (r"\b([Yy]our|[Tt]he) Macs\b", r"\1 PCs"),
     (r"\bPC's Keychain\b", "PC's Credential Manager"), (r"\bthe Keychain\b", "Credential Manager"),
     (r"\b(in|In) Finder\b", r"\1 File Explorer"), (r"\b(in|In) Safari\b", r"\1 your browser"),
-    (r"\bmenu bar\b", "taskbar"), (r"\babove the Dock\b", "above the taskbar"),
+    (r"\bmenu bar menu\b", "taskbar menu"), (r"\bmenu bar\b", "taskbar"), (r"\babove the Dock\b", "above the taskbar"),
     (r"\bin the Trash\b", "in the Recycle Bin"), (r"\bmacOS\b", "Windows"), (r"\bOn-Mac\b", "On-PC"), (r"\bon-Mac\b", "on-PC"),
 )]
 # the settings page writes keys as symbols

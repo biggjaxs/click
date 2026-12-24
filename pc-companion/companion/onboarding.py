@@ -15,6 +15,7 @@ import re
 import threading
 import time
 
+from click_protocol import winfix
 from PySide6.QtCore import QEasingCurve, QPointF, QPropertyAnimation, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QRadialGradient
 from PySide6.QtWidgets import (
@@ -233,14 +234,14 @@ class Onboarding(QWidget):
         outer.addLayout(nav)
 
         # 1 welcome
-        p1 = self._page("Welcome to Roxxe", "Your company's private AI, right on this Mac.", center=True)
+        p1 = self._page("Welcome to Roxxe", winfix.say("Your company's private AI, right on this Mac."), center=True)
         p1.layout().insertWidget(0, Orb(128, accent), 0, Qt.AlignHCenter)
         feats = QVBoxLayout()
         feats.setContentsMargins(34, 14, 34, 0)
         feats.setSpacing(16)
         for row in (("\u2726", "#5e5ce6", "Knows your company", "Learns your website, rules and handbook, and answers like someone who works there."),
                     ("\u2713", "#34c759", "Trains your team", "Turns your material into short lessons and helps with real work every day."),
-                    ("\u2302", "#0a84ff", "Private by design", "Its AI runs on this Mac. Nothing you type is sent to an AI company.")):
+                    ("\u2302", "#0a84ff", "Private by design", winfix.say("Its AI runs on this Mac. Nothing you type is sent to an AI company."))):
             feats.addWidget(feature_row(*row))
         p1.layout().insertLayout(p1.layout().count() - 1, feats)
         # 2 seat code

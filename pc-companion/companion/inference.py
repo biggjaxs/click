@@ -167,6 +167,8 @@ class Inference:
             return  # not in the middle of a call
         try:
             await self.refresh_installed()
+            if self.models.get("image_device") == "cpu" and not self.speed():
+                await asyncio.to_thread(self.measure_speed)  # (before loading a second brain that a slow computer shouldn't have)
             brain = self.big_brain()
             async with httpx.AsyncClient(timeout=900 if brain else 300) as c:
                 same = {"num_ctx": self.num_ctx, "num_thread": THREADS}  # exactly what questions use: no reload later
@@ -196,12 +198,12 @@ class Inference:
     # ---- how quick is this computer? ---------------------------------------------------------------------------------
     def measure_speed(self) -> None:
         """How many pieces of text a second the everyday model reads here. Fresh text each time (what it remembers from before
-        would look a hundred times quicker), the best of three (other programs slow it down). Blocking: run in a thread."""
+        would look a hundred times quicker), the best of three when it's close (other programs slow it down). Blocking: run in a thread."""
         import random
 
         best = 0.0
         for _ in range(3):
-            words = " ".join(random.choice(_WORDS) for _ in range(160))
+            words = " ".join(random.choice(_WORDS) for _ in range(60))
             try:
                 d = httpx.post(f"{self.url}/api/generate", timeout=120, json={
                     "model": self.models["chat"], "prompt": words, "stream": False, "keep_alive": KEEP_ALIVE,
@@ -209,8 +211,8 @@ class Inference:
                 best = max(best, (d.get("prompt_eval_count") or 0) / max(1e-6, (d.get("prompt_eval_duration") or 0) / 1e9))
             except Exception:  # noqa: BLE001
                 return
-            if best >= SLOW_PC:
-                break
+            if best >= SLOW_PC or best < SLOW_PC * 0.6:
+                break  # clear enough: don't hold up the first question
         if best:
             self.settings.set("read_speed", {"model": self.models["chat"], "per_s": round(best, 1)})
             log.info("this computer reads %.0f pieces a second%s", best, ": one small brain does everything" if self.slow_pc() else "")

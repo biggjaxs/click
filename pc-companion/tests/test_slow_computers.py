@@ -35,11 +35,21 @@ def test_a_slow_computer_uses_one_small_brain():
 
 
 def test_the_speed_is_the_best_of_three(monkeypatch):
-    i, n, seen = _inf(), iter([20, 30, 25]), []
+    i, n, seen = _inf(), iter([50, 70, 55]), []
     monkeypatch.setattr(inference.httpx, "post", lambda url, json, timeout: seen.append(json["prompt"]) or type(
         "R", (), {"json": lambda self: {"prompt_eval_count": 200, "prompt_eval_duration": 200 / next(n) * 1e9}})())
     i.measure_speed()
-    assert i.speed() == 30 and i.slow_pc() and callmode.slow() and len(set(seen)) == 3  # fresh words each time
+    assert i.speed() == 70 and i.slow_pc() and callmode.slow() and len(set(seen)) == 3  # fresh words each time
+    callmode.set_slow_pc(False)
+
+
+def test_a_clear_answer_needs_one_try(monkeypatch):
+    for per_s, slow in ((20, True), (300, False)):
+        i, n = _inf(), []
+        monkeypatch.setattr(inference.httpx, "post", lambda url, json, timeout: n.append(1) or type(
+            "R", (), {"json": lambda self: {"prompt_eval_count": 90, "prompt_eval_duration": 90 / per_s * 1e9}})())
+        i.measure_speed()
+        assert len(n) == 1 and i.slow_pc() is slow
     callmode.set_slow_pc(False)
 
 
@@ -100,3 +110,31 @@ def test_the_chat_window_opens_with_room_for_the_side_menu():
 
     css = (Path(__file__).resolve().parents[2] / "pi-hub/app/static/style.css").read_text()
     assert "(min-width: 700px)" in css and "(min-width: 860px)" not in css
+
+
+def test_a_heads_up_has_one_button():
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.instance() or QApplication([])
+    from companion.cards import SuggestionCard
+
+    for label, one in (("Thanks", "go"), ("ok", "later")):
+        c = SuggestionCard()
+        c.show_offer({"say": "Your fortune", "label": label, "info": True}, None)
+        assert [n for n in ("go", "later") if not getattr(c, n).isHidden()] == [one]
+        c.hide()
+
+
+def test_the_orb_never_covers_the_windows_buttons(tmp_path):
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.instance() or QApplication([])
+    from companion.tile import Tile
+
+    screen = type("S", (), {"availableGeometry": lambda self: QRect(0, 0, 1366, 728)})()
+    orb = type("O", (), {"screen": lambda self: screen, "home_geometry": lambda self: QRect(1272, 18, 76, 76)})()
+    spot = []
+    me = type("T", (), {"width": lambda self: 1080, "height": lambda self: 680, "move": lambda self, x, y: spot.append(QRect(x, y, 1080, 680))})()
+    Tile.place_under(me, orb)
+    assert not spot[0].intersects(orb.home_geometry()) and QRect(0, 0, 1366, 728).contains(spot[0])

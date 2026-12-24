@@ -796,6 +796,36 @@ class ConfirmPopup(QWidget):
 # --------------------------------------------------------------------------------------------------
 # Tray icon and settings
 # --------------------------------------------------------------------------------------------------
+def orb_icon() -> QIcon:
+    """Roxxe's orb, for its windows and the taskbar on Windows and Linux."""
+    from PySide6.QtGui import QRadialGradient
+
+    pm = QPixmap(128, 128)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    g = QRadialGradient(QPointF(46, 40), 84)
+    for at, c in ((0, "#9fe3ff"), (0.35, "#5b8cff"), (0.75, "#5a3df0"), (1, "#2c1a8f")):
+        g.setColorAt(at, QColor(c))
+    p.setBrush(g)
+    p.drawEllipse(6, 6, 116, 116)
+    p.end()
+    return QIcon(pm)
+
+
+def pc_words() -> None:
+    """Roxxe's own pop-ups say "this PC" and "taskbar" on Windows and Linux (they're written for a Mac)."""
+    from click_protocol import winfix
+    from PySide6.QtWidgets import QMessageBox
+
+    for name in ("setText", "setInformativeText", "setWindowTitle"):
+        def fixed(self, text, _first=getattr(QMessageBox, name)):
+            return _first(self, winfix.say(text))
+
+        setattr(QMessageBox, name, fixed)
+
+
 def make_icon(color: str, alert: bool = False) -> QIcon:
     pm = QPixmap(64, 64)
     pm.fill(Qt.transparent)

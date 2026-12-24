@@ -10,6 +10,7 @@ import math
 import sys
 from pathlib import Path
 
+from click_protocol import winfix
 from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 from PySide6.QtWidgets import (
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 TILE_W, TILE_H, MARGIN = 500, 700, 0
+ORB_ROOM = 98  # the orb and its gap to the edge of the screen
 GLOW = 52      # room around the flat chat panel for the flowing goo (and its droplets)
 GOO_OFF = 14   # how far the goo reaches past the panel at rest
 GOO_AMP = 8    # how much it ripples (calm)
@@ -29,6 +31,8 @@ def _dark() -> bool:
 
 class IconButton(QPushButton):
     """Round glass button drawn with simple strokes (no emoji, no image files)."""
+
+    light = False  # the page behind is light: dark icons
 
     def __init__(self, kind: str, tip: str):
         super().__init__()
@@ -72,9 +76,9 @@ class IconButton(QPushButton):
             r = r.adjusted(1, 1, -1, -1)
         # Material-style icon button: no fill at rest, a soft round highlight on hover
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(227, 227, 227, int(20 * h)))
+        p.setBrush(QColor(0, 0, 0, int(18 * h)) if IconButton.light else QColor(227, 227, 227, int(20 * h)))
         p.drawEllipse(r)
-        col = QColor("#4c8dff") if self.checked_look else QColor(200, 204, 212)
+        col = QColor("#4c8dff") if self.checked_look else QColor(78, 82, 90) if IconButton.light else QColor(200, 204, 212)
         p.setPen(QPen(col, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         p.setBrush(Qt.NoBrush)
         c = QPointF(16, 16)
@@ -141,12 +145,7 @@ class Header(QWidget):
         self.pin.clicked.connect(tile.toggle_pin)
         self.browser = IconButton("open", "Open in browser")
         self.browser.clicked.connect(tile.open_in_browser)
-        self.minimize = IconButton("min", "Hide (Cmd/Ctrl+Shift+Space brings it back)")
-        self.minimize.clicked.connect(tile.hide_tile)
-        self.close_btn = IconButton("close", "Close (Roxxe keeps running in the menu bar)")
-        self.close_btn.clicked.connect(tile.hide_tile)
-        for b in ((self.spark, self.new, self.pin, self.browser) if sys.platform == "darwin" else
-                  (self.spark, self.new, self.pin, self.browser, self.minimize, self.close_btn)):
+        for b in (self.spark, self.new, self.pin, self.browser):  # (the window's own frame has minimize and close)
             lay.addWidget(b)
 
     def set_status(self, text: str, color: str = "#a1a1aa"):
@@ -253,7 +252,7 @@ class SetupView(QWidget):
                 item.widget().deleteLater()
         if not rows:
             return
-        head = QLabel("Allow Roxxe on this Mac")
+        head = QLabel(winfix.say("Allow Roxxe on this Mac"))
         head.setStyleSheet("font-weight: 600; margin-top: 8px;")
         self.perm_box.addWidget(head)
         for name, why, granted, opener in rows:
@@ -494,7 +493,8 @@ class Tile(QWidget):
             w, h = (int(x) for x in self._size_file.read_text().split())
         except (AttributeError, OSError, ValueError):
             pass
-        return max(380, min(w, geo.width() - 24)), max(420, min(h, geo.height() - 48))
+        side = 24 if sys.platform == "darwin" else 24 + ORB_ROOM  # its close button is where the orb sits: keep them apart
+        return max(380, min(w, geo.width() - side)), max(420, min(h, geo.height() - 48))
 
     def _keep_size(self) -> None:
         if self._size_file and self.isVisible() and not (self.isMaximized() or self.isFullScreen()):
@@ -538,7 +538,7 @@ class Tile(QWidget):
     # ---- window behaviour ------------------------------------------------------------------------------
     def place_top_right(self):
         geo = QApplication.primaryScreen().availableGeometry()
-        self.move(geo.right() - self.width() - MARGIN, geo.top() + MARGIN)
+        self.move(max(geo.left(), geo.right() - self.width() - (MARGIN if sys.platform == "darwin" else ORB_ROOM)), geo.top() + MARGIN)
 
     def toggle(self):
         if self.isVisible():
@@ -567,6 +567,8 @@ class Tile(QWidget):
         y = b.bottom() + 4
         if y + self.height() > geo.bottom() - 8:
             y = max(geo.top() + 8, b.top() - self.height() - 4)
+        if y < b.bottom() and x + self.width() > b.left() and b.left() - 4 - self.width() >= geo.left():
+            x = b.left() - 4 - self.width()  # no room below the orb: beside it, so it never covers the window's buttons
         self.move(x, y)
 
     def show_tile(self):
@@ -653,6 +655,10 @@ class Tile(QWidget):
                 try:
                     self._bg_file and self._bg_file.write_text(hex_)
                     self._title_colour()
+                    IconButton.light = QColor(hex_).lightness() > 128
+                    self.header.update()
+                    for b in self.header.findChildren(IconButton):
+                        b.update()
                 except OSError:
                     pass
         try:

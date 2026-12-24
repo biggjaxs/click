@@ -41,6 +41,11 @@ class App:
 
         self.qt = QApplication.instance() or QApplication(sys.argv)
         self.qt.setQuitOnLastWindowClosed(False)
+        if sys.platform != "darwin":
+            from .gui import orb_icon, pc_words
+
+            self.qt.setWindowIcon(orb_icon())
+            pc_words()
         self.qt.setApplicationName("Roxxe")
         if "--selftest" not in sys.argv and not os.environ.get("CLICK_CI_REALSTART"):
             _move_to_applications()   # opened from the download / disk image: offer to install properly
@@ -316,7 +321,8 @@ class App:
         from .adskip import AdSkipper  # YouTube: press "Skip" on ads the moment it shows (off while paused)
 
         self._adskip = AdSkipper(enabled=lambda: not self.paused and bool(self.settings.get("skip_youtube_ads", True)))
-        self._adskip.start()
+        if sys.platform == "darwin":  # (it reads the page the Mac's way)
+            self._adskip.start()
         if self.selftest:
             QTimer.singleShot(500, self._selftest_check)
             return
@@ -903,7 +909,9 @@ class App:
 
         def work():
             try:
-                if not inf.speed() or inf.slow_pc():  # (a slow one is measured again each time: it may just have been busy)
+                if inf.slow_pc():  # it may just have been busy that time: look again once nobody is using it
+                    while rest.idle_s() < 180:
+                        time.sleep(30)
                     inf.measure_speed()
                 for which in ("medium", "vision"):
                     if inf.has(which) or which == "medium" and inf.slow_pc():
@@ -1301,7 +1309,7 @@ class App:
         from .cards import no_emoji
 
         self._self_shown = time.time()
-        self.bridge.notify.emit(no_emoji(text))
+        self.bridge.notify.emit(_winfix.say(no_emoji(text)))
 
     def on_pi_connection(self, connected: bool) -> None:
         if self.mode == "box":
