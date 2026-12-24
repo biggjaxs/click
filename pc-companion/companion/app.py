@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 
 from . import config  # noqa: F401 - sets up the path to the shared protocol package
 from .config import Settings
@@ -39,7 +39,7 @@ class App:
         from .screen import ScreenService
         from .server import CompanionServer
 
-        self.qt = QApplication.instance() or QApplication(sys.argv)
+        self.qt = _qt_app()
         self.qt.setQuitOnLastWindowClosed(False)
         if sys.platform != "darwin":
             from .gui import orb_icon, pc_words
@@ -47,8 +47,6 @@ class App:
             self.qt.setWindowIcon(orb_icon())
             pc_words()
         self.qt.setApplicationName("Roxxe")
-        self._links = _SeatLinks()  # roxxe://seat/... from the website (a Mac hands links over as an event)
-        self.qt.installEventFilter(self._links)
         if "--selftest" not in sys.argv and not os.environ.get("CLICK_CI_REALSTART"):
             _move_to_applications()   # opened from the download / disk image: offer to install properly
             _finish_install()         # stamp this version with this Mac's own signature (keeps permissions)
@@ -131,7 +129,7 @@ class App:
         self.busy = 0
         self._setup_thread = None
         _listen_for_reopen(self)
-        self._links.show = self._show_for_link
+        self.qt.on_link = self._show_for_link  # roxxe://seat/... from the website
         self.qt.applicationStateChanged.connect(self._activated)
         QTimer.singleShot(0, self._start_click)
 
@@ -2763,16 +2761,23 @@ def _offer_seat(text: str, how: str) -> bool:
 _early_link = ""
 
 
-class _SeatLinks(QObject):
-    show = None  # brings the chat window up once Roxxe has started
+def _qt_app():
+    """The Qt app, which also receives roxxe:// links (a Mac hands them over as an event to the app itself). Never an app-wide
+    event filter: with one, every event of every web page went through Python, and that crashed the chat window."""
+    from PySide6.QtWidgets import QApplication
 
-    def eventFilter(self, _obj, e):  # noqa: N802
-        if e.type() == QEvent.Type.FileOpen and e.url().scheme().lower() == "roxxe":
-            _offer_seat(e.url().toString(), "link")
-            if self.show:
-                self.show()
-            return True
-        return False
+    class RoxxeApp(QApplication):
+        on_link = None
+
+        def event(self, e):
+            if e.type() == QEvent.Type.FileOpen and e.url().scheme().lower() == "roxxe":
+                _offer_seat(e.url().toString(), "link")
+                if self.on_link:
+                    self.on_link()
+                return True
+            return super().event(e)
+
+    return QApplication.instance() or RoxxeApp(sys.argv)
 
 
 def _already_running() -> bool:

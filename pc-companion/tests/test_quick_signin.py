@@ -80,3 +80,31 @@ def test_links():
     assert appmod._link_in(["Roxxe.exe", "roxxe://seat/RXM-AAAA-BBBB-CCCC"]).endswith("CCCC")
     assert appmod._link_in(["Roxxe.exe", "--selftest"]) == ""
     assert not appmod._offer_seat("show", "link")
+
+
+def test_a_link_reaches_the_app_and_web_pages_still_open():
+    """In its own process, like the real app: a link event, then a web page (an app-wide event filter crashed here)."""
+    import subprocess
+    import sys
+
+    pytest.importorskip("PySide6.QtWebEngineWidgets")
+    code = """
+import sys
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QFileOpenEvent
+from companion import app as a
+q = a._qt_app(); got = []
+q.on_link = lambda: got.append(a._early_link)
+q.sendEvent(q, QFileOpenEvent(QUrl("roxxe://seat/RXM-AAAA-BBBB-CCCC")))
+print("LINK", got, flush=True)
+v = QWebEngineView(); v.loadFinished.connect(lambda ok: (print("PAGE", ok, flush=True), QTimer.singleShot(200, q.quit)))
+v.resize(400, 300); v.show(); v.setHtml("<h1>hi</h1>"); QTimer.singleShot(20000, lambda: q.exit(9))
+r = q.exec(); sys.stdout.flush()
+import os; os._exit(r)
+"""
+    import os
+
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, env=env)
+    assert "RXM-AAAA-BBBB-CCCC" in r.stdout.upper() and "PAGE True" in r.stdout and r.returncode == 0, r.stdout + r.stderr[-800:]
